@@ -25,6 +25,7 @@ export async function loadCheckoutTaxPresentation(input: {
     variantId: string;
     productId?: string;
     unitAmount: number;
+    lineAdjustment?: number;
     quantity: number;
     discount: number;
   }>;
@@ -59,10 +60,16 @@ export async function loadCheckoutTaxPresentation(input: {
         ? input.billingDestination
         : input.shippingDestination;
   const items = input.items.map((item) => {
-    const original = BigInt(item.unitAmount) * BigInt(item.quantity);
+    const original =
+      BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0);
     const discount = BigInt(item.discount);
     const discounted = original - discount;
-    if (original > BigInt(Number.MAX_SAFE_INTEGER) || discount > original || discounted < 0n) {
+    if (
+      original < 0n ||
+      original > BigInt(Number.MAX_SAFE_INTEGER) ||
+      discount > original ||
+      discounted < 0n
+    ) {
       throw new RangeError("Checkout display amount is outside the safe minor-unit range");
     }
     return {
@@ -87,7 +94,8 @@ export async function loadCheckoutTaxPresentation(input: {
 
   let displayOriginalLineAmounts = Object.fromEntries(
     input.items.map((item) => {
-      const amount = BigInt(item.unitAmount) * BigInt(item.quantity);
+      const amount =
+        BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0);
       if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new RangeError("Checkout display amount is outside the safe minor-unit range");
       }
@@ -95,7 +103,8 @@ export async function loadCheckoutTaxPresentation(input: {
     }),
   );
   const originalTotal = input.items.reduce(
-    (total, item) => total + BigInt(item.unitAmount) * BigInt(item.quantity),
+    (total, item) =>
+      total + (BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0)),
     0n,
   );
   const discountTotal = input.items.reduce((total, item) => total + BigInt(item.discount), 0n);
@@ -144,7 +153,9 @@ export async function loadCheckoutTaxPresentation(input: {
         if (!line) {
           throw new Error("Checkout tax breakdown is missing a cart line");
         }
-        const originalAmount = Number(BigInt(item.unitAmount) * BigInt(item.quantity));
+        const originalAmount = Number(
+          BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0),
+        );
         if (line.baseTaxAmount !== undefined) {
           if (!policy.shopTaxAddress || !selectedTaxDestination) {
             throw new Error("Inclusive checkout tax breakdown is missing its trusted locations");

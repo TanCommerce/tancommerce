@@ -54,6 +54,7 @@ const quote = z.object({
     z.object({
       variantId: z.string(),
       unitAmount: amount,
+      lineAdjustment: z.int().safe().optional(),
       quantity: z.number().int().positive().safe(),
     }),
   ),
@@ -117,6 +118,7 @@ export const loadCartTaxPresentation = createServerFn({ method: "GET" }).handler
         variantId: item.variantId,
         productId: productIdByVariant.get(item.variantId),
         unitAmount: item.unitAmount,
+        lineAdjustment: item.lineAdjustment,
         quantity: item.quantity,
         discount: Number(discounts.get(item.variantId) ?? 0n),
       })),
@@ -147,6 +149,7 @@ export const loadCartTaxPresentation = createServerFn({ method: "GET" }).handler
       lines: result.items.map((item) => ({
         variantId: item.variantId,
         unitAmount: item.unitAmount,
+        lineAdjustment: item.lineAdjustment,
         quantity: item.quantity,
         amount: presentation.displayLineAmounts[item.variantId] ?? null,
         originalAmount: presentation.displayOriginalLineAmounts[item.variantId] ?? null,

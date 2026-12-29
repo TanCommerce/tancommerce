@@ -144,6 +144,7 @@ const quote = z.object({
       attributeTermIds: z.array(z.string()).optional(),
       quantity: amount,
       unitAmount: amount,
+      lineAdjustment: z.int().safe().optional(),
       lineSubtotal: amount,
       backorderNotice: z.literal(true).optional(),
     }),
@@ -479,6 +480,7 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
       variantId: item.variantId,
       productId: item.productId,
       unitAmount: item.unitAmount,
+      lineAdjustment: item.lineAdjustment,
       quantity: item.quantity,
       discount: Number(discountByVariant.get(item.variantId) ?? 0n),
     })),
@@ -1470,7 +1472,7 @@ function Checkout() {
               {review.items.map((item) => {
                 const displayAmount =
                   item.displayAmount === undefined
-                    ? item.unitAmount * item.quantity
+                    ? item.unitAmount * item.quantity + (item.lineAdjustment ?? 0)
                     : item.displayAmount;
                 const afterCouponDisplayAmount =
                   item.afterCouponDisplayAmount === undefined
@@ -1520,7 +1522,8 @@ function Checkout() {
                             {item.attributeLabels.join(" · ")}
                           </p>
                         )}
-                        {item.lineSubtotal !== item.unitAmount * item.quantity &&
+                        {item.lineSubtotal !==
+                          item.unitAmount * item.quantity + (item.lineAdjustment ?? 0) &&
                           afterCouponDisplayAmount !== null && (
                             <p className="text-sm text-muted-foreground">
                               After coupons {money(afterCouponDisplayAmount)}
