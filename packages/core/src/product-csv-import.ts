@@ -1,4 +1,6 @@
 import { safeExternalUrl } from "./external-product.ts";
+import { normalizeProductCustomsField, productCustomsCsvColumns } from "./product-customs.ts";
+import type { ProductCustomsField } from "./product-customs.ts";
 import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
@@ -41,6 +43,9 @@ export type ProductCsvImportRow = Readonly<{
   catalogVisibility?: "visible" | "catalog" | "search" | "hidden";
   description?: string;
   purchaseNote?: string;
+  customsCommodityCode?: string;
+  customsCountryOfOrigin?: string;
+  customsDescription?: string;
   shortDescription?: string;
   featured?: boolean;
   taxStatus?: "taxable" | "shipping" | "none";
@@ -147,6 +152,7 @@ const SUPPORTED_FIELDS = new Set([
   "Purchase note",
   "Short description",
   "Is featured?",
+  ...Object.keys(productCustomsCsvColumns),
   "Tax status",
   "Tax class",
   "In stock?",
@@ -888,6 +894,20 @@ export function parseProductCsvImport(
         message: "Purchase notes must be at most 2,000 characters.",
       });
     }
+    const customs: Partial<Record<ProductCustomsField, string>> = {};
+    for (const [column, field] of Object.entries(productCustomsCsvColumns)) {
+      if (values.has(column)) {
+        try {
+          customs[field] = normalizeProductCustomsField(field, get(column));
+        } catch (error) {
+          errors.push({
+            row: record.row,
+            field: column,
+            message: error instanceof Error ? error.message : "Invalid customs value.",
+          });
+        }
+      }
+    }
     const featuredText = get("Is featured?").trim();
     const featured = featuredText ? parseBoolean(featuredText) : undefined;
     if (featuredText && featured === undefined) {
@@ -1083,6 +1103,7 @@ export function parseProductCsvImport(
         mpn: get("MPN"),
         ...(values.has("GTIN, UPC, EAN, or ISBN") ? { gtin } : null),
         published,
+        ...customs,
         virtual: productType.virtual,
         currency: rowCurrency,
         regularPriceCents,

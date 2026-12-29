@@ -216,3 +216,24 @@ void test("maps numeric variation GTINs and rejects duplicates and unsupported f
     assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
   }
 });
+
+void test("preserves validated parent and variation customs data", async () => {
+  const f = await fixture();
+  Object.assign(f.source.products[0], {
+    customs_commodity_code: "0012.34",
+    customs_country_of_origin: "ng",
+    customs_description: "Cotton shirt",
+  });
+  Object.assign(f.source.variations[0].data, {
+    customs_commodity_code: "00123456",
+    customs_country_of_origin: "gb",
+    customs_description: "Red shirt",
+  });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].customsCommodityCode, "001234");
+  assert.equal(plan.request.products[0].customsCountryOfOrigin, "NG");
+  assert.equal(plan.request.products[0].variants[0].customsCountryOfOrigin, "GB");
+  f.source.variations[0].data.customs_description = "<invalid>";
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});

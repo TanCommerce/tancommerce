@@ -374,3 +374,21 @@ void test("maps parent and variation purchase notes", async () => {
     "Variation instructions",
   );
 });
+
+void test("maps parent and variation customs columns and rejects invalid values", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  records[0].cells.push("Commodity code (HS code)", "Country of origin", "Customs description");
+  records[1].cells.push("0012.34", "ng", "Cotton shirt");
+  records[2].cells.push("00123456", "gb", "Red shirt");
+  records[3].cells.push("", "", "");
+  const csv = records.map(({ cells }) => encode(cells)).join("\n");
+  const plan = planWooVariableCsv({ ...input, csv });
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].customsCommodityCode, "001234");
+  assert.equal(plan.request.products[0].variants[0].customsCountryOfOrigin, "GB");
+  records[2].cells[records[2].cells.length - 1] = "<invalid>";
+  assert.throws(() =>
+    planWooVariableCsv({ ...input, csv: records.map(({ cells }) => encode(cells)).join("\n") }),
+  );
+});

@@ -1,3 +1,4 @@
+import { validateProductCustomsField } from "../product-customs.ts";
 import { posBarcodeSchema } from "../pos-barcode.ts";
 import { pickupDetailsSchema } from "../shipping-pickup.ts";
 import { catalogDateTimestamp } from "../catalog-date.ts";
@@ -277,6 +278,23 @@ export const productBrandCollection = defineCollection({
   ],
 });
 
+const productCustomsCollectionFields = [
+  { name: "customsCommodityCode", label: "Commodity code (HS code)" },
+  { name: "customsCountryOfOrigin", label: "Country of origin" },
+  { name: "customsDescription", label: "Customs description" },
+] as const;
+
+function customsFields() {
+  return productCustomsCollectionFields.map(({ name, label }) => ({
+    name,
+    label,
+    type: "text" as const,
+    defaultValue: "",
+    access: staffOnlyFieldAccess,
+    validate: (value: unknown) => validateProductCustomsField(name, value),
+  }));
+}
+
 export const productCollection = defineCollection({
   name: "product",
   label: "Products",
@@ -316,6 +334,7 @@ export const productCollection = defineCollection({
       },
     },
     { name: "shortDescription", label: "Short description", type: "textarea", defaultValue: "" },
+    ...customsFields(),
     {
       name: "featured",
       label: "Featured product",
@@ -915,6 +934,7 @@ export const productVariantCollection = defineCollection({
   titleField: "sku",
   access: { ...publicCatalogAccess },
   fields: [
+    ...customsFields(),
     {
       name: "purchaseNote",
       label: "Variation purchase note",

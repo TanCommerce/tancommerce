@@ -1,4 +1,5 @@
 import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
+import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -22,6 +23,9 @@ const headers = [
   "External URL",
   "Button text",
   "Grouped products",
+  "Commodity code (HS code)",
+  "Country of origin",
+  "Customs description",
   "Tax status",
   "Tax class",
   "Stock",
@@ -53,6 +57,9 @@ const mapped = new Set([
   "external_url",
   "button_text",
   "grouped_products",
+  "customs_commodity_code",
+  "customs_country_of_origin",
+  "customs_description",
   "tax_status",
   "tax_class",
   "manage_stock",
@@ -349,6 +356,13 @@ export function planWooProductCsv(snapshot, options = {}) {
         errors.push(`unsupported_field:${key}`);
       }
     }
+    let customs;
+    try {
+      customs = wooProductCustoms(product ?? {});
+    } catch {
+      errors.push("invalid_customs_fields");
+      customs = { customsCommodityCode: "", customsCountryOfOrigin: "", customsDescription: "" };
+    }
     const cells = [
       external ? "external" : grouped ? "grouped" : product?.virtual ? "simple, virtual" : "simple",
       sku,
@@ -367,6 +381,9 @@ export function planWooProductCsv(snapshot, options = {}) {
       external ? (product?.external_url ?? "") : "",
       external ? (product?.button_text ?? "") : "",
       groupedSkus.join(", "),
+      customs.customsCommodityCode,
+      customs.customsCountryOfOrigin,
+      customs.customsDescription,
       product?.tax_status ?? "",
       product?.tax_class ?? "",
       product?.manage_stock ? product.stock_quantity : "",
