@@ -176,3 +176,42 @@ it("quotes live component prices and rejects forged or insufficient stock select
     ),
   ).rejects.toThrow();
 });
+
+it("returns a public quote without exposing hidden component or stock details", async () => {
+  await setup();
+  await commitDocument("product_bundle", "config", {
+    title: "Private",
+    productId: "bundle",
+    ...configuration,
+  });
+  const url = new URL("https://shop.example/api/cms/v1/ops/tancommerceQuoteProductBundle");
+  url.searchParams.set(
+    "input",
+    JSON.stringify({
+      productId: "bundle",
+      quantity: 2,
+      selection: [{ key: "cup", variantId: "cup-v", quantity: 1 }],
+    }),
+  );
+  const response = await createCmsApiHandler()(new Request(url));
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({
+    result: {
+      currency: "USD",
+      amount: 3000,
+      components: [{ key: "cup", variantId: "cup-v", quantity: 2, amount: 2000 }],
+    },
+  });
+  expect(JSON.stringify(body)).not.toContain("wrap-v");
+  expect(JSON.stringify(body)).not.toContain('"stock"');
+  url.searchParams.set(
+    "input",
+    JSON.stringify({
+      productId: "bundle",
+      quantity: 2,
+      selection: [{ key: "wrap", variantId: "wrap-v", quantity: 1 }],
+    }),
+  );
+  expect((await createCmsApiHandler()(new Request(url))).status).toBe(409);
+});

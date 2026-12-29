@@ -7,7 +7,8 @@ purchase of bundle parents.
 
 Register `productBundlesDefinition` and `productBundlesCms()` to manage private
 bundle configurations and read the visible configuration through
-`tancommerceGetProductBundle`. Hidden fixed components are resolved on the
+`tancommerceGetProductBundle`. The `tancommerceQuoteProductBundle` operation
+previews the server-priced selection without reserving stock. Hidden fixed components are resolved on the
 server and cannot be submitted by shoppers. Bundle parents remain excluded
 from the public catalog until checkout integration is available. The package
 is private while this work is incomplete.

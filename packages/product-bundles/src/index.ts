@@ -187,7 +187,13 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
       );
     }
   }
-  return resolved;
+  const visibleKeys = new Set(
+    bundle.components.filter((component) => component.visible).map((component) => component.key),
+  );
+  return {
+    ...resolved,
+    visibleComponents: resolved.components.filter((component) => visibleKeys.has(component.key)),
+  };
 }
 
 export function productBundlesCms() {
@@ -195,6 +201,33 @@ export function productBundlesCms() {
     definition: productBundlesDefinition,
     runtime: {
       ops: [
+        defineOp({
+          name: "tancommerceQuoteProductBundle",
+          method: "GET",
+          access: "public",
+          description:
+            "Preview the server-priced visible bundle selection without reserving stock.",
+          input: z.strictObject({
+            productId: z.string().min(1).max(200),
+            quantity: z.int().min(1).max(1000),
+            selection: productBundleSelectionSchema,
+          }),
+          async run(input) {
+            const { productId, quantity, selection } = z
+              .object({
+                productId: z.string().min(1).max(200),
+                quantity: z.int().min(1).max(1000),
+                selection: productBundleSelectionSchema,
+              })
+              .parse(input);
+            const quote = await quoteProductBundle(productId, selection, quantity);
+            return {
+              currency: quote.currency,
+              amount: quote.amount,
+              components: quote.visibleComponents,
+            };
+          },
+        }),
         defineOp({
           name: "tancommerceGetProductBundle",
           method: "GET",
