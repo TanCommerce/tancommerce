@@ -5,7 +5,7 @@ import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { cartId } from "./cart-store.ts";
 import { verifyCheckoutCapture } from "./checkout-capture.ts";
-import type { StripeCheckoutClient } from "./checkout-capture.ts";
+import type { StripeCaptureReader } from "./checkout-capture.ts";
 import {
   addBackorderedQuantities,
   getCheckoutStorage,
@@ -216,7 +216,7 @@ export async function allocateStock(
 export async function settleStripeCheckout(
   eventId: string,
   notice: StripeCheckoutNotice,
-  stripe: StripeCheckoutClient,
+  stripe: StripeCaptureReader,
   recoveryGuard?: RecoveryGuard,
 ) {
   const storage = await getCheckoutStorage();
