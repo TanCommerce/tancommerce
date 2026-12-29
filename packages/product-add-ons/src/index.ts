@@ -88,7 +88,7 @@ export function productAddOnsCms() {
               id,
               position,
               fields: fields.map((field) =>
-                field.type === "text"
+                field.type !== "choice" && field.type !== "checkbox"
                   ? field
                   : {
                       ...field,

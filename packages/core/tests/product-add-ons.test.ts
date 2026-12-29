@@ -122,6 +122,22 @@ it("keeps merchant configuration private and returns only applicable public fiel
         { key: "old", label: "Old", hidden: true },
       ],
     },
+    {
+      key: "date",
+      label: "Gift date",
+      type: "date",
+      minDate: "2028-02-01",
+      maxDate: "2028-02-29",
+      price: { mode: "flat", amount: 100, currency: "USD" },
+    },
+    {
+      key: "contribution",
+      label: "Contribution",
+      type: "customer-price",
+      currency: "USD",
+      minAmount: 100,
+      maxAmount: 500,
+    },
   ];
   const group = {
     name: "Private group",
@@ -159,17 +175,24 @@ it("keeps merchant configuration private and returns only applicable public fiel
       .status,
   ).toBe(409);
   expect(
-    (await set({ "product-add-ons": [{ groupId: "gifts", fieldKey: "wrap", value: "box" }] }))
-      .status,
+    (
+      await set({
+        "product-add-ons": [
+          { groupId: "gifts", fieldKey: "wrap", value: "box" },
+          { groupId: "gifts", fieldKey: "date", value: "2028-02-29" },
+          { groupId: "gifts", fieldKey: "contribution", value: "3.25" },
+        ],
+      })
+    ).status,
   ).toBe(200);
   const savedItem = { variantId: "sand" };
   expect((await commerceOp("tancommerceSaveCartItemForLater", savedItem, "POST")).status).toBe(200);
   expect((await commerceOp("tancommerceRestoreSavedCartItem", savedItem, "POST")).status).toBe(200);
   const before = await quote();
   expect(before).toMatchObject({
-    subtotal: 700,
-    payableAmount: 700,
-    items: [{ lineSubtotal: 700 }],
+    subtotal: 1125,
+    payableAmount: 1125,
+    items: [{ lineSubtotal: 1125 }],
   });
   await commitDocument("product_add_on_group", "gifts", {
     ...group,
@@ -180,11 +203,13 @@ it("keeps merchant configuration private and returns only applicable public fiel
           { key: "box", label: "Box", price: { mode: "flat", amount: 800, currency: "USD" } },
         ],
       },
+      fields[1],
+      fields[2],
     ],
   });
   expect((await confirm(before.version)).status).toBe(409);
   const fresh = await quote();
-  expect(fresh).toMatchObject({ subtotal: 1000, payableAmount: 1000 });
+  expect(fresh).toMatchObject({ subtotal: 1425, payableAmount: 1425 });
   expect((await confirm(fresh.version)).status).toBe(200);
 });
 import { randomUUID } from "node:crypto";

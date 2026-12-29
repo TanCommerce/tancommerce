@@ -77,11 +77,49 @@ it("renders and submits server-priced product options through the storefront", a
         label: "Gift wrap",
         type: "choice",
         required: true,
+        display: "radio",
+        defaultOption: "yes",
         options: [
           { key: "yes", label: "Box", price: { mode: "flat", amount: 500, currency: "USD" } },
         ],
       },
       { key: "message", label: "Message", type: "text", maxLength: 100 },
+      {
+        key: "instructions",
+        label: "Instructions",
+        type: "text",
+        format: "long",
+        placeholder: "Enter instructions",
+      },
+      { key: "email", label: "Contact", type: "text", restriction: "email" },
+      {
+        key: "extras",
+        label: "Extras",
+        type: "checkbox",
+        defaultOptions: ["card"],
+        options: [
+          { key: "card", label: "Card" },
+          { key: "old", label: "Old", hidden: true },
+        ],
+      },
+      { key: "section", label: "Delivery", type: "heading" },
+      { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
+      {
+        key: "contribution",
+        label: "Contribution",
+        type: "customer-price",
+        currency: "USD",
+        minAmount: 100,
+        maxAmount: 500,
+      },
+      {
+        key: "date",
+        label: "Gift date",
+        type: "date",
+        minDate: "2028-02-01",
+        maxDate: "2028-02-29",
+        price: { mode: "flat", amount: 200, currency: "USD" },
+      },
     ],
   });
   const request = new Request(origin + "/products/mug");
@@ -89,6 +127,17 @@ it("renders and submits server-priced product options through the storefront", a
   expect(groups).toHaveLength(1);
   const html = renderToStaticMarkup(createElement(ProductAddOnFields, { groups: groups ?? [] }));
   expect(html).toContain("Gift wrap");
+  expect(html).toContain("Gift date");
+  expect(html).toContain('type="radio"');
+  expect(html).toContain('checked="" value="yes"');
+  expect(html).toContain('checked="" value="card"');
+  expect(html).not.toContain(">Old<");
+  expect(html).toContain("<textarea");
+  expect(html).toContain('placeholder="Enter instructions"');
+  expect(html).toContain('type="email"');
+  expect(html).toContain('type="date"');
+  expect(html).toContain('type="number"');
+  expect(html).toContain(">Delivery</h3>");
   expect(html).toContain("$5.00");
   expect(html).toContain("required");
   expect(await loadProductAddOns(request, "missing")).toBeNull();
@@ -96,6 +145,9 @@ it("renders and submits server-priced product options through the storefront", a
   form.set("variantId", "sand");
   form.set("quantity", "2");
   form.set(addOnFieldName("choice", "wrap", "box"), "yes");
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
+  form.set(addOnFieldName("quantity", "wrap", "count"), "3");
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "3.25");
   const response = await addToCart(
     new Request(origin + "/checkout/cart", {
       method: "POST",
@@ -116,14 +168,49 @@ it("renders and submits server-priced product options through the storefront", a
         {
           variantId: "sand",
           quantity: 2,
-          lineAdjustment: 500,
+          lineAdjustment: 1025,
           configuration: {
-            "product-add-ons": [{ groupId: "wrap", fieldKey: "box", value: "yes" }],
+            "product-add-ons": [
+              { groupId: "wrap", fieldKey: "box", value: "yes" },
+              { groupId: "wrap", fieldKey: "count", value: "3" },
+              { groupId: "wrap", fieldKey: "contribution", value: "3.25" },
+              { groupId: "wrap", fieldKey: "date", value: "2028-02-29" },
+            ],
           },
         },
       ],
     },
   });
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "999");
+  const invalidContribution = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidContribution.status).toBe(409);
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "3.25");
+  form.set(addOnFieldName("quantity", "wrap", "count"), "6");
+  const invalidQuantity = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidQuantity.status).toBe(409);
+  form.set(addOnFieldName("quantity", "wrap", "count"), "3");
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-03-01");
+  const invalidDate = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidDate.status).toBe(409);
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
   form.set(addOnFieldName("choice", "wrap", "box"), "forged");
   const rejected = await addToCart(
     new Request(origin + "/checkout/cart", {

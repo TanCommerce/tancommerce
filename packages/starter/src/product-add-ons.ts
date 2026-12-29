@@ -10,11 +10,47 @@ const price = z.object({
 const option = z.object({ key, label: z.string().min(1).max(200), price: price.optional() });
 const base = { key, label: z.string().min(1).max(200), required: z.boolean() };
 const field = z.discriminatedUnion("type", [
-  z.object({ ...base, type: z.literal("choice"), options: z.array(option).max(100) }),
-  z.object({ ...base, type: z.literal("checkbox"), options: z.array(option).max(100) }),
+  z.object({
+    ...base,
+    type: z.literal("choice"),
+    options: z.array(option).max(100),
+    defaultOption: key.optional(),
+    display: z.enum(["select", "radio"]).default("select"),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("checkbox"),
+    options: z.array(option).max(100),
+    defaultOptions: z.array(key).max(100).default([]),
+  }),
+  z.object({ key, label: base.label, type: z.literal("heading") }),
+  z.object({
+    ...base,
+    type: z.literal("customer-price"),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    minAmount: z.int().nonnegative().safe(),
+    maxAmount: z.int().nonnegative().safe(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("quantity"),
+    min: z.int().positive().max(1_000_000),
+    max: z.int().positive().max(1_000_000),
+    price: price.optional(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("date"),
+    minDate: z.iso.date().optional(),
+    maxDate: z.iso.date().optional(),
+    price: price.optional(),
+  }),
   z.object({
     ...base,
     type: z.literal("text"),
+    format: z.enum(["short", "long"]).default("short"),
+    restriction: z.enum(["any", "letters", "numbers", "alphanumeric", "email"]).default("any"),
+    placeholder: z.string().max(200).optional(),
     maxLength: z.int().min(1).max(2000),
     price: price.optional(),
   }),
@@ -25,7 +61,7 @@ export const productAddOnGroupsSchema = z
 export type ProductAddOnGroups = z.infer<typeof productAddOnGroupsSchema>;
 
 export function addOnFieldName(
-  type: "choice" | "checkbox" | "text",
+  type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price",
   groupId: string,
   fieldKey: string,
 ) {
@@ -41,7 +77,7 @@ export function parseAddOnForm(form: FormData): Array<{
   const values = new Map<
     string,
     {
-      type: "choice" | "checkbox" | "text";
+      type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price";
       groupId: string;
       fieldKey: string;
       values: Array<string>;
@@ -51,7 +87,7 @@ export function parseAddOnForm(form: FormData): Array<{
     if (!name.startsWith("addOn:")) {
       continue;
     }
-    const match = /^addOn:(choice|checkbox|text):(.+)$/.exec(name);
+    const match = /^addOn:(choice|checkbox|text|date|quantity|customer-price):(.+)$/.exec(name);
     if (!match || typeof value !== "string" || value.length > 2000 || values.size >= 100) {
       return null;
     }
@@ -66,7 +102,9 @@ export function parseAddOnForm(form: FormData): Array<{
       return null;
     }
     const [groupId, fieldKey] = parsed.data;
-    const type = z.enum(["choice", "checkbox", "text"]).parse(match[1]);
+    const type = z
+      .enum(["choice", "checkbox", "text", "date", "quantity", "customer-price"])
+      .parse(match[1]);
     const identityKey = JSON.stringify(parsed.data);
     const entry = values.get(identityKey);
     if (

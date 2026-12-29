@@ -23,11 +23,47 @@ const base = {
 };
 const choices = z.array(option).min(1).max(100).refine(uniqueKeys);
 const field = z.discriminatedUnion("type", [
-  z.strictObject({ ...base, type: z.literal("choice"), options: choices }),
-  z.strictObject({ ...base, type: z.literal("checkbox"), options: choices }),
+  z.strictObject({
+    ...base,
+    type: z.literal("choice"),
+    options: choices,
+    defaultOption: key.optional(),
+    display: z.enum(["select", "radio"]).default("select"),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal("checkbox"),
+    options: choices,
+    defaultOptions: z.array(key).max(100).default([]),
+  }),
+  z.strictObject({ key, label: base.label, type: z.literal("heading") }),
+  z.strictObject({
+    ...base,
+    type: z.literal("customer-price"),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    minAmount: z.int().nonnegative().safe().default(0),
+    maxAmount: z.int().nonnegative().safe(),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal("quantity"),
+    min: z.int().positive().max(1_000_000).default(1),
+    max: z.int().positive().max(1_000_000).default(1_000_000),
+    price: price.optional(),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal("date"),
+    minDate: z.iso.date().optional(),
+    maxDate: z.iso.date().optional(),
+    price: price.optional(),
+  }),
   z.strictObject({
     ...base,
     type: z.literal("text"),
+    format: z.enum(["short", "long"]).default("short"),
+    restriction: z.enum(["any", "letters", "numbers", "alphanumeric", "email"]).default("any"),
+    placeholder: z.string().max(200).optional(),
     maxLength: z.int().min(1).max(2000).default(200),
     price: price.optional(),
   }),
@@ -45,6 +81,38 @@ export const addOnGroupSchema = z
     fields: z.array(field).min(1).max(100).refine(uniqueKeys),
   })
   .superRefine((group, ctx) => {
+    for (const entry of group.fields) {
+      if (entry.type === "choice" || entry.type === "checkbox") {
+        const defaults =
+          entry.type === "choice"
+            ? entry.defaultOption
+              ? [entry.defaultOption]
+              : []
+            : entry.defaultOptions;
+        if (
+          new Set(defaults).size !== defaults.length ||
+          defaults.some(
+            (key) => !entry.options.some((option) => option.key === key && !option.hidden),
+          )
+        ) {
+          ctx.addIssue({ code: "custom", message: "Invalid default add-on option." });
+        }
+      }
+      if (entry.type === "customer-price" && entry.minAmount > entry.maxAmount) {
+        ctx.addIssue({ code: "custom", message: "Invalid customer price range." });
+      }
+      if (entry.type === "quantity" && entry.min > entry.max) {
+        ctx.addIssue({ code: "custom", message: "Invalid quantity range." });
+      }
+      if (
+        entry.type === "date" &&
+        entry.minDate &&
+        entry.maxDate &&
+        entry.minDate > entry.maxDate
+      ) {
+        ctx.addIssue({ code: "custom", message: "Invalid date range." });
+      }
+    }
     if (
       (group.scope === "product") !== Boolean(group.productId) ||
       (group.scope === "product" && group.categoryIds.length > 0) ||
@@ -93,6 +161,26 @@ export function applicableAddOnGroups(
   return [...global, ...product].sort(
     (a, b) => a.position - b.position || a.id.localeCompare(b.id),
   );
+}
+
+/** Parse an explicitly permitted customer contribution without floating-point arithmetic. */
+function customerPriceAmount(value: unknown, currency: string) {
+  if (typeof value !== "string" || value.length > 32 || !/^\d+(?:\.\d+)?$/.test(value)) {
+    throw new Error("Invalid customer price.");
+  }
+  const digits =
+    new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > digits) {
+    throw new Error("Invalid customer price precision.");
+  }
+  const amount =
+    BigInt(whole) * 10n ** BigInt(digits) + BigInt(fraction.padEnd(digits, "0") || "0");
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Invalid customer price amount.");
+  }
+  return amount;
 }
 
 function priceAmount(
@@ -153,6 +241,9 @@ export function resolveAddOns(
   let adjustment = 0n;
   for (const group of groups) {
     for (const field of group.fields) {
+      if (field.type === "heading") {
+        continue;
+      }
       const key = JSON.stringify([group.id, field.key]);
       const value = selected.get(key);
       selected.delete(key);
@@ -162,7 +253,48 @@ export function resolveAddOns(
         }
         continue;
       }
-      if (field.type === "text") {
+      if (field.type === "customer-price") {
+        if (field.currency !== line.currency) {
+          throw new Error("Customer price currency does not match the product.");
+        }
+        const amount = customerPriceAmount(value, field.currency);
+        if (amount < BigInt(field.minAmount) || amount > BigInt(field.maxAmount)) {
+          throw new Error("Customer price is outside the permitted range.");
+        }
+        adjustment += amount;
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: String(value),
+        });
+      } else if (field.type === "quantity") {
+        if (typeof value !== "string" || !/^[1-9]\d{0,6}$/.test(value)) {
+          throw new Error("Invalid add-on quantity.");
+        }
+        const quantity = Number(value);
+        if (quantity < field.min || quantity > field.max) {
+          throw new Error("Invalid add-on quantity.");
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({ groupId: group.id, fieldKey: field.key, label: field.label, value });
+      } else if (field.type === "date") {
+        const date = z.iso.date().safeParse(value);
+        if (
+          !date.success ||
+          (field.minDate && date.data < field.minDate) ||
+          (field.maxDate && date.data > field.maxDate)
+        ) {
+          throw new Error("Invalid add-on date.");
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: date.data,
+        });
+      } else if (field.type === "text") {
         if (
           typeof value !== "string" ||
           value.length > field.maxLength ||
@@ -179,6 +311,15 @@ export function resolveAddOns(
             throw new Error("A required add-on is missing.");
           }
           continue;
+        }
+        if (
+          (field.format === "short" && /[\r\n]/.test(text)) ||
+          (field.restriction === "letters" && !/^\p{L}+$/u.test(text)) ||
+          (field.restriction === "numbers" && !/^\p{N}+$/u.test(text)) ||
+          (field.restriction === "alphanumeric" && !/^[\p{L}\p{N}]+$/u.test(text)) ||
+          (field.restriction === "email" && !z.email().safeParse(text).success)
+        ) {
+          throw new Error("Invalid add-on text restriction.");
         }
         adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
         result.push({ groupId: group.id, fieldKey: field.key, label: field.label, value: text });
