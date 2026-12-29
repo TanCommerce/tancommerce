@@ -22,12 +22,6 @@ import {
 } from "../src/order-refund-components.ts";
 import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
-  getCheckoutStorage,
-  readReservation,
-  readStockReservations,
-} from "../src/checkout-store.ts";
-import { restockOrderRefundItems } from "../src/order-refund-restock.ts";
-import {
   productBundlesCheckout,
   productBundlesCms,
   productBundlesDefinition,
@@ -86,7 +80,12 @@ async function setup(taxedShipping = false) {
       blockTypes: [],
       dataDir,
       storage: createPgliteStorage,
-      auth: { getUser: () => null },
+      auth: {
+        getUser: ({ request }) =>
+          request.headers.get("authorization") === "Bearer fixture-staff"
+            ? { id: "staff", name: "Staff", email: "staff@example.test", role: "admin" }
+            : null,
+      },
       events: { dispatch: "manual" },
       plugins: [
         tancommerce({
@@ -96,6 +95,10 @@ async function setup(taxedShipping = false) {
           cartBundles: productBundlesCheckout(),
           ...(taxedShipping
             ? {
+                orderRefunds: {
+                  authorize: ({ session, action }) =>
+                    session.user?.id === "staff" && action === "request_stripe",
+                },
                 stripeCheckout: {
                   successUrl: "https://shop.example/success",
                   cancelUrl: "https://shop.example/cancel",
@@ -157,7 +160,7 @@ async function setup(taxedShipping = false) {
   await commitDocument("product_bundle", "gift-config", definition);
 }
 
-async function op(name: string, input: object, method: "GET" | "POST") {
+async function op(name: string, input: object, method: "GET" | "POST", staff = false) {
   const url = new URL("https://shop.example/api/cms/v1/ops/" + name);
   if (method === "GET") {
     url.searchParams.set("input", JSON.stringify(input));
@@ -169,7 +172,11 @@ async function op(name: string, input: object, method: "GET" | "POST") {
         ? {}
         : {
             method,
-            headers: { origin: url.origin, "content-type": "application/json" },
+            headers: {
+              origin: url.origin,
+              "content-type": "application/json",
+              ...(staff ? { authorization: "Bearer fixture-staff" } : null),
+            },
             body: JSON.stringify(input),
           },
     ),
@@ -528,7 +535,7 @@ it("settles a paid bundle once and restores only the refunded component stock", 
     .parse(await confirmed.json()).result.id;
 
   const secret = "whsec_bundle_fixture";
-  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_bundle_fixture");
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_bundlefixture");
   vi.stubEnv("STRIPE_WEBHOOK_SECRET", secret);
   let session:
     | {
@@ -541,17 +548,24 @@ it("settles a paid bundle once and restores only the refunded component stock", 
         amount_total: number;
         currency: string;
         metadata: { checkoutAttemptId: string | null };
+        client_reference_id: string | null;
         customer: null;
         url: string;
       }
     | undefined;
   let paid = false;
+  const refundRequests: Array<{
+    charge: string | null;
+    amount: string | null;
+    key: string | null;
+    idempotency: string | null;
+  }> = [];
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     if (
       url.origin !== "https://api.stripe.com" ||
-      request.headers.get("authorization") !== "Bearer sk_test_bundle_fixture"
+      request.headers.get("authorization") !== "Bearer sk_test_bundlefixture"
     ) {
       throw new Error("Unexpected external request.");
     }
@@ -570,6 +584,7 @@ it("settles a paid bundle once and restores only the refunded component stock", 
         amount_total: Number(form.get("line_items[0][price_data][unit_amount]")),
         currency: form.get("line_items[0][price_data][currency]") ?? "usd",
         metadata: { checkoutAttemptId: form.get("metadata[checkoutAttemptId]") },
+        client_reference_id: form.get("client_reference_id"),
         customer: null,
         url: "https://checkout.stripe.com/c/pay/cs_test_bundle",
       };
@@ -592,6 +607,42 @@ it("settles a paid bundle once and restores only the refunded component stock", 
         livemode: false,
         amount_received: session.amount_total,
         currency: session.currency,
+        latest_charge: "ch_bundle",
+      });
+    }
+    if (url.pathname === "/v1/charges/ch_bundle" && session && paid) {
+      return Response.json({
+        id: "ch_bundle",
+        object: "charge",
+        livemode: false,
+        paid: true,
+        captured: true,
+        amount_captured: session.amount_total,
+        amount_refunded: 0,
+        currency: session.currency,
+        payment_intent: "pi_bundle",
+        transfer_data: null,
+      });
+    }
+    if (url.pathname === "/v1/refunds" && request.method === "POST" && session) {
+      const form = new URLSearchParams(await request.text());
+      const key = form.get("metadata[tancommerceRefundRequest]");
+      refundRequests.push({
+        charge: form.get("charge"),
+        amount: form.get("amount"),
+        key,
+        idempotency: request.headers.get("idempotency-key"),
+      });
+      return Response.json({
+        id: "re_bundle",
+        object: "refund",
+        charge: "ch_bundle",
+        payment_intent: "pi_bundle",
+        amount: 1980,
+        currency: session.currency,
+        metadata: { tancommerceRefundRequest: key },
+        created: 1_800_000_000,
+        status: "succeeded",
       });
     }
     throw new Error("Unexpected Stripe fixture request: " + url.pathname);
@@ -636,36 +687,57 @@ it("settles a paid bundle once and restores only the refunded component stock", 
   if (!order || !attempt) {
     throw new Error("Paid order unavailable.");
   }
-  const reservation = readReservation(attempt.doc);
-  const components = resolveOrderRefundComponents({
-    selection: { items: [{ variantId: "cup-v" }], shipping: false, fees: [] },
-    quote: attempt.doc.quote,
-    orderItems: order.doc.items,
-    orderAmount: 3410,
-    currency: "USD",
+  const request = {
+    orderId: checkoutId,
+    requestId: randomUUID(),
     amount: 1980,
-    entries: [],
-  });
-  const storage = await getCheckoutStorage();
-  const restock = {
-    orderItems: order.doc.items,
-    completedEffects: attempt.doc.completedEffects,
-    stockReservations: readStockReservations(reservation),
-    components,
-    actor: "staff",
+    components: { items: [{ variantId: "cup-v" }], shipping: false, fees: [] },
+    restock: true,
   };
-  await storage.transaction((transaction) =>
-    restockOrderRefundItems({ ...restock, transaction, previousRestocks: [] }),
+  expect((await op("tancommerceRequestStripeOrderRefund", request, "POST")).status).toBe(403);
+  const refund = () => op("tancommerceRequestStripeOrderRefund", request, "POST", true);
+  const recorded = await refund();
+  expect(recorded.status).toBe(200);
+  expect(await recorded.json()).toMatchObject({
+    result: { status: "recorded", restockStatus: "completed", refundedAmount: 1980 },
+  });
+  const duplicate = await refund();
+  expect(duplicate.status).toBe(200);
+  expect(await duplicate.json()).toMatchObject({
+    result: { status: "recorded", duplicate: true, restockStatus: "completed" },
+  });
+  expect(refundRequests).toHaveLength(1);
+  expect(refundRequests[0]).toMatchObject({
+    charge: "ch_bundle",
+    amount: "1980",
+    key: expect.stringMatching(/^refund-[a-f0-9]{64}$/),
+    idempotency: refundRequests[0]?.key,
+  });
+  const reused = await op(
+    "tancommerceRequestStripeOrderRefund",
+    { ...request, amount: 1000 },
+    "POST",
+    true,
   );
+  expect(reused.status).toBe(409);
   expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(
     10,
   );
   expect((await getAs(ctx, { collection: "product_variant", id: "plate-v" }))?.doc.inventory).toBe(
     8,
   );
-  await expect(
-    storage.transaction((transaction) =>
-      restockOrderRefundItems({ ...restock, transaction, previousRestocks: [components] }),
-    ),
-  ).rejects.toThrow("Refund item quantity exceeds");
+  const overRefund = await op(
+    "tancommerceRequestStripeOrderRefund",
+    { ...request, requestId: randomUUID() },
+    "POST",
+    true,
+  );
+  expect(overRefund.status).toBe(409);
+  expect(refundRequests).toHaveLength(1);
+  expect(refundRequests[0]).toMatchObject({
+    charge: "ch_bundle",
+    amount: "1980",
+    key: expect.stringMatching(/^refund-[a-f0-9]{64}$/),
+    idempotency: refundRequests[0]?.key,
+  });
 }, 30_000);
