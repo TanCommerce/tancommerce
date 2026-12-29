@@ -25,7 +25,12 @@ These scenarios run in `packages/core/tests/product-bundle-checkout.test.ts`
 against the CMS HTTP handler and PGlite storage. The starter host scenario runs
 in `packages/starter/tests/product-bundles.test.tsx`. These provide local evidence
 for the implemented subset, including a zero-total order and stock decrement.
-The refund allocation test uses the reserved checkout snapshot.
+The refund allocation test uses the reserved checkout snapshot. A simulated
+Stripe checkout and signed webhook exercise paid settlement and duplicate
+delivery. The staff refund operation verifies the payment against the Stripe
+fixture, records a partial refund, and restores only the selected component's
+stock. Repeated requests do not submit another refund or restock again.
+Unauthorized, conflicting and excessive requests are rejected.
 The [foundation evidence](./m14-product-bundles-foundation.md) records the
 configuration comparison.
 
@@ -35,7 +40,7 @@ Standalone and other bundle lines sharing a variant currently conflict. Mixed
 visibility for the same variant, wildcard attribute selections, subscription
 components, tiered discounts and alternate shipping modes remain unsupported.
 The workspace starter has purchase and whole-bundle editing controls. Generated
-registry starters omit this private integration. Verify paid settlement,
-refund execution and restocking with an integrated host before publishing
-this package. Confirm the licensed reference inventory
+registry starters omit this private integration. Paid settlement and refund
+execution above use a local Stripe fixture. Verify the integrated host against
+Stripe sandbox before publishing this package. Confirm the licensed reference inventory
 before any full extension parity claim.
