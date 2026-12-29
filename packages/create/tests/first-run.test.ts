@@ -68,6 +68,9 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     );
     for (const template of ["template", "template-checkout"]) {
       expect(existsSync(join(root, template, "src/product-add-on-fields-input.tsx"))).toBe(false);
+      expect(existsSync(join(root, template, "src/product-add-on-structured-fields.tsx"))).toBe(
+        false,
+      );
       const shopperOrders = readFileSync(
         join(root, template, "src/routes/account.orders.tsx"),
         "utf8",

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import type { JsonValue } from "@tanstack/cms-core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -41,7 +41,7 @@ it("exports, rejects duplicate appends and explicitly replaces field definitions
   expect(screen.getByRole("status").textContent).toContain("Import rejected");
   fireEvent.click(screen.getByRole("button", { name: "Replace fields with import" }));
   expect(screen.getByRole("status").textContent).toContain("Fields imported");
-  expect(screen.getByRole("textbox", { name: "Field definitions" })).toHaveProperty(
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
     "value",
     expect.stringContaining('"key": "message"'),
   );
@@ -49,11 +49,37 @@ it("exports, rejects duplicate appends and explicitly replaces field definitions
 
 it("keeps invalid imports out of the draft and disables edits for read-only fields", () => {
   render(<Editor disabled />);
-  expect(screen.getByRole("textbox", { name: "Field definitions" })).toHaveProperty(
-    "disabled",
-    true,
-  );
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty("disabled", true);
   expect(screen.getByRole("button", { name: "Export fields" })).toHaveProperty("disabled", true);
+});
+
+it("creates and edits fields and options through the structured CMS controls", () => {
+  render(<Editor />);
+  fireEvent.change(screen.getByRole("combobox", { name: "Add field" }), {
+    target: { value: "choice" },
+  });
+  const choice = screen.getByRole("group", { name: "New choice" });
+  fireEvent.change(within(choice).getByLabelText("Title"), { target: { value: "Gift wrap" } });
+  fireEvent.change(within(choice).getByLabelText("Display"), { target: { value: "radio" } });
+  fireEvent.click(within(choice).getByRole("button", { name: "Add option" }));
+  const options = within(choice).getAllByLabelText("Option label");
+  fireEvent.change(options[1], { target: { value: "Box" } });
+  const box = within(choice).getByRole("group", { name: "Option 2" });
+  fireEvent.click(within(box).getByRole("button", { name: "Add price adjustment" }));
+  fireEvent.change(within(box).getByLabelText("Currency code"), { target: { value: "USD" } });
+  fireEvent.change(within(box).getByLabelText("Currency minor units"), { target: { value: "-" } });
+  fireEvent.change(within(box).getByLabelText("Currency minor units"), {
+    target: { value: "-100" },
+  });
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
+    "value",
+    expect.stringContaining('"label": "Box"'),
+  );
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
+    "value",
+    expect.stringContaining('"amount": -100'),
+  );
+  expect(screen.getByRole("group", { name: "Gift wrap" })).toBeTruthy();
 });
 
 it("stores the selected CMS media reference on the chosen option only", () => {

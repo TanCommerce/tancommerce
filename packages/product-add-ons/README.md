@@ -58,6 +58,9 @@ Choice fields support `display: "select"`, `"radio"` or `"images"`.
 Image choices require a CMS media reference such as `/api/media/asset-id` on
 each visible option. The starter uses the CMS media picker to select images.
 Use option labels to identify the choice for shoppers using assistive technology.
+Fields also accept `titleStyle` values `label`, `heading` or `hidden` and an
+optional plain-text `description`. Hidden titles remain accessible to screen
+readers. HTML in descriptions is displayed as text.
 
 The public `tancommerceGetProductAddOns` operation returns applicable fields for
 a published product. On the server, `loadProductAddOnGroups` loads the same
@@ -92,6 +95,8 @@ See the [comparison and limitations](../../docs/woocommerce-parity/m14-product-a
 The starter's CMS field editor offers an export text and explicit append or
 replace actions. Copy the exported text into the destination group's editor,
 review the result and save the group. Appending rejects duplicate field keys.
+The structured editor supports field settings, option defaults, prices and
+limits. The advanced JSON editor remains available for direct edits.
 Exported data contains field definitions and prices, and excludes group identity
 and product or category targeting. Review currency and prices before enabling
 the destination group. Media references must be remapped or verified in the
