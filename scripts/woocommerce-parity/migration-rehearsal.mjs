@@ -291,6 +291,27 @@ export function rehearseWooMigration(input) {
     if (!source.refunds.length) {
       return empty([mappings.refunds]);
     }
+    const orderIds = new Map();
+    const targetIds = new Set();
+    for (const mapping of mappings.orders) {
+      if (
+        !Number.isSafeInteger(mapping?.sourceOrderId) ||
+        orderIds.has(mapping.sourceOrderId) ||
+        !opaqueRef(mapping.targetOrderId) ||
+        targetIds.has(mapping.targetOrderId)
+      ) {
+        return { status: "blocked", reason: "invalid_order_binding" };
+      }
+      orderIds.set(mapping.sourceOrderId, mapping.targetOrderId);
+      targetIds.add(mapping.targetOrderId);
+    }
+    if (
+      mappings.refunds.some(
+        (mapping) => orderIds.get(mapping?.sourceOrderId) !== mapping?.targetOrderId,
+      )
+    ) {
+      return { status: "blocked", reason: "refund_order_binding_mismatch" };
+    }
     const refundTargets = targets.orders.filter((order) =>
       mappings.refunds.some((mapping) => mapping.targetOrderId === order?.orderId),
     );

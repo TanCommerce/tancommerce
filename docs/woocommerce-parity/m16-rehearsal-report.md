@@ -47,6 +47,9 @@ independently reviewed mapping and source export. Supply the following fields.
   authorized [financial evidence](./m16-order-financial-reconciliation.md)
   responses. The coordinator verifies all source orders against it before
   planning adjusted orders. Payment and ownership checks remain required.
+- Refund mappings must identify the same target order as `mappings.orders` for
+  each source order. Duplicate order identities and mismatched bindings block
+  the refund check even if amounts happen to match.
 - `targets.orderBindings` contains `sourceOrderId`, `targetOrderId`,
   `targetCustomerId` (null for a guest), `observedAt` and `evidenceRef`.
   Obtain ownership from the host's authorized identity binding. Staff order
