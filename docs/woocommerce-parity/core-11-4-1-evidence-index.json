@@ -949,8 +949,11 @@
       "acceptance": "M11: payment/completion policy grants access; expired, exhausted, revoked, guessed or foreign URLs deny access without disclosing storage paths. Host owns private object storage/delivery; shared entitlement semantics boundary unresolved.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m12-customer-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "evidenceFiles": [
+        "m12-customer-local-evidence.md",
+        "m06-download-permission-regeneration.md"
+      ],
+      "remainingGaps": "Supported local scenarios include bounded merchant regeneration. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1690,9 +1693,10 @@
       "evidenceFiles": [
         "m06-order-reference-edit.md",
         "m05-refund-admin.md",
-        "m06-bulk-fulfillment.md"
+        "m06-bulk-fulfillment.md",
+        "m06-download-permission-regeneration.md"
       ],
-      "remainingGaps": "Bounded local order actions include per-order bulk fulfillment. Other bulk actions and host verification remain open.",
+      "remainingGaps": "Bounded local order actions include per-order bulk fulfillment and download permission regeneration. Other bulk actions and host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
