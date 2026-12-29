@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { CommerceItemPricingExtension } from "tancommerce";
 import { addOnGroupCollection, productAddOnsDefinition } from "./definition.ts";
+import { addOnDescriptionText, parseAddOnDescription } from "./description.ts";
 import {
   addOnGroupSchema,
   applicableAddOnGroups,
@@ -93,14 +94,23 @@ export function productAddOnsCms() {
             return (await loadProductAddOnGroups(productId)).map(({ id, fields, position }) => ({
               id,
               position,
-              fields: fields.map((field) =>
-                field.type !== "choice" && field.type !== "checkbox"
-                  ? field
+              fields: fields.map((field) => {
+                const content = field.description?.includes("<")
+                  ? parseAddOnDescription(field.description)
+                  : undefined;
+                const publicField = {
+                  ...field,
+                  ...(content
+                    ? { description: addOnDescriptionText(content), descriptionContent: content }
+                    : null),
+                };
+                return publicField.type !== "choice" && publicField.type !== "checkbox"
+                  ? publicField
                   : {
-                      ...field,
-                      options: field.options.filter((option) => !option.hidden),
-                    },
-              ),
+                      ...publicField,
+                      options: publicField.options.filter((option) => !option.hidden),
+                    };
+              }),
             }));
           },
         }),
