@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { orderProfitReportCsv } from "../order-profit-report-csv.ts";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
@@ -117,6 +118,16 @@ function OrderProfitReportScreen() {
             <p role="alert">
               The report is incomplete. Some orders lack verifiable sales, saved costs or refund
               allocations. Unavailable amounts are shown explicitly.
+            </p>
+          )}
+          {report.totalsByCurrency.length > 0 && (
+            <p>
+              <a
+                download="order-profit-report.csv"
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(orderProfitReportCsv(report))}`}
+              >
+                Download report CSV
+              </a>
             </p>
           )}
           <AdminDataTable
