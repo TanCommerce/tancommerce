@@ -19,6 +19,7 @@ const fields = [
   "catalogVisibility",
   "description",
   "shortDescription",
+  "purchaseNote",
   "featured",
   "taxStatus",
   "taxClass",

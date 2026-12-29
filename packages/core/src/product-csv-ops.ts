@@ -57,6 +57,7 @@ const productSchema = z
     published: z.boolean().optional(),
     catalogVisibility: z.enum(["visible", "catalog", "search", "hidden"]).default("visible"),
     description: z.string().default(""),
+    purchaseNote: z.string().max(2000).default(""),
     shortDescription: z.string().default(""),
     featured: z.boolean().default(false),
     categories: z.array(z.string()).default([]),
@@ -345,6 +346,7 @@ function nonVariantProductRow(input: {
     Published: product.published ? "1" : "-1",
     "Visibility in catalog": doc.catalogVisibility,
     Description: encodeWooCsvDescription(doc.description),
+    "Purchase note": encodeWooCsvDescription(doc.purchaseNote),
     "Short description": encodeWooCsvDescription(doc.shortDescription),
     "Is featured?": doc.featured ? "1" : "0",
     "Tax status": doc.taxStatus,
@@ -520,6 +522,7 @@ function productRow(input: {
       Published: product.published ? "1" : "-1",
       "Visibility in catalog": doc.catalogVisibility,
       Description: encodeWooCsvDescription(doc.description),
+      "Purchase note": encodeWooCsvDescription(doc.purchaseNote),
       "Short description": encodeWooCsvDescription(doc.shortDescription),
       "Is featured?": doc.featured ? "1" : "0",
       "Date sale price starts": variantDoc.saleStartsOn ?? "",
@@ -647,6 +650,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             limitations: [
               "Exports create new products in WooCommerce using local attributes and SKU parent links.",
               "Only published active variations and supported catalog fields are included. Review unsupported products before importing.",
+              "WooCommerce 11.4.1 did not persist variation purchase notes through its CSV importer. Verify these fields separately.",
               "The host must verify currency, taxonomy and store settings before importing.",
             ],
           };

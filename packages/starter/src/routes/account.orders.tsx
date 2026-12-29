@@ -50,6 +50,7 @@ const orderSummary = z.object({
 });
 const orderDetail = orderSummary.extend({
   ...shopperDeliverySchema.shape,
+  purchaseNotes: z.array(z.string().max(2000)).max(500).optional(),
   items: z.array(
     z.object({
       productId: z.string(),
@@ -362,6 +363,16 @@ function ShopperOrders() {
                       }}
                     />
                   </p>
+                  {result.detail.purchaseNotes?.length ? (
+                    <section aria-label="Purchase information">
+                      <h3>Purchase information</h3>
+                      {result.detail.purchaseNotes.map((note, index) => (
+                        <p className="whitespace-pre-wrap" key={index}>
+                          {note}
+                        </p>
+                      ))}
+                    </section>
+                  ) : null}
                   <DeliveryStatus delivery={result.detail} />
                   <a href={listLink()}>Back to your orders</a>
                   <section aria-labelledby="customer-order-downloads-title">

@@ -30,6 +30,7 @@ const variantInput = z
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
     gtin: posBarcodeSchema.optional(),
+    purchaseNote: z.string().max(2000).optional(),
     termIds: z.array(id).max(100),
     anyAttributeIds: z.array(id).max(100),
     menuOrder: z.int().nonnegative().safe(),
@@ -67,6 +68,7 @@ const productInput = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
       .max(96),
     description: text,
+    purchaseNote: z.string().max(2000).optional(),
     shortDescription: text.optional(),
     featured: z.boolean().optional(),
     sku: z.string().trim().min(1).max(200).optional(),
@@ -205,6 +207,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
     title: product.title,
     slug: product.slug,
     description: product.description,
+    purchaseNote: product.purchaseNote ?? "",
     shortDescription: product.shortDescription ?? "",
     featured: product.featured ?? false,
     ...(product.sku ? { sku: product.sku } : null),
@@ -247,6 +250,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
     ...(variant.gtin ? { gtin: variant.gtin } : null),
+    ...(variant.purchaseNote ? { purchaseNote: variant.purchaseNote } : null),
     published: variant.published,
     isActive: variant.active,
     variationAttributeTerms: [...variant.termIds].sort(),
@@ -291,6 +295,9 @@ function matches(
       document.doc.lowStockAmountOverrideEnabled === undefined ||
       document.doc.lowStockAmountOverrideEnabled === false) &&
     (!("product" in expected) ||
+      (document.doc.purchaseNote ?? "") ===
+        ("purchaseNote" in expected ? expected.purchaseNote : "")) &&
+    (!("product" in expected) ||
       (document.doc.gtin ?? "") === ("gtin" in expected ? expected.gtin : "")) &&
     (!("product" in expected) ||
       ((document.doc.saleStartsOn ?? "") === (expected.saleStartsOn ?? "") &&
@@ -310,7 +317,11 @@ function matches(
     Object.entries(expected).every(([key, value]) =>
       isDeepStrictEqual(
         document.doc[key] ??
-          (key === "shortDescription" ? "" : key === "featured" ? false : undefined),
+          (key === "shortDescription" || key === "purchaseNote"
+            ? ""
+            : key === "featured"
+              ? false
+              : undefined),
         value,
       ),
     )

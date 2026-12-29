@@ -82,3 +82,5 @@ The existing [bounded export slice](./m02-product-csv-export.md) covers the corr
 Simple-product dimension CSV support is documented in [Product dimension CSV](./m02-product-dimension-csv.md).
 
 Featured flags and short descriptions are covered in [Product merchandising](./m02-product-merchandising.md).
+
+Product purchase notes are covered in [Purchase notes](./m02-product-purchase-notes.md).

@@ -462,3 +462,56 @@ it("shows only active public fulfillment tracking to the owning shopper", async 
   const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
   expect(foreign.status).toBe(404);
 });
+
+it("shows purchase notes only to the owner of a confirmed order", async () => {
+  const orderId = await createOrder(owner, "TC-PURCHASE-NOTE");
+  const product = await getAs(context, { collection: "product", id: "mug" });
+  if (!product) {
+    throw new Error("Product missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...product.doc, purchaseNote: "Private instructions" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(product.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const owned = await op("tancommerceGetMyOrder", { token: owner, input: { orderId } });
+  expect(owned.status).toBe(200);
+  expect(await owned.json()).toMatchObject({ result: { purchaseNotes: ["Private instructions"] } });
+  const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
+  expect(foreign.status).not.toBe(200);
+  expect(await foreign.text()).not.toContain("Private instructions");
+  const updatedProduct = await getAs(context, { collection: "product", id: "mug" });
+  const variant = await getAs(context, { collection: "product_variant", id: "sand" });
+  if (!updatedProduct || !variant) {
+    throw new Error("Product variation missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...updatedProduct.doc, productType: "variable" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(updatedProduct.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  await commitDocument(
+    "product_variant",
+    "sand",
+    { ...variant.doc, purchaseNote: "Variation instructions" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(variant.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const overridden = await op("tancommerceGetMyOrder", { token: owner, input: { orderId } });
+  expect(await overridden.json()).toMatchObject({
+    result: { purchaseNotes: ["Variation instructions"] },
+  });
+}, 30_000);

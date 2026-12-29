@@ -159,6 +159,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
           ...row.document,
           shortDescription: row.document.shortDescription ?? "",
           featured: row.document.featured ?? false,
+          purchaseNote: row.document.purchaseNote ?? "",
         },
         variableCatalogProductDocument(product),
       ) ||
@@ -211,6 +212,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
         !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
         (!variant.mpn && !empty(actual.document.mpn)) ||
         (!variant.gtin && !empty(actual.document.gtin)) ||
+        (!variant.purchaseNote && !empty(actual.document.purchaseNote)) ||
         (!variant.saleStartsOn && !empty(actual.document.saleStartsOn)) ||
         (!variant.saleEndsOn && !empty(actual.document.saleEndsOn)) ||
         (!variant.stockSource &&

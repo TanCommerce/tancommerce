@@ -14,7 +14,8 @@ import {
   orderCollection,
   orderNoteCollection,
 } from "./collections/index.ts";
-import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
+import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
+import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { formatMoney } from "./money.ts";
@@ -52,6 +53,7 @@ async function readEligibleOrder(tx: StorageOps, storeId: string, orderId: strin
       items: z
         .array(
           z.object({
+            variantId: z.string().min(1).max(200).optional(),
             quantity: z.int().positive().safe(),
             unitAmount: z.int().nonnegative().safe(),
           }),
@@ -79,7 +81,7 @@ async function readEligibleOrder(tx: StorageOps, storeId: string, orderId: strin
       "CONFLICT",
     );
   }
-  return parsed.data;
+  return { ...parsed.data, noteItems: reservation.quote.items };
 }
 
 /** Queue a staff-requested copy for the recorded order address. */
@@ -191,7 +193,7 @@ export async function deliverRequestedOrderDetailsEmail(payload: unknown, storeI
     return {
       to: order.customerEmail,
       subject: `Order details for ${number}`,
-      ...orderEmailBody(body),
+      ...productPurchaseEmailBody(body, await readProductPurchaseNotes(tx, order.noteItems)),
       idempotencyKey: `tancommerce-order-details-${parsed.noteId}`,
     };
   });

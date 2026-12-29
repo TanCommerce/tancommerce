@@ -4,7 +4,8 @@ import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-cor
 import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
-import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
+import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
+import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 
 const maxAttempts = 10;
@@ -115,11 +116,14 @@ export async function deliverCustomerOrderConfirmation(
     savedOrder.data.paymentStatus === "paid"
       ? `We received payment for order ${orderNumber}. Keep this message for your records.`
       : `Order ${orderNumber} is confirmed. No payment was due when you placed it.`;
+  const notes = ["processing", "paid", "fulfilled"].includes(String(order.doc.status))
+    ? await readProductPurchaseNotes(storage, reservation.quote.items)
+    : [];
   try {
     await adapter.send({
       to: email.data,
       subject: `Order confirmation for ${orderNumber}`,
-      ...orderEmailBody(text),
+      ...productPurchaseEmailBody(text, notes),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {

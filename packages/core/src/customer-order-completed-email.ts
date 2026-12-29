@@ -5,7 +5,8 @@ import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
-import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
+import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
+import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 
 const maxAttempts = 10;
@@ -95,7 +96,11 @@ export async function deliverCustomerOrderCompletedEmail(
     ) {
       return null;
     }
-    return { email: email.data, orderNumber: savedOrder.data.orderNumber };
+    return {
+      email: email.data,
+      orderNumber: savedOrder.data.orderNumber,
+      notes: await readProductPurchaseNotes(transaction, reservation.quote.items),
+    };
   });
   if (!recipient) {
     return { sent: false };
@@ -110,7 +115,10 @@ export async function deliverCustomerOrderCompletedEmail(
     await adapter.send({
       to: recipient.email,
       subject: `Your order ${orderNumber} is complete`,
-      ...orderEmailBody(`Order ${orderNumber} has been completed. Thank you for shopping with us.`),
+      ...productPurchaseEmailBody(
+        `Order ${orderNumber} has been completed. Thank you for shopping with us.`,
+        recipient.notes,
+      ),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {

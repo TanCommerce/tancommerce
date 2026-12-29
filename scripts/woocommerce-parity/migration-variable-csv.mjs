@@ -36,12 +36,12 @@ const optional = new Set([
   "date sale price ends",
   "is featured?",
   "short description",
+  "purchase note",
 ]);
 const neutral = new Map([
   ["commodity code (hs code)", new Set([""])],
   ["country of origin", new Set([""])],
   ["customs description", new Set([""])],
-  ["purchase note", new Set([""])],
   ["images", new Set([""])],
   ["categories", new Set([""])],
   ["tags", new Set([""])],
@@ -363,6 +363,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       catalog_visibility: row.get("visibility in catalog"),
       description: decodeWooCsvDescription(row.get("description")),
       short_description: decodeWooCsvDescription(row.get("short description") ?? ""),
+      purchase_note: decodeWooCsvDescription(row.get("purchase note") ?? ""),
       featured: row.get("is featured?") ? booleanCell(row.get("is featured?")) : false,
       tax_status: row.get("tax status"),
       tax_class: row.get("tax class"),
@@ -454,6 +455,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           id: child.id,
           sku: data.get("sku"),
           mpn: data.get("mpn"),
+          purchase_note: decodeWooCsvDescription(data.get("purchase note") ?? ""),
           global_unique_id: data.get("gtin, upc, ean, or isbn") ?? "",
           status: new Map([
             ["1", "publish"],

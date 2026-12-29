@@ -65,3 +65,5 @@ Simple-product dimension CSV support is documented in [Product dimension CSV](./
 Additional bounded exports are documented for [external products](./m02-external-product-csv-export.md) and [grouped products](./m02-grouped-product-csv-export.md). Their import paths and stable SKU support remain open.
 
 Featured flags and short descriptions are covered in [Product merchandising](./m02-product-merchandising.md).
+
+Product purchase notes are covered in [Purchase notes](./m02-product-purchase-notes.md).
