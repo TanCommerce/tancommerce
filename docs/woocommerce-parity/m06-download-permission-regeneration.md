@@ -1,6 +1,6 @@
 # Order download permission regeneration
 
-The [WooCommerce order editor](https://woocommerce.com/document/managing-orders/view-edit-or-add-an-order/), [bulk order guide](https://woocommerce.com/document/bulk-edit-products-orders/), and [download guide](https://woocommerce.com/document/digital-downloadable-product-handling/) describe merchant regeneration of download permissions. The comparison targets WooCommerce 11.4.1, reviewed on 2026-12-29.
+The [WooCommerce order editor](https://woocommerce.com/document/managing-orders/view-edit-or-add-an-order/), [order management guide](https://woocommerce.com/document/managing-orders/overview-and-bulk-management/), and [download guide](https://woocommerce.com/document/digital-downloadable-product-handling/) describe merchant regeneration of download permissions. The comparison targets WooCommerce 11.4.1, reviewed on 2026-12-29.
 
 TanCommerce provides a confirmed order action and a confirmed bulk action for up to 25 orders on the current page. The CMS staff session must have publish permission. The host authorizes each order independently inside the storage transaction. Product and variant files come from the server, with private asset identifiers withheld from the UI.
 

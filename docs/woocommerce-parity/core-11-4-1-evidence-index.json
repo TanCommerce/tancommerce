@@ -1698,9 +1698,10 @@
         "m06-order-reference-edit.md",
         "m05-refund-admin.md",
         "m06-bulk-fulfillment.md",
-        "m06-download-permission-regeneration.md"
+        "m06-download-permission-regeneration.md",
+        "m06-order-details-email.md"
       ],
-      "remainingGaps": "Bounded local order actions include per-order bulk fulfillment and download permission regeneration. Other bulk actions and host verification remain open.",
+      "remainingGaps": "Bounded local order actions include per-order bulk fulfillment and download permission regeneration. Staff can also queue confirmed order details emails. Other bulk actions and host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

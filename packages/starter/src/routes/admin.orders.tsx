@@ -1,3 +1,4 @@
+import { AdminOrderDetailsEmail } from "../admin-order-details-email.tsx";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
@@ -1772,6 +1773,15 @@ function AdminOrders() {
                 ) : (
                   <p role="status">Download access details are unavailable.</p>
                 ))}
+              {canCompleteOrders &&
+                result.detail.customerEmail &&
+                ["processing", "paid", "fulfilled"].includes(result.detail.status) &&
+                ["paid", "no_payment_required"].includes(result.detail.paymentStatus) && (
+                  <AdminOrderDetailsEmail
+                    key={result.detail.orderId}
+                    orderId={result.detail.orderId}
+                  />
+                )}
               <section aria-labelledby="order-notes-title">
                 <h3 id="order-notes-title">Internal notes</h3>
                 <p>Visible to authorized staff only. These notes are not sent to the customer.</p>

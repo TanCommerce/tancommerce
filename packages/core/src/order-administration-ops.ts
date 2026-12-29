@@ -81,6 +81,7 @@ import {
   listAuthorizedStoreOrderNotes,
 } from "./order-notes.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+import { queueAuthorizedOrderDetailsEmail } from "./order-details-email.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 import {
   listAuthorizedAdminDownloadGrants,
@@ -4401,6 +4402,31 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           orderId,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceSendAdminOrderDetails",
+      method: "POST",
+      access: "public",
+      description: "Queue a copy of confirmed order details to the recorded customer email.",
+      input: z.strictObject({
+        orderId: idSchema,
+        requestId: z.uuid(),
+        confirmSend: z.literal(true),
+      }),
+      async run(input, context) {
+        const staff = requireStaffOrderNoteAccess(context);
+        if (!storeId || !staff.session.user?.id) {
+          throw new CmsError("Order email delivery is not configured.", "NOT_CONFIGURED");
+        }
+        return queueAuthorizedOrderDetailsEmail({
+          orderId: input.orderId,
+          requestId: input.requestId,
+          storeId,
+          authorId: staff.session.user.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
         });
       },
     }),

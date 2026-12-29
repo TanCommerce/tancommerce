@@ -269,6 +269,16 @@ export function createTancommerceRuntime(
       ...(customerOrderNotesEnabled
         ? [
             defineEventHandler({
+              id: "tancommerce.order-details-email",
+              on: "tancommerce.order-details-email.requested",
+              maxAttempts: 10,
+              async run({ event }) {
+                const { deliverRequestedOrderDetailsEmail } =
+                  await import("../order-details-email.ts");
+                await deliverRequestedOrderDetailsEmail(event.payload, cart?.name ?? "");
+              },
+            }),
+            defineEventHandler({
               id: "tancommerce.customer-order-note",
               on: "tancommerce.customer-order-note.created",
               maxAttempts: 10,
