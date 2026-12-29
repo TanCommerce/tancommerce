@@ -25,7 +25,7 @@ const savedSchema = z.object({ entries: entriesSchema });
 const context = systemContext("manage account saved cart items");
 const revisionSchema = z.int().nonnegative().safe();
 
-function savedId(name: string, owner: string) {
+export function savedCartItemsId(name: string, owner: string) {
   return (
     "saved-cart-" +
     createHash("sha256")
@@ -47,7 +47,10 @@ function parseSaved(doc: unknown) {
 
 async function readSaved(name: string, owner: string) {
   const storage = await getCheckoutStorage();
-  const row = await storage.getDocument(savedCartItemsCollection.name, savedId(name, owner));
+  const row = await storage.getDocument(
+    savedCartItemsCollection.name,
+    savedCartItemsId(name, owner),
+  );
   if (row?.deletedAt) {
     throw new CmsError("Saved cart items are unavailable.", "INTERNAL");
   }
@@ -147,7 +150,7 @@ async function changeSavedCartItem(
     await tx.lockCollection(cartCollection.name);
     await tx.lockCollection(savedCartItemsCollection.name);
     const cartKey = cartId(name, owner);
-    const savedKey = savedId(name, owner);
+    const savedKey = savedCartItemsId(name, owner);
     const currentCart = await tx.getDocument(cartCollection.name, cartKey);
     const currentSaved = await tx.getDocument(savedCartItemsCollection.name, savedKey);
     if (

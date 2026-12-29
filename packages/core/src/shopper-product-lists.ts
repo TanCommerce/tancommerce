@@ -47,7 +47,7 @@ export const saveProductListSchema = z.strictObject({
 });
 const context = systemContext("manage private shopper product lists");
 
-function ownerKey(storeId: string, owner: string) {
+export function shopperListsKey(storeId: string, owner: string) {
   return (
     "shopper-lists-" +
     createHash("sha256")
@@ -91,14 +91,16 @@ async function visibleProduct(tx: Transaction, id: string) {
 /** Export the shopper's saved identifiers, including products since unpublished. */
 export async function exportSavedProductLists(storeId: string, owner: string) {
   const storage = await getCheckoutStorage();
-  return storage.transaction(async (tx) => (await readLists(tx, ownerKey(storeId, owner))).lists);
+  return storage.transaction(
+    async (tx) => (await readLists(tx, shopperListsKey(storeId, owner))).lists,
+  );
 }
 
 /** Read only currently visible products from the signed-in shopper's saved lists. */
 export async function listSavedProducts(storeId: string, owner: string) {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (tx) => {
-    const { lists } = await readLists(tx, ownerKey(storeId, owner));
+    const { lists } = await readLists(tx, shopperListsKey(storeId, owner));
     const visible = new Map<string, boolean>();
     for (const list of lists) {
       for (const id of list.productIds) {
@@ -237,7 +239,7 @@ async function mutateLists<T>(
   ) => Promise<{ lists: z.infer<typeof listsSchema>; result: T }>,
 ): Promise<T> {
   const storage = await getCheckoutStorage();
-  const key = ownerKey(storeId, owner);
+  const key = shopperListsKey(storeId, owner);
   return storage.transaction(async (tx) => {
     if (!tx.lockCollection) {
       throw new CmsError("Saved product lists require collection locking.", "NOT_CONFIGURED");

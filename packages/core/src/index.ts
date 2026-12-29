@@ -890,6 +890,11 @@ export { createOrderWebhookTransport } from "./webhook-transport.ts";
 
 export { planOrderRetention, orderRetentionPolicySchema } from "./order-retention.ts";
 export type { OrderRetentionPolicy } from "./order-retention.ts";
+export { previewShopperSavedDataClear, clearShopperSavedData } from "./shopper-data-clear.ts";
+export type {
+  ShopperSavedDataClearAuthorization,
+  ShopperSavedDataClearSubject,
+} from "./shopper-data-clear.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
 
 export { getUcpProductDetail } from "./ucp-product-detail.ts";
