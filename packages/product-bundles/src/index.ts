@@ -266,3 +266,5 @@ export {
 } from "./rules.ts";
 export type { ProductBundle, BundleVariant } from "./rules.ts";
 export { productBundleCollection, productBundlesDefinition } from "./definition.ts";
+
+export { productBundlesCheckout } from "./checkout.ts";

@@ -1,0 +1,262 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { defineCms } from "@tanstack/cms-core";
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import { closeStore, commitDocument, getAs, systemContext } from "@tanstack/cms-core/server";
+import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
+import { afterEach, expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import {
+  productBundlesCheckout,
+  productBundlesCms,
+  productBundlesDefinition,
+} from "../../product-bundles/src/index.ts";
+
+let dataDir: string | undefined;
+afterEach(async () => {
+  await closeStore();
+  if (dataDir) {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+const definition = {
+  title: "Gift settings",
+  productId: "gift",
+  currency: "USD",
+  baseAmount: 0,
+  minItems: 2,
+  maxItems: 2,
+  components: [
+    {
+      key: "cup",
+      productId: "cup",
+      variantIds: ["cup-v"],
+      min: 1,
+      max: 1,
+      defaultQuantity: 1,
+      pricedIndividually: true,
+      discountBps: 1000,
+    },
+    {
+      key: "plate",
+      productId: "plate",
+      variantIds: ["plate-v"],
+      min: 1,
+      max: 1,
+      defaultQuantity: 1,
+      pricedIndividually: true,
+    },
+  ],
+};
+const selection = [
+  { key: "cup", variantId: "cup-v", quantity: 1 },
+  { key: "plate", variantId: "plate-v", quantity: 1 },
+];
+
+async function setup() {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-bundle-checkout-"));
+  const commerce = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [commerce, productBundlesDefinition] }),
+    {
+      blockTypes: [],
+      dataDir,
+      storage: createPgliteStorage,
+      auth: { getUser: () => null },
+      events: { dispatch: "manual" },
+      plugins: [
+        tancommerce({
+          definition: commerce,
+          resolveCartOwner: () => "shopper",
+          resolveShopperKind: () => "account",
+          cartBundles: productBundlesCheckout(),
+        }),
+        productBundlesCms(),
+      ],
+    },
+  );
+  for (const [product, type] of [
+    ["gift", "bundle"],
+    ["cup", "simple"],
+    ["plate", "simple"],
+  ]) {
+    await commitDocument("product", product, {
+      title: product,
+      productType: type,
+      published: true,
+    });
+  }
+  for (const [product, priceCents] of [
+    ["gift", 0],
+    ["cup", 1000],
+    ["plate", 500],
+  ] as const) {
+    await commitDocument("product_variant", product + "-v", {
+      product,
+      sku: product,
+      currency: "USD",
+      priceCents,
+      inventory: 10,
+      published: true,
+    });
+  }
+  await commitDocument("product_bundle", "gift-config", definition);
+}
+
+async function op(name: string, input: object, method: "GET" | "POST") {
+  const url = new URL("https://shop.example/api/cms/v1/ops/" + name);
+  if (method === "GET") {
+    url.searchParams.set("input", JSON.stringify(input));
+  }
+  return createCmsApiHandler()(
+    new Request(
+      url,
+      method === "GET"
+        ? {}
+        : {
+            method,
+            headers: { origin: url.origin, "content-type": "application/json" },
+            body: JSON.stringify(input),
+          },
+    ),
+  );
+}
+const add = () =>
+  op("tancommerceAddCartBundle", { productId: "gift", quantity: 2, selection }, "POST");
+async function quote() {
+  const response = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(response.status).toBe(200);
+  return z
+    .object({
+      result: z.object({
+        version: z.string(),
+        subtotal: z.int(),
+        payableAmount: z.int(),
+        items: z.array(
+          z.object({ variantId: z.string(), quantity: z.int(), lineSubtotal: z.int() }),
+        ),
+      }),
+    })
+    .parse(await response.json()).result;
+}
+const confirm = (quoteVersion: string) =>
+  op("tancommerceConfirmCheckout", { quoteVersion, requestId: randomUUID() }, "POST");
+
+it("adds, reprices, reserves and removes a complete bundle without trusting client amounts", async () => {
+  await setup();
+  expect((await add()).status).toBe(200);
+  expect((await add()).status).toBe(409);
+  const initial = await quote();
+  expect(initial).toMatchObject({
+    subtotal: 2800,
+    payableAmount: 2800,
+    items: [
+      { variantId: "cup-v", quantity: 2, lineSubtotal: 1800 },
+      { variantId: "plate-v", quantity: 2, lineSubtotal: 1000 },
+    ],
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "cup-v", quantity: 0 }, "POST")).status,
+  ).toBe(409);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [{ ...definition.components[0], discountBps: 2000 }, definition.components[1]],
+  });
+  expect((await confirm(initial.version)).status).toBe(409);
+  const fresh = await quote();
+  expect(fresh.subtotal).toBe(2600);
+  const response = await confirm(fresh.version);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { status: "reserved" } });
+  expect((await op("tancommerceRemoveCartBundle", { variantId: "cup-v" }, "POST")).status).toBe(
+    200,
+  );
+});
+
+it("rejects incomplete, unsupported and forged bundle selections", async () => {
+  await setup();
+  expect(
+    (
+      await op(
+        "tancommerceAddCartBundle",
+        { productId: "gift", quantity: 1, selection: selection.slice(1) },
+        "POST",
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await op(
+        "tancommerceAddCartBundle",
+        {
+          productId: "gift",
+          quantity: 1,
+          selection: [{ ...selection[0], price: 1 }, selection[1]],
+        },
+        "POST",
+      )
+    ).status,
+  ).toBe(409);
+  await commitDocument("product_bundle", "gift-config", { ...definition, baseAmount: 100 });
+  expect((await add()).status).toBe(409);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [
+      { ...definition.components[0], visible: false, pricedIndividually: false, discountBps: 0 },
+      definition.components[1],
+    ],
+  });
+  expect(
+    (
+      await op(
+        "tancommerceAddCartBundle",
+        { productId: "gift", quantity: 1, selection: [selection[1]] },
+        "POST",
+      )
+    ).status,
+  ).toBe(409);
+  const cart = await op("tancommerceGetCart", {}, "GET");
+  expect(await cart.json()).toMatchObject({ result: { items: [] } });
+});
+
+it("completes a zero-total bundle and preserves component configuration in the order", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: definition.components.map((component) => ({
+      ...component,
+      discountBps: 10_000,
+    })),
+  });
+  expect((await add()).status).toBe(200);
+  const current = await quote();
+  expect(current.payableAmount).toBe(0);
+  const response = await confirm(current.version);
+  expect(response.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await response.json()).result;
+  const ctx = systemContext("Verify bundle order");
+  const order = await getAs(ctx, { collection: "order", id: result.id });
+  expect(order?.doc.items).toMatchObject([
+    {
+      variantId: "cup-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "cup" } },
+    },
+    {
+      variantId: "plate-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "plate" } },
+    },
+  ]);
+  expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(8);
+  expect((await getAs(ctx, { collection: "product_variant", id: "plate-v" }))?.doc.inventory).toBe(
+    8,
+  );
+}, 30_000);
