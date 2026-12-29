@@ -77,9 +77,12 @@ store before previewing. Confirm the currency precision and exclusive price
 basis in `options`. Parent links may use the exported SKU or `id:123`.
 
 The planner preserves MPN text, parent SKUs, explicit and wildcard selections,
-defaults, supported stock and virtual flags. It rejects unknown populated
-fields, missing or ambiguous links, incomplete inventories and scheduled CSV
-sales. It requires English column headings and the listed fields in the
+defaults, supported stock and virtual flags. Whole-day variation sales use
+`options.timeZone` and require a matching target store time zone. Date-only
+end values include the entire local day. Partial-day schedules and parent
+sale schedules remain unsupported. The planner rejects unknown populated
+fields, missing or ambiguous links and incomplete inventories. It requires
+English column headings and the listed fields in the
 example. Review the output, then use the same authenticated preview and apply
 workflow as the REST planner. This tool handles creation only. It does not
 update existing products or export variable products from TanCommerce.
@@ -88,7 +91,9 @@ The [WooCommerce CSV guide](https://woocommerce.com/document/product-csv-importe
 and [11.4.1 exporter](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php)
 define the source format. The importer still requires a unique SKU for each
 variation. CSV does not establish source completeness or target host readiness
-on its own.
+on its own. The [executable WooCommerce check](./m16-variable-csv-export.md)
+also verifies a variation sale across the New York spring daylight-saving
+transition using WooCommerce 11.4.1.
 
 ## Reconciliation
 

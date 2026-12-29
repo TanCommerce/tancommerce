@@ -1184,8 +1184,13 @@
       "acceptance": "Representative products round-trip declared fields; malformed rows and duplicate identifiers are reported, and retry cannot duplicate records. Extension metadata is outside core.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-product-csv-import.md", "m02-product-csv-export.md"],
-      "remainingGaps": "Verify all required import/export fields and extensions. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m02-product-csv-import.md",
+        "m02-product-csv-export.md",
+        "m16-variable-catalog-migration.md",
+        "m16-variable-csv-export.md"
+      ],
+      "remainingGaps": "Whole-day variation sale schedules have bounded planner and WooCommerce runtime evidence. Verify remaining import/export fields, independent hosts and released artifacts.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
