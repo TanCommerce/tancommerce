@@ -40,6 +40,7 @@ const variantInput = z
     saleEndsOn: z.iso.date().optional(),
     trackInventory: z.boolean(),
     stockSource: z.literal("product").optional(),
+    lowStockAmount: quantity.optional(),
     inventory: quantity,
     stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]),
     backorders: z.enum(["no", "notify", "allow"]),
@@ -73,6 +74,7 @@ const productInput = z
     reviewsEnabled: z.boolean(),
     soldIndividually: z.boolean(),
     menuOrder: quantity,
+    lowStockAmount: quantity.optional(),
     sharedStock: z
       .strictObject({
         quantity,
@@ -209,6 +211,9 @@ export function variableCatalogProductDocument(product: ProductInput) {
     reviewsEnabled: product.reviewsEnabled,
     soldIndividually: product.soldIndividually,
     menuOrder: product.menuOrder,
+    ...(product.lowStockAmount !== undefined
+      ? { lowStockAmountOverride: { enabled: true, amount: product.lowStockAmount } }
+      : null),
     ...(product.sharedStock
       ? {
           sharedStockEnabled: true,
@@ -251,6 +256,9 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     inventory: variant.inventory,
     stockStatus: variant.stockStatus,
     backorders: variant.backorders,
+    ...(variant.lowStockAmount !== undefined
+      ? { lowStockAmountOverrideEnabled: true, lowStockAmount: variant.lowStockAmount }
+      : null),
     virtual: variant.virtual,
   };
 }
@@ -264,6 +272,17 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (!("attributeTerms" in expected) ||
+      "lowStockAmountOverride" in expected ||
+      document.doc.lowStockAmountOverride === undefined ||
+      (typeof document.doc.lowStockAmountOverride === "object" &&
+        document.doc.lowStockAmountOverride !== null &&
+        "enabled" in document.doc.lowStockAmountOverride &&
+        document.doc.lowStockAmountOverride.enabled === false)) &&
+    (!("product" in expected) ||
+      "lowStockAmountOverrideEnabled" in expected ||
+      document.doc.lowStockAmountOverrideEnabled === undefined ||
+      document.doc.lowStockAmountOverrideEnabled === false) &&
     (!("product" in expected) ||
       ((document.doc.saleStartsOn ?? "") === (expected.saleStartsOn ?? "") &&
         (document.doc.saleEndsOn ?? "") === (expected.saleEndsOn ?? ""))) &&

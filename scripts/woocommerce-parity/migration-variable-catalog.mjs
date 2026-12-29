@@ -31,6 +31,7 @@ const variationFields = new Set([
   "stock_quantity",
   "stock_status",
   "backorders",
+  "low_stock_amount",
   "virtual",
   "menu_order",
   "tax_class",
@@ -217,6 +218,9 @@ function planVariation(row, attributes, parent, currency, timeZone) {
     !Number.isSafeInteger(variation.menu_order) ||
     variation.menu_order < 0 ||
     !["no", "notify", "yes"].includes(variation.backorders) ||
+    (variation.low_stock_amount !== null &&
+      variation.low_stock_amount !== undefined &&
+      (!Number.isSafeInteger(variation.low_stock_amount) || variation.low_stock_amount < 0)) ||
     !["instock", "outofstock", "onbackorder"].includes(variation.stock_status) ||
     (shared &&
       (variation.stock_quantity !== parent.stock_quantity ||
@@ -308,6 +312,9 @@ function planVariation(row, attributes, parent, currency, timeZone) {
       variation.stock_status
     ],
     backorders: shared ? "no" : { no: "no", notify: "notify", yes: "allow" }[variation.backorders],
+    ...(variation.low_stock_amount !== null && variation.low_stock_amount !== undefined
+      ? { lowStockAmount: variation.low_stock_amount }
+      : null),
     virtual: variation.virtual,
   };
 }
@@ -355,7 +362,9 @@ export function planWooVariableCatalog(source, mappings, options) {
         (product.manage_stock
           ? !Number.isSafeInteger(product.stock_quantity) || product.stock_quantity < 0
           : product.stock_quantity !== null && product.stock_quantity !== undefined) ||
-        (product.low_stock_amount !== null && product.low_stock_amount !== undefined) ||
+        (product.low_stock_amount !== null &&
+          product.low_stock_amount !== undefined &&
+          (!Number.isSafeInteger(product.low_stock_amount) || product.low_stock_amount < 0)) ||
         (product.manage_stock
           ? !["no", "notify", "yes"].includes(product.backorders)
           : product.backorders !== undefined && product.backorders !== "no") ||
@@ -458,6 +467,9 @@ export function planWooVariableCatalog(source, mappings, options) {
         reviewsEnabled: product.reviews_allowed,
         soldIndividually: product.sold_individually,
         menuOrder: product.menu_order,
+        ...(product.low_stock_amount !== null && product.low_stock_amount !== undefined
+          ? { lowStockAmount: product.low_stock_amount }
+          : null),
         ...(product.manage_stock
           ? {
               sharedStock: {
