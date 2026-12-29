@@ -399,7 +399,6 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       if (
         data.get("description") ||
         data.get("short description") ||
-        data.get("purchase note") ||
         !["", "0"].includes(data.get("is featured?") ?? "") ||
         !["", "visible"].includes(data.get("visibility in catalog")) ||
         !["", "0"].includes(data.get("sold individually?")) ||
@@ -456,6 +455,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           id: child.id,
           sku: data.get("sku"),
           mpn: data.get("mpn"),
+          purchase_note: decodeWooCsvDescription(data.get("purchase note") ?? ""),
           global_unique_id: data.get("gtin, upc, ean, or isbn") ?? "",
           status: new Map([
             ["1", "publish"],

@@ -24,6 +24,7 @@ const variationFields = new Set([
   "sku",
   "mpn",
   "global_unique_id",
+  "purchase_note",
   "status",
   "attributes",
   "regular_price",
@@ -210,6 +211,8 @@ function planVariation(row, attributes, parent, currency, timeZone) {
       (typeof variation.mpn !== "string" ||
         variation.mpn.length > 200 ||
         variation.mpn !== variation.mpn.trim())) ||
+    (variation.purchase_note !== undefined &&
+      (typeof variation.purchase_note !== "string" || variation.purchase_note.length > 2000)) ||
     (variation.global_unique_id !== undefined &&
       (typeof variation.global_unique_id !== "string" ||
         (variation.global_unique_id !== "" &&
@@ -300,6 +303,7 @@ function planVariation(row, attributes, parent, currency, timeZone) {
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
+    ...(variation.purchase_note ? { purchaseNote: variation.purchase_note } : null),
     ...(variation.global_unique_id ? { gtin: variation.global_unique_id } : null),
     termIds: termIds.sort((left, right) => left.localeCompare(right)),
     anyAttributeIds: anyAttributeIds.sort((left, right) => left.localeCompare(right)),

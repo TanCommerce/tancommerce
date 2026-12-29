@@ -30,6 +30,7 @@ const variantInput = z
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
     gtin: posBarcodeSchema.optional(),
+    purchaseNote: z.string().max(2000).optional(),
     termIds: z.array(id).max(100),
     anyAttributeIds: z.array(id).max(100),
     menuOrder: z.int().nonnegative().safe(),
@@ -249,6 +250,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
     ...(variant.gtin ? { gtin: variant.gtin } : null),
+    ...(variant.purchaseNote ? { purchaseNote: variant.purchaseNote } : null),
     published: variant.published,
     isActive: variant.active,
     variationAttributeTerms: [...variant.termIds].sort(),
@@ -292,6 +294,9 @@ function matches(
       "lowStockAmountOverrideEnabled" in expected ||
       document.doc.lowStockAmountOverrideEnabled === undefined ||
       document.doc.lowStockAmountOverrideEnabled === false) &&
+    (!("product" in expected) ||
+      (document.doc.purchaseNote ?? "") ===
+        ("purchaseNote" in expected ? expected.purchaseNote : "")) &&
     (!("product" in expected) ||
       (document.doc.gtin ?? "") === ("gtin" in expected ? expected.gtin : "")) &&
     (!("product" in expected) ||

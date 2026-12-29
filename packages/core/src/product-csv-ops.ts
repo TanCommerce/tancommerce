@@ -650,6 +650,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             limitations: [
               "Exports create new products in WooCommerce using local attributes and SKU parent links.",
               "Only published active variations and supported catalog fields are included. Review unsupported products before importing.",
+              "WooCommerce 11.4.1 did not persist variation purchase notes through its CSV importer. Verify these fields separately.",
               "The host must verify currency, taxonomy and store settings before importing.",
             ],
           };

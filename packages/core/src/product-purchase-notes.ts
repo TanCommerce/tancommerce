@@ -20,7 +20,7 @@ export async function readProductPurchaseNotes(
   }
   const notes: Array<string> = [];
   const byVariant = new Map<string, string>();
-  const byProduct = new Map<string, string>();
+  const byProduct = new Map<string, { note: string; variable: boolean }>();
   for (const { variantId, shopperHidden } of parsed.data) {
     if (shopperHidden) {
       continue;
@@ -31,15 +31,23 @@ export async function readProductPurchaseNotes(
       const productId = variant && !variant.deletedAt ? variant.doc.product : undefined;
       note = "";
       if (typeof productId === "string" && productId.length <= 200) {
-        const cached = byProduct.get(productId);
-        if (cached !== undefined) {
-          note = cached;
-        } else {
-          const product = await storage.getDocument(productCollection.name, productId);
-          const value = product && !product.deletedAt ? product.doc.purchaseNote : undefined;
-          note = typeof value === "string" && value.length <= 2000 ? value.trim() : "";
-          byProduct.set(productId, note);
+        let product = byProduct.get(productId);
+        if (!product) {
+          const document = await storage.getDocument(productCollection.name, productId);
+          const value = document && !document.deletedAt ? document.doc.purchaseNote : undefined;
+          product = {
+            note: typeof value === "string" && value.length <= 2000 ? value.trim() : "",
+            variable: Boolean(
+              document && !document.deletedAt && document.doc.productType === "variable",
+            ),
+          };
+          byProduct.set(productId, product);
         }
+        const own = variant?.doc.purchaseNote;
+        note =
+          product.variable && typeof own === "string" && own.length <= 2000 && own.trim()
+            ? own.trim()
+            : product.note;
       }
       byVariant.set(variantId, note);
     }

@@ -916,6 +916,19 @@ export const productVariantCollection = defineCollection({
   access: { ...publicCatalogAccess },
   fields: [
     {
+      name: "purchaseNote",
+      label: "Variation purchase note",
+      description: "Leave blank to inherit the product purchase note.",
+      type: "textarea",
+      defaultValue: "",
+      access: variantFieldAccess,
+      validate(value) {
+        if (value !== undefined && (typeof value !== "string" || value.length > 2000)) {
+          return "Enter a purchase note of at most 2,000 characters.";
+        }
+      },
+    },
+    {
       name: "image",
       label: "Variation image",
       type: "image",
