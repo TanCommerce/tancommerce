@@ -729,6 +729,10 @@ export async function priceCheckoutCart(
     "checkout",
     items,
     request,
+    {
+      ...(cart.checkoutDestination ? { checkoutDestination: cart.checkoutDestination } : null),
+      ...(cart.billingDestination ? { billingDestination: cart.billingDestination } : null),
+    },
   );
 
   let subtotal = 0;
