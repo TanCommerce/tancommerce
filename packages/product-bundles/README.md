@@ -46,8 +46,10 @@ A variant cannot be both visible and hidden within one bundle. A variant
 already in the cart cannot be added again through another bundle or as a
 standalone item. Remove the conflicting item first. Wildcard variations,
 subscription components, tiered discounts, alternate layouts and shipping modes
-need further work. The reference starter does not yet provide bundle purchase
-controls. Partial refunds and restocking require additional host verification.
+need further work. The workspace starter offers purchase and whole-bundle
+editing controls when `TANCOMMERCE_PRODUCT_BUNDLES=true`. Generated registry
+starters omit this private integration. Paid settlement and restocking require
+additional verification.
 
 See the [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/).
 Licensed release inventory and independent acceptance remain open. No full

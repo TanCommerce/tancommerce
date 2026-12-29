@@ -66,6 +66,19 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
     expect(checkoutReadme).toContain(
       "quantities at or below the store-wide out-of-stock threshold are unavailable",
     );
+    for (const template of ["template", "template-checkout", "template-checkout-stable"]) {
+      expect(
+        readFileSync(join(root, template, "src/bundle-storefront.server.ts"), "utf8"),
+      ).not.toContain("@tancommerce/product-bundles");
+    }
+    for (const template of ["template-checkout", "template-checkout-stable"]) {
+      expect(readFileSync(join(root, template, "src/checkout-server.ts"), "utf8")).not.toContain(
+        "cartBundles",
+      );
+      expect(readFileSync(join(root, template, "src/cms.server.ts"), "utf8")).not.toContain(
+        "@tancommerce/product-bundles",
+      );
+    }
     for (const template of ["template", "template-checkout"]) {
       expect(existsSync(join(root, template, "src/product-add-on-fields-input.tsx"))).toBe(false);
       expect(existsSync(join(root, template, "src/product-add-on-structured-fields.tsx"))).toBe(

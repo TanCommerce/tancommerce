@@ -1,4 +1,5 @@
 import { parseAddOnForm } from "./product-add-ons.ts";
+import { parseBundleForm } from "./bundle-storefront.ts";
 import type { CompatibleCatalogApi } from "./catalog-api.ts";
 import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
@@ -171,11 +172,21 @@ export async function addToCart(request: Request) {
     return new Response(null, { status: 403 });
   }
   const form = await request.formData();
+  const bundle = parseBundleForm(form);
+  if (bundle === null) {
+    return new Response("Invalid bundle selection.", { status: 400 });
+  }
+  if (bundle && !(await import("./bundle-storefront.server.ts")).storefrontBundlesEnabled()) {
+    return new Response("Bundles are unavailable.", { status: 404 });
+  }
   const addOns = parseAddOnForm(form);
   if (!addOns) {
     return new Response("Invalid product add-ons.", { status: 400 });
   }
   const groupId = form.get("groupId");
+  if (bundle && (groupId !== null || addOns.length)) {
+    return new Response("Combined product options are unavailable.", { status: 400 });
+  }
   if (groupId !== null && addOns.length) {
     return new Response("Grouped add-ons are unavailable.", { status: 400 });
   }
@@ -210,7 +221,7 @@ export async function addToCart(request: Request) {
   }
   let variantId = form.get("variantId");
   let attributeTermIds: Array<string> | undefined;
-  if (!groupedInput && variantId === null) {
+  if (!bundle && !groupedInput && variantId === null) {
     const productId = form.get("productId");
     const terms = form.getAll("attributeTermId");
     if (
@@ -237,7 +248,7 @@ export async function addToCart(request: Request) {
   }
   const rawQuantity = form.get("quantity");
   if (
-    (!groupedInput && typeof variantId !== "string") ||
+    (!bundle && !groupedInput && typeof variantId !== "string") ||
     (rawQuantity !== null && (typeof rawQuantity !== "string" || !/^\d+$/.test(rawQuantity)))
   ) {
     return new Response(null, { status: 400 });
@@ -258,13 +269,27 @@ export async function addToCart(request: Request) {
   }
   const response = await cmsCheckoutRequest(
     request,
-    groupedInput ? "tancommerceAddGroupedCartItems" : "tancommerceSetCartItem",
-    groupedInput ?? {
-      variantId: typeof variantId === "string" ? variantId : "",
-      quantity,
-      ...(attributeTermIds ? { attributeTermIds } : null),
-      ...(addOns.length ? { configuration: { "product-add-ons": addOns } } : null),
-    },
+    bundle
+      ? bundle.mode === "add"
+        ? "tancommerceAddCartBundle"
+        : bundle.mode === "resize"
+          ? "tancommerceSetCartBundleQuantity"
+          : "tancommerceRemoveCartBundle"
+      : groupedInput
+        ? "tancommerceAddGroupedCartItems"
+        : "tancommerceSetCartItem",
+    bundle
+      ? bundle.mode === "add"
+        ? { productId: bundle.productId, quantity: bundle.quantity, selection: bundle.selection }
+        : bundle.mode === "resize"
+          ? { variantId: bundle.variantId, quantity: bundle.quantity }
+          : { variantId: bundle.variantId }
+      : (groupedInput ?? {
+          variantId: typeof variantId === "string" ? variantId : "",
+          quantity,
+          ...(attributeTermIds ? { attributeTermIds } : null),
+          ...(addOns.length ? { configuration: { "product-add-ons": addOns } } : null),
+        }),
     "POST",
     cookie?.token,
   );

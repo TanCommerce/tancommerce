@@ -23,7 +23,8 @@ Track implemented, locally verified, host or provider verified, merged and
 released behavior separately.
 
 The private Product Bundles integration now has locally verified cart,
-reservation and order behavior. See the [checkout evidence](./docs/woocommerce-parity/m14-product-bundles-checkout.md)
+reservation, order, tax and refund allocation behavior. The workspace starter
+also has opt-in bundle purchase and editing controls. See the [checkout evidence](./docs/woocommerce-parity/m14-product-bundles-checkout.md)
 for the remaining host, refund and licensed-reference gates.
 
 See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)

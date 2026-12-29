@@ -1,3 +1,4 @@
+import { bundleCartLine } from "../bundle-storefront.ts";
 import { productAddOnSelectionLines } from "../product-add-ons.ts";
 import { readSavedShippingAddresses } from "../saved-shipping-addresses.server.ts";
 import { savedAddressLabel } from "../saved-shipping-addresses.ts";
@@ -304,7 +305,9 @@ async function checkoutCatalogProducts(
   if (!api.readCatalogProduct) {
     return api.readCatalog();
   }
-  const lookup = api.readCatalogProduct;
+  const { storefrontBundlesEnabled } = await import("../bundle-storefront.server.ts");
+  const lookup = (id: string) =>
+    api.readCatalogProduct!(id, { includeBundles: storefrontBundlesEnabled() });
   const items = (cart ?? (await readCheckoutCart(request)))?.items ?? [];
   const ids = [...new Set(items.map(({ productId }) => productId))];
   const products = [];
@@ -1472,6 +1475,7 @@ function Checkout() {
             <h2 className="m-0 text-lg font-semibold">Order summary</h2>
             <ul className="m-0 flex list-none flex-col gap-5 p-0">
               {review.items.map((item) => {
+                const bundleLine = bundleCartLine(item.configuration);
                 const displayAmount =
                   item.displayAmount === undefined
                     ? item.unitAmount * item.quantity + (item.lineAdjustment ?? 0)
@@ -1562,30 +1566,68 @@ function Checkout() {
                             is checked when your order is placed.
                           </p>
                         )}
-                        <div className="flex flex-wrap items-end gap-3">
-                          <CartAction
-                            variantId={item.variantId}
-                            showQuantity
-                            initialQuantity={item.quantity}
-                            editing
-                          />
-                          <form
-                            method="post"
-                            action="/checkout/cart"
-                            aria-label={`Remove ${item.title} from cart`}
-                          >
-                            <input type="hidden" name="quantity" value="0" />
-                            <Button
-                              variant="ghost"
-                              type="submit"
-                              name="variantId"
-                              value={item.variantId}
-                              aria-label={`Remove ${item.title}`}
+                        {bundleLine && !bundleLine.parent && (
+                          <p className="text-sm text-muted-foreground">Part of a bundle</p>
+                        )}
+                        {bundleLine?.parent ? (
+                          <div className="flex flex-wrap items-end gap-3">
+                            <form
+                              method="post"
+                              action="/checkout/cart"
+                              className="flex items-end gap-2"
                             >
-                              Remove
-                            </Button>
-                          </form>
-                        </div>
+                              <input type="hidden" name="bundleMode" value="resize" />
+                              <input type="hidden" name="variantId" value={item.variantId} />
+                              <label>
+                                Bundle quantity{" "}
+                                <input
+                                  type="number"
+                                  name="quantity"
+                                  min="1"
+                                  max="1000"
+                                  defaultValue={bundleLine.quantity}
+                                  required
+                                  className="w-20 rounded-md border bg-background p-2"
+                                />
+                              </label>
+                              <Button type="submit">Update bundle</Button>
+                            </form>
+                            <form method="post" action="/checkout/cart">
+                              <input type="hidden" name="bundleMode" value="remove" />
+                              <input type="hidden" name="variantId" value={item.variantId} />
+                              <Button type="submit" variant="ghost">
+                                Remove bundle
+                              </Button>
+                            </form>
+                          </div>
+                        ) : (
+                          !bundleLine && (
+                            <div className="flex flex-wrap items-end gap-3">
+                              <CartAction
+                                variantId={item.variantId}
+                                showQuantity
+                                initialQuantity={item.quantity}
+                                editing
+                              />
+                              <form
+                                method="post"
+                                action="/checkout/cart"
+                                aria-label={`Remove ${item.title} from cart`}
+                              >
+                                <input type="hidden" name="quantity" value="0" />
+                                <Button
+                                  variant="ghost"
+                                  type="submit"
+                                  name="variantId"
+                                  value={item.variantId}
+                                  aria-label={`Remove ${item.title}`}
+                                >
+                                  Remove
+                                </Button>
+                              </form>
+                            </div>
+                          )
+                        )}
                       </div>
                     </div>
                   </li>

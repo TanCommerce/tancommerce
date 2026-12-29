@@ -1,3 +1,4 @@
+import { productBundlesCms, productBundlesCheckout } from "@tancommerce/product-bundles";
 import {
   describeProductAddOnOrderLine,
   productAddOnsCms,
@@ -20,8 +21,15 @@ export const cms = createStorefrontCms({
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,
   ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"
-    ? { commercePlugins: [productAddOnsCms()], itemPricingExtensions: [productAddOnsPricing()] }
+    ? { itemPricingExtensions: [productAddOnsPricing()] }
     : null),
+  ...(process.env.TANCOMMERCE_PRODUCT_BUNDLES === "true"
+    ? { cartBundles: productBundlesCheckout() }
+    : null),
+  commercePlugins: [
+    ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true" ? [productAddOnsCms()] : []),
+    ...(process.env.TANCOMMERCE_PRODUCT_BUNDLES === "true" ? [productBundlesCms()] : []),
+  ],
   saveForLater: process.env.TANCOMMERCE_SAVE_FOR_LATER === "true",
   auth: dev ? createMockAuthConfig() : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },

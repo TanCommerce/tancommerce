@@ -51,6 +51,7 @@
     "@fontsource-variable/noto-sans": "catalog:",
     "@phosphor-icons/react": "catalog:",
     "@tancommerce/product-add-ons": "workspace:*",
+    "@tancommerce/product-bundles": "workspace:*",
     "@tanstack/cms-api": "0.1.0",
     "@tanstack/cms-core": "0.1.0",
     "@tanstack/cms-store-postgres": "0.1.0",
