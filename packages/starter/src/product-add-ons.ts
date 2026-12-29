@@ -155,6 +155,8 @@ const selections = z
       groupId: id,
       fieldKey: key,
       value: z.union([z.string().max(2000), z.array(key).max(100)]),
+      label: z.string().min(1).max(200).optional(),
+      displayValue: z.string().max(21_000).optional(),
     }),
   )
   .max(100);
@@ -174,8 +176,11 @@ export function productAddOnSelectionLines(
   if (!parsed.success) {
     return [];
   }
-  return parsed.data.map(({ groupId, fieldKey, value }) => ({
+  return parsed.data.map(({ groupId, fieldKey, value, label, displayValue }) => ({
     key: JSON.stringify([groupId, fieldKey]),
-    text: fieldKey + " · " + (Array.isArray(value) ? value.join(", ") : value),
+    text:
+      (label ?? fieldKey) +
+      " · " +
+      (displayValue ?? (Array.isArray(value) ? value.join(", ") : value)),
   }));
 }
