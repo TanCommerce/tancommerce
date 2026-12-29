@@ -78,14 +78,11 @@ still apply.
 
 Set `minOrderValue` and/or `maxOrderValue` to whole minor-unit amounts and set
 `orderValueCurrency` to the matching three-letter currency code. Zero disables
-each bound. TanCommerce adds the server-priced current unit amount times
-quantity for eligible cart lines. This merchandise basis uses the active
-catalog price and excludes coupon discounts, tax, shipping, and fees. The
-minimum is checked at checkout. The maximum is checked for cart changes and
-checkout. If the cart currency differs from `orderValueCurrency`, validation
-fails closed. No currency conversion is performed. This bounded basis is a
-TanCommerce contract and does not claim to reproduce every WooCommerce
-Min/Max Quantities order-value calculation.
+each bound. The server resolver supplies eligible tax-inclusive merchandise
+values before coupon discounts, excluding shipping and fees. The minimum is
+checked at checkout. The maximum is checked for cart changes and checkout.
+A missing resolver or mismatched currency fails closed. Configure the resolver
+as described below when enabling value limits.
 
 The public `tancommerceGetOrderQuantityRule` operation returns configured
 quantity and value limits, including the configured value currency. Server-side
@@ -154,3 +151,29 @@ unpublished, inactive, external and unknown variants are omitted, as are variant
 without applicable rules. The single-variant operation remains available.
 The starter batches larger pages and falls back to the single-variant operation
 when an older extension does not expose the batch operation.
+
+## Order-value limits and tax
+
+Order-value limits require a server-side `resolveOrderValue` callback passed to
+`minMaxQuantity({ resolveOrderValue })`. Return one row per cart variant with
+its currency and tax-inclusive line amount in minor units, before coupons and
+excluding shipping and fees. Return `null` when the host cannot determine the
+amounts. Missing, duplicate, mismatched or invalid rows block value validation.
+
+Use the same trusted catalog and tax policy as checkout. The callback receives
+the current server-priced items and, during checkout, the owner-scoped shipping
+and billing destinations when available. The host selects its tax address basis,
+product tax classes, exemption policy and rounding. Do not use amounts or tax
+claims supplied by the browser. At cart mutation time no destination is supplied,
+so the host must define its store-base estimate or return `null`. Checkout
+recalculates the values with the selected destination and includes them in the
+quote version. Stores without order-value limits do not need this callback.
+
+The starter provides `createCmsMinMaxOrderValueResolver` in
+`src/checkout-server.ts`. Pass its result as `resolveOrderValue` when
+registering `minMaxQuantity`. Supply the same tax policy overrides used by
+the checkout tax resolver. The helper reads published CMS tax rates and
+product tax profiles and uses the store tax address for the cart estimate.
+
+The [tax integration evidence](../../docs/woocommerce-parity/m14-minmax-tax-basis.md)
+describes the supported boundary and remaining reference verification.

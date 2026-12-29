@@ -1,5 +1,9 @@
 # M14 order merchandise-value limits evidence
 
+This initial increment used pre-tax catalog values. The current tax-inclusive
+integration and its remaining limitations are documented in
+[Min/Max order-value tax basis](./m14-minmax-tax-basis.md).
+
 ## Reference and scope
 
 The approved WooCommerce core comparison recorded in the parity inventory is

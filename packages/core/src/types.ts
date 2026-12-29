@@ -334,6 +334,9 @@ export type CommerceValidationExtension = {
     stage: "cart" | "checkout";
     items: ReadonlyArray<Readonly<CartItem>>;
     request: Request;
+    /** Owner-scoped destinations from the current cart, supplied during checkout validation. */
+    checkoutDestination?: Readonly<CheckoutDestination>;
+    billingDestination?: Readonly<CheckoutDestination>;
   }): Promise<{
     version: string;
     issues: Array<{

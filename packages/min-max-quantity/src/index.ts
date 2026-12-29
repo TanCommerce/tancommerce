@@ -1,7 +1,7 @@
 import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
-import type { CommerceValidationExtension } from "tancommerce";
+import type { CartItem, CheckoutDestination, CommerceValidationExtension } from "tancommerce";
 import { evaluateQuantityRules, individualQuantityRule, preferredCategoryRule } from "./rules.ts";
 import type { OrderQuantityRule, QuantityRule } from "./rules.ts";
 import { minMaxQuantityDefinition } from "./definition.ts";
@@ -432,7 +432,20 @@ async function loadCategoriesByProduct(productIds: ReadonlyArray<string>) {
   return categoriesByProduct;
 }
 
-export function minMaxQuantity(): CommerceValidationExtension {
+/** Resolve each product line's tax-inclusive value before coupons using the host's tax policy. */
+export type MinMaxOrderValueResolver = (input: {
+  stage: "cart" | "checkout";
+  request: Request;
+  items: ReadonlyArray<Readonly<CartItem>>;
+  checkoutDestination?: Readonly<CheckoutDestination>;
+  billingDestination?: Readonly<CheckoutDestination>;
+}) => Promise<ReadonlyArray<{ variantId: string; amount: number; currency: string }> | null>;
+
+export function minMaxQuantity(
+  options: {
+    resolveOrderValue?: MinMaxOrderValueResolver;
+  } = {},
+): CommerceValidationExtension {
   return {
     id: "tancommerce-min-max-quantity",
     productCsv: minMaxProductCsvExtension(),
@@ -470,8 +483,38 @@ export function minMaxQuantity(): CommerceValidationExtension {
         });
       }
     },
-    async validate({ stage, items }) {
+    async validate({ stage, items, request, checkoutDestination, billingDestination }) {
       const configuration = await loadQuantityConfig();
+      const hasValueLimits =
+        configuration.orderRule.minValue !== undefined ||
+        configuration.orderRule.maxValue !== undefined;
+      const resolvedValues =
+        hasValueLimits && options.resolveOrderValue
+          ? await options.resolveOrderValue({
+              stage,
+              request,
+              items: items.map((item) => ({ ...item })),
+              checkoutDestination,
+              billingDestination,
+            })
+          : null;
+      const values = new Map<string, number>();
+      if (resolvedValues && resolvedValues.length === items.length) {
+        for (const row of resolvedValues) {
+          const item = items.find(({ variantId }) => variantId === row.variantId);
+          if (
+            !item ||
+            row.currency !== item.currency ||
+            values.has(row.variantId) ||
+            !Number.isSafeInteger(row.amount) ||
+            row.amount < 0
+          ) {
+            values.clear();
+            break;
+          }
+          values.set(row.variantId, row.amount);
+        }
+      }
       const categoriesByProduct: Record<string, Array<string>> = configuration.rules.some(
         (rule) => rule.scope === "category",
       )
@@ -481,6 +524,7 @@ export function minMaxQuantity(): CommerceValidationExtension {
         configuration.rules,
         items.map((item) => ({
           ...item,
+          orderValueAmount: values.get(item.variantId),
           categories: categoriesByProduct[item.productId] ?? [],
         })),
         stage,
@@ -511,7 +555,11 @@ export function minMaxQuantity(): CommerceValidationExtension {
                   : `Order this item in multiples of ${issue.limit}.`,
       }));
       return {
-        version: JSON.stringify({ configuration, categoriesByProduct }),
+        version: JSON.stringify({
+          configuration,
+          categoriesByProduct,
+          values: items.map(({ variantId }) => [variantId, values.get(variantId) ?? null]),
+        }),
         issues,
       };
     },
