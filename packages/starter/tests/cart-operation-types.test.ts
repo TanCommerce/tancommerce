@@ -6,6 +6,7 @@ it("keeps the mini-cart bound to the registered CMS cart operation types", () =>
     variantId: string;
     quantity: number;
     attributeTermIds?: Array<string> | undefined;
+    configuration?: CommerceItemConfiguration | undefined;
   }>();
   expectTypeOf<RegisteredOpOutput<"tancommerceGetCart">>().toMatchTypeOf<{
     items: Array<{
@@ -18,3 +19,4 @@ it("keeps the mini-cart bound to the registered CMS cart operation types", () =>
     currency: string | null;
   }>();
 });
+import type { CommerceItemConfiguration } from "tancommerce";

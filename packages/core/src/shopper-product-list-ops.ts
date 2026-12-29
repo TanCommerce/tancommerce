@@ -17,6 +17,7 @@ export function shopperProductListOps(
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   extensions?: TanCommerceOptions["validationExtensions"],
+  pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
 ) {
   return [
     defineOp({
@@ -79,6 +80,7 @@ export function shopperProductListOps(
             attributeTermIds,
             request,
             extensions,
+            pricingExtensions,
           );
         }
         if (!product || product.productType !== "simple" || product.variants.length !== 1) {
@@ -97,6 +99,7 @@ export function shopperProductListOps(
           product.variants[0].id,
           request,
           extensions,
+          pricingExtensions,
         );
       },
     }),
@@ -136,7 +139,14 @@ export function shopperProductListOps(
           }
         }
         const { addSimpleProductsCartItems } = await import("./cart-store.ts");
-        return addSimpleProductsCartItems(storeId, owner, selections, request, extensions);
+        return addSimpleProductsCartItems(
+          storeId,
+          owner,
+          selections,
+          request,
+          extensions,
+          pricingExtensions,
+        );
       },
     }),
     defineOp({
@@ -208,7 +218,14 @@ export function shopperProductListOps(
           resolved.push(...batch);
         }
         const { addSelectedProductsCartItems } = await import("./cart-store.ts");
-        return addSelectedProductsCartItems(storeId, owner, resolved, request, extensions);
+        return addSelectedProductsCartItems(
+          storeId,
+          owner,
+          resolved,
+          request,
+          extensions,
+          pricingExtensions,
+        );
       },
     }),
     defineOp({

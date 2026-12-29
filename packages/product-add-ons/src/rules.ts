@@ -1,0 +1,228 @@
+import { z } from "zod";
+
+const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const id = z.string().min(1).max(200);
+const price = z.strictObject({
+  mode: z.enum(["flat", "quantity", "percentage"]),
+  // Percentage amounts are basis points. Other amounts are currency minor units.
+  amount: z.int().safe(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+const option = z.strictObject({
+  key,
+  label: z.string().trim().min(1).max(200),
+  hidden: z.boolean().default(false),
+  price: price.optional(),
+});
+const uniqueKeys = (values: ReadonlyArray<{ key: string }>) =>
+  new Set(values.map((value) => value.key)).size === values.length;
+const base = {
+  key,
+  label: z.string().trim().min(1).max(200),
+  required: z.boolean().default(false),
+};
+const choices = z.array(option).min(1).max(100).refine(uniqueKeys);
+const field = z.discriminatedUnion("type", [
+  z.strictObject({ ...base, type: z.literal("choice"), options: choices }),
+  z.strictObject({ ...base, type: z.literal("checkbox"), options: choices }),
+  z.strictObject({
+    ...base,
+    type: z.literal("text"),
+    maxLength: z.int().min(1).max(2000).default(200),
+    price: price.optional(),
+  }),
+]);
+export const addOnGroupSchema = z
+  .strictObject({
+    id,
+    name: z.string().trim().min(1).max(200),
+    scope: z.enum(["global", "product"]),
+    productId: id.optional(),
+    categoryIds: z.array(id).max(100).default([]),
+    excludeGlobal: z.boolean().default(false),
+    enabled: z.boolean().default(false),
+    position: z.int().nonnegative().safe().default(0),
+    fields: z.array(field).min(1).max(100).refine(uniqueKeys),
+  })
+  .superRefine((group, ctx) => {
+    if (
+      (group.scope === "product") !== Boolean(group.productId) ||
+      (group.scope === "product" && group.categoryIds.length > 0) ||
+      (group.scope === "global" && group.excludeGlobal) ||
+      new Set(group.categoryIds).size !== group.categoryIds.length
+    ) {
+      ctx.addIssue({ code: "custom", message: "Invalid group scope or targeting." });
+    }
+  });
+export type AddOnGroup = z.output<typeof addOnGroupSchema>;
+export const addOnSelectionsSchema = z
+  .array(
+    z.strictObject({
+      groupId: id,
+      fieldKey: key,
+      value: z.union([z.string().max(2000), z.array(key).max(100)]),
+    }),
+  )
+  .max(100);
+
+/** Resolve published merchant configuration against server-owned product categories. */
+export function applicableAddOnGroups(
+  input: ReadonlyArray<AddOnGroup>,
+  productId: string,
+  categoryIds: ReadonlyArray<string>,
+) {
+  if (new Set(input.map(({ id: groupId }) => groupId)).size !== input.length) {
+    throw new Error("Duplicate add-on group.");
+  }
+  const product = input.filter(
+    (group) => group.enabled && group.scope === "product" && group.productId === productId,
+  );
+  if (product.length > 1) {
+    throw new Error("Multiple product add-on groups are configured.");
+  }
+  const excludeGlobal = product[0]?.excludeGlobal === true;
+  const global = excludeGlobal
+    ? []
+    : input.filter(
+        (group) =>
+          group.enabled &&
+          group.scope === "global" &&
+          (group.categoryIds.length === 0 ||
+            group.categoryIds.some((category) => categoryIds.includes(category))),
+      );
+  return [...global, ...product].sort(
+    (a, b) => a.position - b.position || a.id.localeCompare(b.id),
+  );
+}
+
+function priceAmount(
+  rule: z.output<typeof price> | undefined,
+  baseUnit: number,
+  quantity: number,
+  currency: string,
+) {
+  if (!rule) {
+    return 0n;
+  }
+  if (rule.currency !== currency) {
+    throw new Error("Add-on currency does not match the product currency.");
+  }
+  const amount = BigInt(rule.amount);
+  if (rule.mode === "flat") {
+    return amount;
+  }
+  if (rule.mode === "quantity") {
+    return amount * BigInt(quantity);
+  }
+  // Round half away from zero, once on the server-derived merchandise line.
+  const numerator = BigInt(baseUnit) * BigInt(quantity) * amount;
+  return numerator < 0n ? -((-numerator + 5000n) / 10_000n) : (numerator + 5000n) / 10_000n;
+}
+
+/** Validate shopper values and calculate the line adjustment from merchant prices. */
+export function resolveAddOns(
+  groups: ReadonlyArray<AddOnGroup>,
+  input: unknown,
+  line: { unitAmount: number; quantity: number; currency: string },
+) {
+  const selections = addOnSelectionsSchema.parse(input);
+  if (
+    !Number.isSafeInteger(line.unitAmount) ||
+    line.unitAmount < 0 ||
+    !Number.isSafeInteger(line.quantity) ||
+    line.quantity < 1 ||
+    !/^[A-Z]{3}$/.test(line.currency)
+  ) {
+    throw new Error("Invalid server product price or quantity.");
+  }
+  const selected = new Map(
+    selections.map((selection) => [
+      JSON.stringify([selection.groupId, selection.fieldKey]),
+      selection.value,
+    ]),
+  );
+  if (selected.size !== selections.length) {
+    throw new Error("Duplicate add-on selection.");
+  }
+  const result: Array<{
+    groupId: string;
+    fieldKey: string;
+    label: string;
+    value: string | Array<string>;
+  }> = [];
+  let adjustment = 0n;
+  for (const group of groups) {
+    for (const field of group.fields) {
+      const key = JSON.stringify([group.id, field.key]);
+      const value = selected.get(key);
+      selected.delete(key);
+      if (value === undefined || value === "" || (Array.isArray(value) && value.length === 0)) {
+        if (field.required) {
+          throw new Error("A required add-on is missing.");
+        }
+        continue;
+      }
+      if (field.type === "text") {
+        if (
+          typeof value !== "string" ||
+          value.length > field.maxLength ||
+          !Array.from(value).every((character) => {
+            const code = character.codePointAt(0) ?? 0;
+            return (code >= 32 && code !== 127) || code === 9 || code === 10 || code === 13;
+          })
+        ) {
+          throw new Error("Invalid add-on text.");
+        }
+        const text = value.trim();
+        if (!text) {
+          if (field.required) {
+            throw new Error("A required add-on is missing.");
+          }
+          continue;
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({ groupId: group.id, fieldKey: field.key, label: field.label, value: text });
+      } else {
+        const values =
+          field.type === "choice" && typeof value === "string"
+            ? [value]
+            : field.type === "checkbox" && Array.isArray(value)
+              ? value
+              : null;
+        if (!values || new Set(values).size !== values.length) {
+          throw new Error("Invalid add-on choice.");
+        }
+        const options = values.map((optionKey) =>
+          field.options.find((option) => option.key === optionKey && !option.hidden),
+        );
+        if (options.some((option) => !option)) {
+          throw new Error("Unknown or unavailable add-on option.");
+        }
+        for (const option of options) {
+          if (option) {
+            adjustment += priceAmount(option.price, line.unitAmount, line.quantity, line.currency);
+          }
+        }
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: field.type === "choice" ? values[0] : values,
+        });
+      }
+    }
+  }
+  if (selected.size) {
+    throw new Error("Unknown add-on field.");
+  }
+  const total = BigInt(line.unitAmount) * BigInt(line.quantity) + adjustment;
+  if (
+    total < 0n ||
+    total > BigInt(Number.MAX_SAFE_INTEGER) ||
+    adjustment < BigInt(Number.MIN_SAFE_INTEGER) ||
+    adjustment > BigInt(Number.MAX_SAFE_INTEGER)
+  ) {
+    throw new Error("Add-on price is outside the supported range.");
+  }
+  return { adjustment: Number(adjustment), lineTotal: Number(total), selections: result };
+}

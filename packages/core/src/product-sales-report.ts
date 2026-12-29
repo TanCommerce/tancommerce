@@ -46,6 +46,7 @@ const orderItemSchema = z
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: amountSchema,
+    lineAdjustment: z.int().safe().optional(),
   })
   .refine(
     (item) => item.backorderedQuantity === undefined || item.backorderedQuantity <= item.quantity,
@@ -286,8 +287,9 @@ function snapshotForOrder(order: ProductSalesReportOrder) {
     { quantity: number; netSales: bigint; grossSales: bigint }
   >();
   for (const item of items.data) {
-    const subtotal = BigInt(item.unitAmount) * BigInt(item.quantity);
-    if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+    const subtotal =
+      BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0);
+    if (subtotal < 0n || subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new CmsError("Product sales line totals exceed supported bounds.", "CONFLICT");
     }
     const expectedLineAmount = subtotal - (lineDiscounts.get(item.variantId) ?? 0n);

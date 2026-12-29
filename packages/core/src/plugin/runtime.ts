@@ -80,6 +80,7 @@ export function createTancommerceRuntime(
     guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
     orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
     validationExtensions?: TanCommerceOptions["validationExtensions"];
+    itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"];
     marketplace?: TanCommerceOptions["marketplace"];
     marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
     marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];

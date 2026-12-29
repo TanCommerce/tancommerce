@@ -61,6 +61,8 @@ export function CartDrawer({
       .map((item) => ({
         variantId: item.variantId,
         unitAmount: item.unitAmount,
+        lineAdjustment: item.lineAdjustment,
+        configuration: item.configuration,
         quantity: item.quantity,
       }))
       .sort((left, right) => left.variantId.localeCompare(right.variantId)),
@@ -234,6 +236,7 @@ export function CartDrawer({
         (line) =>
           line.variantId === item.variantId &&
           line.unitAmount === item.unitAmount &&
+          (line.lineAdjustment ?? 0) === (item.lineAdjustment ?? 0) &&
           line.quantity === item.quantity &&
           line.amount !== null &&
           line.originalAmount !== null &&
@@ -295,7 +298,8 @@ export function CartDrawer({
                 variant?.regularPrice
                   ? {
                       currency: item.currency,
-                      amount: variant.regularPrice.amount * item.quantity,
+                      amount:
+                        variant.regularPrice.amount * item.quantity + (item.lineAdjustment ?? 0),
                     }
                   : undefined;
               return (

@@ -10,6 +10,8 @@ import {
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./coupon-email.ts";
 import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
+import { itemLineSubtotal, priceConfiguredItem } from "./item-pricing.ts";
+import type { CommerceItemPricingExtension } from "./types.ts";
 import type {
   CartItem,
   CheckoutCoupon,
@@ -868,6 +870,7 @@ export async function applyCouponToCart(
     request?: Request;
     resolveCouponPricing?: CheckoutCouponPricingResolver;
     marketplace?: MarketplaceCheckoutConfig;
+    itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   } = {},
 ) {
   const code = requireCouponCode(rawCode);
@@ -890,12 +893,23 @@ export async function applyCouponToCart(
       throw genericCouponError();
     }
     const selections = await Promise.all(
-      items.map(({ variantId, quantity, attributeTermIds }) =>
-        loadCatalogSelection(variantId, quantity, { attributeTermIds }),
-      ),
+      items.map(async ({ variantId, quantity, attributeTermIds, configuration, currency }) => {
+        const selection = await loadCatalogSelection(variantId, quantity, {
+          attributeTermIds,
+          requestedCurrency: currency,
+        });
+        return {
+          ...selection,
+          item: await priceConfiguredItem(
+            selection.item,
+            configuration,
+            options.itemPricingExtensions,
+          ),
+        };
+      }),
     );
     let couponLineSubtotals = new Map(
-      selections.map(({ item }) => [item.variantId, item.unitAmount * item.quantity]),
+      selections.map(({ item }) => [item.variantId, itemLineSubtotal(item)]),
     );
     if (options.resolveCouponPricing) {
       if (!options.request) {
@@ -907,7 +921,7 @@ export async function applyCouponToCart(
       const adjustmentItems = selections.map(
         ({ item, taxProfile, shippingClassId, requiresShipping, weight }) => ({
           ...item,
-          lineSubtotal: item.unitAmount * item.quantity,
+          lineSubtotal: itemLineSubtotal(item),
           ...taxProfile,
           ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
           ...(requiresShipping && weight !== undefined ? { weight } : null),
@@ -965,7 +979,7 @@ export async function applyCouponToCart(
       nextCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
-        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity,
+        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? itemLineSubtotal(item),
         productCategoryIds,
         productBrandIds,
         onSale,
