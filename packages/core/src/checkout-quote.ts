@@ -17,6 +17,7 @@ import {
   shippingMethodCollection,
 } from "./collections/index.ts";
 import type {
+  CheckoutAdjustmentItem,
   CheckoutCoupon,
   CheckoutCouponPricingResolution,
   CheckoutQuote,
@@ -700,22 +701,105 @@ export async function priceCheckoutCart(
       ? { ...item, backorderNotice: true as const }
       : item;
   });
+  const shippingValues = new Map<string, Array<string>>();
+  const adjustmentItems = await Promise.all(
+    selections.map(
+      async ({
+        item,
+        taxProfile,
+        shippingClassId,
+        requiresShipping,
+        weight,
+        dimensions,
+        bundleContainer,
+      }) => {
+        const base: CheckoutAdjustmentItem = {
+          ...item,
+          lineSubtotal: itemLineSubtotal(item),
+          requiresShipping: !pointOfSale && requiresShipping,
+          ...taxProfile,
+          ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
+          ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
+          ...(requiresShipping && dimensions ? { dimensions, dimensionUnit } : null),
+        };
+        if (pointOfSale) {
+          return base;
+        }
+        let projected = false;
+        for (const extension of itemPricingExtensions ?? []) {
+          const configuration = item.configuration?.[extension.id];
+          if (!extension.projectShipping || configuration === undefined) {
+            continue;
+          }
+          const projection = await extension.projectShipping({
+            item: base,
+            configuration,
+            transaction,
+            bundleContainer,
+          });
+          if (!projection) {
+            continue;
+          }
+          if (
+            projected ||
+            (projection.weight !== undefined &&
+              (!Number.isFinite(projection.weight) || projection.weight < 0))
+          ) {
+            throw new CmsError("Product shipping configuration is invalid.", "CONFLICT");
+          }
+          projected = true;
+          if (projection.valueVariantIds) {
+            const ids = projection.valueVariantIds;
+            if (
+              !projection.requiresShipping ||
+              !ids.length ||
+              new Set(ids).size !== ids.length ||
+              !ids.includes(item.variantId) ||
+              ids.some((id) => !items.some((line) => line.variantId === id))
+            ) {
+              throw new CmsError("Product shipping value is invalid.", "CONFLICT");
+            }
+            shippingValues.set(item.variantId, ids);
+            const value = ids.reduce(
+              (sum, id) =>
+                sum + BigInt(itemLineSubtotal(items.find((line) => line.variantId === id)!)),
+              0n,
+            );
+            if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+              throw new CmsError("Product shipping value is too large.", "CONFLICT");
+            }
+            base.shippingValue = Number(value);
+          }
+          base.requiresShipping = projection.requiresShipping;
+          if (!projection.requiresShipping) {
+            delete base.shippingClassId;
+            delete base.weight;
+            delete base.weightUnit;
+            delete base.dimensions;
+            delete base.dimensionUnit;
+          } else {
+            if (projection.weight !== undefined) {
+              base.weight = projection.weight;
+              base.weightUnit = weightUnit;
+            }
+            if (projection.shippingClassId) {
+              base.shippingClassId = projection.shippingClassId;
+            }
+            if (projection.dimensions) {
+              base.dimensions = projection.dimensions;
+              base.dimensionUnit = dimensionUnit;
+            }
+          }
+        }
+        return base;
+      },
+    ),
+  );
   const shippingRequired =
-    !pointOfSale && selections.some(({ requiresShipping }) => requiresShipping);
-  const shippingClassIds = selections
+    !pointOfSale && adjustmentItems.some(({ requiresShipping }) => requiresShipping);
+  const shippingClassIds = adjustmentItems
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
-  const adjustmentItems = selections.map(
-    ({ item, taxProfile, shippingClassId, requiresShipping, weight, dimensions }) => ({
-      ...item,
-      lineSubtotal: itemLineSubtotal(item),
-      requiresShipping: !pointOfSale && requiresShipping,
-      ...taxProfile,
-      ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
-      ...(requiresShipping && weight !== undefined ? { weight, weightUnit } : null),
-      ...(requiresShipping && dimensions ? { dimensions, dimensionUnit } : null),
-    }),
-  );
   const currency = items[0]?.currency;
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
@@ -860,16 +944,22 @@ export async function priceCheckoutCart(
           })),
         }
       : undefined;
-  const shippingCostLines = selections.flatMap(
-    ({ item, shippingClassId, requiresShipping, weight }) =>
+  const shippingCostLines = adjustmentItems.flatMap(
+    ({ variantId, quantity, lineSubtotal, shippingClassId, requiresShipping, weight }) =>
       requiresShipping
         ? [
             {
               ...(shippingClassId ? { shippingClassId } : null),
-              quantity: item.quantity,
-              lineSubtotal:
-                (couponLineSubtotals.get(item.variantId) ?? itemLineSubtotal(item)) -
-                (couponDiscountByVariant.get(item.variantId) ?? 0),
+              quantity,
+              lineSubtotal: (shippingValues.get(variantId) ?? [variantId]).reduce(
+                (sum, id) =>
+                  sum +
+                  (couponLineSubtotals.get(id) ??
+                    items.find((line) => line.variantId === id)?.lineSubtotal ??
+                    lineSubtotal) -
+                  (couponDiscountByVariant.get(id) ?? 0),
+                0,
+              ),
               ...(weight !== undefined ? { weight } : null),
             },
           ]

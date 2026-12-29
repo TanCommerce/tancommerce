@@ -93,6 +93,27 @@ export type CommerceItemPricingExtension = {
   /** Permit bundle parents only when this extension owns their configuration. */
   allowBundleParent?: boolean;
   lockForCheckout?: (transaction: StorageOps) => Promise<void>;
+  /** Project a validated configured line into its physical shipping representation. */
+  projectShipping?: (input: {
+    item: Readonly<CheckoutAdjustmentItem>;
+    configuration: unknown;
+    transaction?: StorageOps;
+    bundleContainer?: {
+      requiresShipping: boolean;
+      weight: number;
+      shippingClassId?: string;
+      dimensions?: ProductDimensions;
+    };
+  }) => Promise<
+    | {
+        requiresShipping: boolean;
+        weight?: number;
+        shippingClassId?: string;
+        dimensions?: ProductDimensions;
+        valueVariantIds?: Array<string>;
+      }
+    | undefined
+  >;
   resolve(input: {
     item: Readonly<CartItem>;
     configuration: unknown;
@@ -161,6 +182,8 @@ export type CheckoutAdjustmentItem = CartItem & {
   lineSubtotal: number;
   /** Server-derived shipping eligibility. Core always supplies this value. */
   requiresShipping?: boolean;
+  /** Physical shipping value before coupon discounts for an assembled bundle. */
+  shippingValue?: number;
   /** WooCommerce-compatible status inherited from the product for all of its variants. */
   taxStatus: ProductTaxStatus;
   /** Canonical class slug, with an empty string representing the standard class. */
