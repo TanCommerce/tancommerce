@@ -54,12 +54,14 @@ const field = z.discriminatedUnion("type", [
     currency: z.string().regex(/^[A-Z]{3}$/),
     minAmount: z.int().nonnegative().safe().default(0),
     maxAmount: z.int().nonnegative().safe(),
+    defaultAmount: z.int().nonnegative().safe().optional(),
   }),
   z.strictObject({
     ...base,
     type: z.literal("quantity"),
     min: z.int().positive().max(1_000_000).default(1),
     max: z.int().positive().max(1_000_000).default(1_000_000),
+    defaultQuantity: z.int().positive().max(1_000_000).optional(),
     price: price.optional(),
   }),
   z.strictObject({
@@ -116,10 +118,20 @@ export const addOnGroupSchema = z
           ctx.addIssue({ code: "custom", message: "Invalid default add-on option." });
         }
       }
-      if (entry.type === "customer-price" && entry.minAmount > entry.maxAmount) {
+      if (
+        entry.type === "customer-price" &&
+        (entry.minAmount > entry.maxAmount ||
+          (entry.defaultAmount !== undefined &&
+            (entry.defaultAmount < entry.minAmount || entry.defaultAmount > entry.maxAmount)))
+      ) {
         ctx.addIssue({ code: "custom", message: "Invalid customer price range." });
       }
-      if (entry.type === "quantity" && entry.min > entry.max) {
+      if (
+        entry.type === "quantity" &&
+        (entry.min > entry.max ||
+          (entry.defaultQuantity !== undefined &&
+            (entry.defaultQuantity < entry.min || entry.defaultQuantity > entry.max)))
+      ) {
         ctx.addIssue({ code: "custom", message: "Invalid quantity range." });
       }
       if (

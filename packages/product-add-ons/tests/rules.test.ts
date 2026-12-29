@@ -418,3 +418,38 @@ it("snapshots merchant labels and discards caller-supplied labels during reprici
     { label: "wrap", value: "box" },
   ]);
 });
+
+it("validates prefilled quantities and prices without applying omitted selections", () => {
+  const group = {
+    id: "defaults",
+    name: "Defaults",
+    scope: "global",
+    enabled: true,
+    fields: [
+      { key: "count", label: "Count", type: "quantity", min: 2, max: 5, defaultQuantity: 3 },
+      {
+        key: "price",
+        label: "Price",
+        type: "customer-price",
+        currency: "USD",
+        minAmount: 100,
+        maxAmount: 500,
+        defaultAmount: 325,
+      },
+    ],
+  };
+  const parsed = addOnGroupSchema.parse(group);
+  expect(resolveAddOns([parsed], [], line).adjustment).toBe(0);
+  expect(
+    addOnGroupSchema.safeParse({
+      ...group,
+      fields: [{ ...group.fields[0], defaultQuantity: 6 }],
+    }).success,
+  ).toBe(false);
+  expect(
+    addOnGroupSchema.safeParse({
+      ...group,
+      fields: [{ ...group.fields[1], defaultAmount: 99 }],
+    }).success,
+  ).toBe(false);
+});
