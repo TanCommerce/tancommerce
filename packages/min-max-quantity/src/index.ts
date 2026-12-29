@@ -2,7 +2,7 @@ import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, publicContext, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import type { CommerceValidationExtension } from "tancommerce";
-import { evaluateQuantityRules } from "./rules.ts";
+import { evaluateQuantityRules, individualQuantityRule, preferredCategoryRule } from "./rules.ts";
 import type { OrderQuantityRule, QuantityRule } from "./rules.ts";
 import { minMaxQuantityDefinition } from "./definition.ts";
 import { minMaxProductCsvExtension } from "./product-csv.ts";
@@ -121,7 +121,8 @@ async function readPublicQuantityRule(variantId: string, rules: ReadonlyArray<Qu
   }
   const variantRule = rules.find((entry) => entry.scope === "variant" && entry.id === variantId);
   const productRule = rules.find((entry) => entry.scope === "product" && entry.id === productId);
-  const rule = variantRule ?? productRule;
+  const rule =
+    individualQuantityRule(variantRule, productRule) ?? (!variantRule ? productRule : undefined);
   const hasEffectiveLimits = [rule?.min, rule?.max, rule?.step].some(
     (value) => value !== undefined,
   );
@@ -270,9 +271,10 @@ async function loadQuantityConfig(): Promise<{
         if (
           !parsed.success ||
           (parsed.data.scope !== "product" && parsed.data.combineVariations === true) ||
-          (parsed.data.scope !== "product" && parsed.data.excludeFromOrderRules === true) ||
+          (parsed.data.scope === "category" && parsed.data.excludeFromOrderRules === true) ||
           (parsed.data.scope !== "product" && parsed.data.excludeFromCategoryRules === true) ||
-          (parsed.data.scope !== "product" && parsed.data.excludeFromCategoryGroupRules === true) ||
+          (parsed.data.scope === "category" &&
+            parsed.data.excludeFromCategoryGroupRules === true) ||
           (typeof parsed.data.min === "number" &&
             typeof parsed.data.max === "number" &&
             parsed.data.min > 0 &&
@@ -317,13 +319,13 @@ async function loadQuantityConfig(): Promise<{
           ...(scope === "product" && parsed.data.combineVariations
             ? { combineVariations: true }
             : null),
-          ...(scope === "product" && parsed.data.excludeFromOrderRules
+          ...(scope !== "category" && parsed.data.excludeFromOrderRules
             ? { excludeFromOrderRules: true }
             : null),
           ...(scope === "product" && parsed.data.excludeFromCategoryRules
             ? { excludeFromCategoryRules: true }
             : null),
-          ...(scope === "product" && parsed.data.excludeFromCategoryGroupRules
+          ...(scope !== "category" && parsed.data.excludeFromCategoryGroupRules
             ? { excludeFromCategoryGroupRules: true }
             : null),
         });
@@ -371,17 +373,35 @@ async function loadPublicCategoryRules(
       )
     ).filter((categoryId) => categoryId !== null),
   );
-  const categoryRules = rules.flatMap((rule) =>
-    rule.scope === "category" && publicCategories.has(rule.id)
+  const applicable = rules.filter(
+    (rule) => rule.scope === "category" && publicCategories.has(rule.id),
+  );
+  const minCategory = preferredCategoryRule(applicable, "min");
+  const maxCategory = preferredCategoryRule(applicable, "max");
+  const stepCategory = preferredCategoryRule(applicable, "step");
+  const categoryRules = applicable.flatMap((rule) =>
+    publicCategories.has(rule.id)
       ? [
           {
             categoryId: rule.id,
-            min: rule.min ?? null,
-            max: rule.max ?? null,
+            min:
+              minCategory?.id === rule.id &&
+              productRule?.min === undefined &&
+              variantRule?.min === undefined
+                ? (rule.min ?? null)
+                : null,
+            max:
+              maxCategory?.id === rule.id &&
+              productRule?.max === undefined &&
+              variantRule?.max === undefined
+                ? (rule.max ?? null)
+                : null,
             step:
+              stepCategory?.id !== rule.id ||
               productRule?.step !== undefined ||
               variantRule?.step !== undefined ||
-              productRule?.excludeFromCategoryGroupRules
+              productRule?.excludeFromCategoryGroupRules ||
+              variantRule?.excludeFromCategoryGroupRules
                 ? null
                 : (rule.step ?? null),
           },
@@ -470,9 +490,9 @@ export function minMaxQuantity(): CommerceValidationExtension {
         message:
           issue.scope === "category"
             ? issue.code === "MIN_QUANTITY"
-              ? `Order at least ${issue.limit} items from this category.`
+              ? `Order at least ${issue.limit} of this item under the category rule.`
               : issue.code === "MAX_QUANTITY"
-                ? `Order no more than ${issue.limit} items from this category.`
+                ? `Order no more than ${issue.limit} of this item under the category rule.`
                 : `Order this category's products in multiples of ${issue.limit} items.`
             : issue.scope === "order"
               ? issue.code === "MIN_QUANTITY"
