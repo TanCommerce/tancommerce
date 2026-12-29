@@ -1,5 +1,6 @@
 import { managedWebhookOps } from "../managed-webhook-ops.ts";
 import { managedWebhookAdapters } from "../managed-webhooks.ts";
+import { commerceOperatorStatusOps } from "../commerce-operator-status.ts";
 import { stripeDisputeAlertHandler } from "../stripe-dispute-alert.ts";
 import { marketplaceSellerApplicationEmailHandler } from "../marketplace-seller-applications.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
@@ -87,6 +88,7 @@ export function createTancommerceRuntime(
     orderWebhooks?: TanCommerceOptions["orderWebhooks"];
     commerceWebhooks?: TanCommerceOptions["commerceWebhooks"];
     managedWebhooks?: TanCommerceOptions["managedWebhooks"];
+    operatorStatus?: TanCommerceOptions["operatorStatus"];
     orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
@@ -116,6 +118,7 @@ export function createTancommerceRuntime(
   return {
     ops: [
       ...(cart?.managedWebhooks ? managedWebhookOps(cart.name, cart.managedWebhooks) : []),
+      ...(cart?.operatorStatus ? commerceOperatorStatusOps(cart.operatorStatus) : []),
       ...(cart
         ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
         : []),

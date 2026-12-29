@@ -1,4 +1,5 @@
 import type { ManagedWebhooksOptions } from "./managed-webhooks.ts";
+import type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
 import type { OrderWebhookOptions } from "./order-webhooks.ts";
 import type { CommerceWebhookOptions } from "./commerce-webhooks.ts";
 import type { PickupDetails } from "./shipping-pickup.ts";
@@ -1207,6 +1208,7 @@ export type TanCommerceOptions = {
   orderWebhooks?: OrderWebhookOptions;
   commerceWebhooks?: CommerceWebhookOptions;
   managedWebhooks?: ManagedWebhooksOptions;
+  operatorStatus?: CommerceOperatorStatusOptions;
   orderShipping?: OrderShippingConfig;
   abandonedCart?: AbandonedCartOptions;
   validationExtensions?: Array<CommerceValidationExtension>;

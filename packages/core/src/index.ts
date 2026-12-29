@@ -1,3 +1,4 @@
+import { validateCommerceOperatorStatus } from "./commerce-operator-status.ts";
 /**
  * `tancommerce` — native commerce plugin for TanStack CMS.
  *
@@ -78,7 +79,15 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   const definition =
     options.definition ??
     (options.id ? createTancommerceDefinition({ id: options.id }) : tancommerceDefinition);
+  if (options.operatorStatus) {
+    validateCommerceOperatorStatus(options.operatorStatus);
+  }
   const hasCart = definition.collections?.some(({ name }) => name === cartCollection.name) ?? false;
+  if (options.operatorStatus && !hasCart) {
+    throw new Error(
+      "Commerce operator status requires the checkout-enabled definition and resolveCartOwner.",
+    );
+  }
   const marketplacePolicyCollections = new Set(
     definition.collections?.map(({ name }) => name) ?? [],
   );
@@ -269,6 +278,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderWebhooks: options.orderWebhooks,
         commerceWebhooks: options.commerceWebhooks,
         managedWebhooks: options.managedWebhooks,
+        operatorStatus: options.operatorStatus,
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
@@ -896,3 +906,4 @@ export type { NewsletterSignupOptions } from "./newsletter.ts";
 export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
 
 export type { ManagedWebhooksOptions, ManagedWebhookTopic } from "./managed-webhooks.ts";
+export type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
