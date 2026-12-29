@@ -109,3 +109,18 @@ it("clears variant restrictions when the component product changes", () => {
   expect(screen.getByTestId("value").textContent).not.toContain("variantIds");
   expect(screen.getByLabelText("Allowed variant IDs")).toHaveProperty("value", "");
 });
+
+it("edits fixed terms for hidden components and clears them when made visible", () => {
+  render(<Editor />);
+  fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+  const visible = screen.getByLabelText("Show to shoppers");
+  fireEvent.click(visible);
+  const terms = screen.getByLabelText(/Fixed attribute term IDs/);
+  fireEvent.change(terms, { target: { value: "blue, large" } });
+  fireEvent.blur(terms);
+  expect(screen.getByTestId("value").textContent).toContain(
+    '"fixedAttributeTermIds":["blue","large"]',
+  );
+  fireEvent.click(visible);
+  expect(screen.getByTestId("value").textContent).not.toContain("fixedAttributeTermIds");
+});
