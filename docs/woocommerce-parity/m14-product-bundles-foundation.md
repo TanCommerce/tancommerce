@@ -34,15 +34,16 @@ Tests reside in `packages/product-bundles/tests/rules.test.ts`,
 `packages/core/tests/cart.test.ts`. These are local checks of the foundation.
 They do not establish checkout, provider or host verification.
 
-## Remaining gates
+## Subsequent checkout work
 
-Checkout needs a durable bundle identity and a transactional expansion of
-component stock, shared stock pools, prices, tax classes and shipping. It must
-revalidate configuration under locks and account for standalone cart items and
-other bundles sharing stock. Order snapshots, partial refunds and restocking
-must preserve component allocation. Storefront purchase controls and catalog-assisted component selection remain
-unimplemented. The CMS editor accepts explicit product and variant IDs. Subscription components, quantity-based discount tiers,
-multiple layouts and shipping modes remain unsupported. Wildcard variation
-selection requires an explicit attribute-selection contract. Test the complete
-host checkout and failure paths before making the package public or claiming
-parity with a licensed reference release.
+The [checkout evidence](./m14-product-bundles-checkout.md) records the later
+implementation and local verification of bundle expansion, stock reservations,
+order snapshots, tax and shipping allocations, and simulated Stripe settlement
+and refunds. The workspace starter has opt-in purchase and editing controls.
+
+Standalone and other bundle lines sharing a variant remain unsupported, as do
+mixed visibility for one variant, wildcard attribute selections, subscription
+components, quantity-based discount tiers, multiple layouts and alternate
+shipping modes. Verify a published host integration against Stripe sandbox
+and independently review the licensed reference inventory before claiming
+extension parity.
