@@ -16,6 +16,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
   return { ...original, useRouter: () => ({ invalidate: () => Promise.resolve() }) };
 });
 
+const { Route } = await import("../src/routes/checkout.tsx");
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -24,7 +26,6 @@ afterEach(() => {
 });
 
 it("submits optional checkout instructions with the confirmed quote", async () => {
-  const { Route } = await import("../src/routes/checkout.tsx");
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     version: "f".repeat(64),
     currency: "USD",
