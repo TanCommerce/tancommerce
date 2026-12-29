@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "../components/ui/card.tsx";
 import { CartAction } from "./cart-actions.tsx";
+import { ProductBundleAction } from "../product-bundle-action.tsx";
 import { StoreShell } from "../store-shell.tsx";
 import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
@@ -55,9 +56,11 @@ const loadProduct = createServerFn({ method: "GET" })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
     const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    const { storefrontBundlesEnabled, loadStorefrontBundle } =
+      await import("../bundle-storefront.server.ts");
     const product =
       typeof api.readCatalogProduct === "function"
-        ? await api.readCatalogProduct(data.id)
+        ? await api.readCatalogProduct(data.id, { includeBundles: storefrontBundlesEnabled() })
         : (await api.readCatalog()).find((entry) => entry.id === data.id);
     if (!product) {
       return null;
@@ -95,6 +98,10 @@ const loadProduct = createServerFn({ method: "GET" })
       defaultVariantId: defaultVariant?.id ?? null,
       quantityGuidance,
       addOnGroups,
+      bundle:
+        (product.productType as string | undefined) === "bundle"
+          ? await loadStorefrontBundle(product.id)
+          : null,
       socialPreview: productSocialPreview(
         presentation.products[0] ?? product,
         request.url,
@@ -143,6 +150,7 @@ function ProductDetail() {
     stockNotificationsEnabled,
     quantityGuidance,
     addOnGroups,
+    bundle,
     socialPreview,
   } = Route.useLoaderData();
   const [selection, setSelection] = useState<{
@@ -214,53 +222,60 @@ function ProductDetail() {
                 onResolved={(variantId) => setSelection({ productId: product.id, variantId })}
               />
             )}
-            {product.variants.map((variant) => (
-              <Card key={variant.id}>
-                <CardHeader>
-                  <CardTitle>
-                    <SalePrice
-                      price={variant.price}
-                      regularPrice={variant.regularPrice}
-                      suffix={priceDisplaySuffix}
-                      taxSuffix={variant.taxPriceSuffix}
-                    />
-                  </CardTitle>
-                  <CardDescription>{variant.sku}</CardDescription>
-                </CardHeader>
-                <CardContent className="flex flex-col items-start gap-4">
-                  {(variant.image || variant.galleryImages?.length) && (
-                    <VariationGallery
-                      title={product.title + " · " + variant.sku}
-                      image={variant.image}
-                      galleryImages={variant.galleryImages}
-                      fallbackImage={productDisplayImage(product)}
-                    />
-                  )}
-                  <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                    {stockLabel(variant, { showBackorderStatus: true })}
-                  </Badge>
-                  {quantityGuidanceLines(quantityGuidanceFor(quantityGuidance, variant.id)).map(
-                    (line) => (
-                      <p key={line} className="text-sm text-muted-foreground">
-                        {line}
-                      </p>
-                    ),
-                  )}
-                  {variant.inStock && addOnGroups !== null && (
-                    <CartAction variantId={variant.id} showQuantity addOnGroups={addOnGroups} />
-                  )}
-                  {variant.inStock && addOnGroups === null && (
-                    <p role="status">Product options are unavailable. Please try again.</p>
-                  )}
-                  {!variant.inStock && (
-                    <StockNotificationSignup
-                      variantId={variant.id}
-                      enabled={stockNotificationsEnabled}
-                    />
-                  )}
-                </CardContent>
-              </Card>
-            ))}
+            {(product.productType as string | undefined) === "bundle" &&
+              (bundle ? (
+                <ProductBundleAction bundle={bundle} />
+              ) : (
+                <p role="status">Bundle options are unavailable.</p>
+              ))}
+            {(product.productType as string | undefined) !== "bundle" &&
+              product.variants.map((variant) => (
+                <Card key={variant.id}>
+                  <CardHeader>
+                    <CardTitle>
+                      <SalePrice
+                        price={variant.price}
+                        regularPrice={variant.regularPrice}
+                        suffix={priceDisplaySuffix}
+                        taxSuffix={variant.taxPriceSuffix}
+                      />
+                    </CardTitle>
+                    <CardDescription>{variant.sku}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex flex-col items-start gap-4">
+                    {(variant.image || variant.galleryImages?.length) && (
+                      <VariationGallery
+                        title={product.title + " · " + variant.sku}
+                        image={variant.image}
+                        galleryImages={variant.galleryImages}
+                        fallbackImage={productDisplayImage(product)}
+                      />
+                    )}
+                    <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                      {stockLabel(variant, { showBackorderStatus: true })}
+                    </Badge>
+                    {quantityGuidanceLines(quantityGuidanceFor(quantityGuidance, variant.id)).map(
+                      (line) => (
+                        <p key={line} className="text-sm text-muted-foreground">
+                          {line}
+                        </p>
+                      ),
+                    )}
+                    {variant.inStock && addOnGroups !== null && (
+                      <CartAction variantId={variant.id} showQuantity addOnGroups={addOnGroups} />
+                    )}
+                    {variant.inStock && addOnGroups === null && (
+                      <p role="status">Product options are unavailable. Please try again.</p>
+                    )}
+                    {!variant.inStock && (
+                      <StockNotificationSignup
+                        variantId={variant.id}
+                        enabled={stockNotificationsEnabled}
+                      />
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
           </section>
         </div>
         <div className="pt-8">

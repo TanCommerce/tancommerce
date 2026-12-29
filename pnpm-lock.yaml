@@ -510,6 +510,9 @@ importers:
       '@tancommerce/product-add-ons':
         specifier: workspace:*
         version: link:../product-add-ons
+      '@tancommerce/product-bundles':
+        specifier: workspace:*
+        version: link:../product-bundles
       '@tanstack/cms-api':
         specifier: file:../../.tanstack-cms/api
         version: file:.tanstack-cms/api(@tanstack/react-start@1.170.1(@types/react@19.3.4)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@26.6.12)(jiti@2.7.0)(publint@0.3.25)(typescript@7.1.2)(yaml@2.9.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@10.2.2))(sharp@0.35.5(@types/node@26.6.12))

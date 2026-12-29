@@ -13,7 +13,9 @@ export const loadCartProducts = createServerFn({ method: "POST" })
       const ids = new Set(data.ids);
       return (await api.readCatalog()).filter((product) => ids.has(product.id));
     }
-    const lookup = api.readCatalogProduct;
+    const { storefrontBundlesEnabled } = await import("./bundle-storefront.server.ts");
+    const lookup = (id: string) =>
+      api.readCatalogProduct!(id, { includeBundles: storefrontBundlesEnabled() });
     const products = [];
     for (let offset = 0; offset < data.ids.length; offset += 8) {
       products.push(

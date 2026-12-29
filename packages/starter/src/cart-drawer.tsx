@@ -1,3 +1,4 @@
+import { bundleCartLine } from "./bundle-storefront.ts";
 import { productAddOnSelectionLines } from "./product-add-ons.ts";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -204,16 +205,21 @@ export function CartDrawer({
     window.addEventListener("tancommerce-cart-added", update);
     return () => window.removeEventListener("tancommerce-cart-added", update);
   }, [collection]);
-  async function updateItem(variantId: string, quantity: number) {
+  async function updateItem(variantId: string, quantity: number, bundle = false) {
     setBusy(true);
     setError("");
     const input: SetCartItemInput = { variantId, quantity };
     try {
-      const response = await fetch("/api/cms/v1/ops/tancommerceSetCartItem", {
+      const operation = bundle
+        ? quantity === 0
+          ? "tancommerceRemoveCartBundle"
+          : "tancommerceSetCartBundleQuantity"
+        : "tancommerceSetCartItem";
+      const response = await fetch("/api/cms/v1/ops/" + operation, {
         method: "POST",
         referrerPolicy: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(input),
+        body: JSON.stringify(bundle && quantity === 0 ? { variantId } : input),
       });
       if (!response.ok) {
         throw new Error("The cart could not be updated.");
@@ -285,6 +291,7 @@ export function CartDrawer({
               const product =
                 cartProducts.find((entry) => entry.id === item.productId) ??
                 products.find((entry) => entry.id === item.productId);
+              const bundleLine = bundleCartLine(item.configuration);
               const variant = product?.variants?.find((entry) => entry.id === item.variantId);
               const cartLine = cartTaxPresentation?.available
                 ? cartTaxLines.find((line) => line.variantId === item.variantId)
@@ -361,44 +368,63 @@ export function CartDrawer({
                           : "Refreshing tax-adjusted prices…"}
                       </p>
                     )}
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={busy}
-                        aria-label={`Decrease ${product?.title ?? item.variantId}`}
-                        onClick={() => void updateItem(item.variantId, item.quantity - 1)}
-                      >
-                        −
-                      </Button>
-                      <span aria-label={`Quantity ${item.quantity}`}>{item.quantity}</span>
-                      <Button
-                        variant="outline"
-                        size="icon-sm"
-                        disabled={busy}
-                        aria-label={`Increase ${product?.title ?? item.variantId}`}
-                        onClick={() => void updateItem(item.variantId, item.quantity + 1)}
-                      >
-                        +
-                      </Button>
-                      {savedCart.items && (
+                    {bundleLine && !bundleLine.parent && (
+                      <p className="text-sm text-muted-foreground">Part of a bundle</p>
+                    )}
+                    {(!bundleLine || bundleLine.parent) && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={busy}
+                          aria-label={`Decrease ${product?.title ?? item.variantId}`}
+                          onClick={() =>
+                            void updateItem(
+                              item.variantId,
+                              (bundleLine?.quantity ?? item.quantity) - 1,
+                              Boolean(bundleLine),
+                            )
+                          }
+                        >
+                          −
+                        </Button>
+                        <span aria-label={`Quantity ${bundleLine?.quantity ?? item.quantity}`}>
+                          {bundleLine?.quantity ?? item.quantity}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={busy}
+                          aria-label={`Increase ${product?.title ?? item.variantId}`}
+                          onClick={() =>
+                            void updateItem(
+                              item.variantId,
+                              (bundleLine?.quantity ?? item.quantity) + 1,
+                              Boolean(bundleLine),
+                            )
+                          }
+                        >
+                          +
+                        </Button>
+                        {savedCart.items && !bundleLine && (
+                          <Button
+                            variant="ghost"
+                            disabled={busy || savedCart.busy}
+                            onClick={() => void savedCart.change("save", item.variantId)}
+                          >
+                            Save for later
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
-                          disabled={busy || savedCart.busy}
-                          onClick={() => void savedCart.change("save", item.variantId)}
+                          disabled={busy}
+                          aria-label={`Remove ${product?.title ?? item.variantId}`}
+                          onClick={() => void updateItem(item.variantId, 0, Boolean(bundleLine))}
                         >
-                          Save for later
+                          Remove
                         </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        aria-label={`Remove ${product?.title ?? item.variantId}`}
-                        onClick={() => void updateItem(item.variantId, 0)}
-                      >
-                        Remove
-                      </Button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               );

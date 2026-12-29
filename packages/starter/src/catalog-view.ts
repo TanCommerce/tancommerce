@@ -132,12 +132,14 @@ type CatalogApi = {
   catalogFilterVersion?: number;
   catalogTaxonomyVersion?: number;
   readCatalog: (options?: {
+    includeBundles?: boolean;
     categoryId?: string;
     tagId?: string;
   }) => Promise<Array<CatalogProduct>>;
   readCatalogCategories?: () => Promise<Array<Category>>;
   readCatalogTags?: () => Promise<Array<Category>>;
   browseCatalog?: (options: {
+    includeBundles?: boolean;
     page: number;
     pageSize: number;
     order: CatalogOrder;
@@ -201,7 +203,10 @@ export async function readCatalogView(
     CatalogTaxonomySelection,
   pageSize = 12,
   includeAttributeCounts = false,
+  includeBundles = false,
 ) {
+  const readAll = () =>
+    includeBundles ? api.readCatalog({ includeBundles: true }) : api.readCatalog();
   const multiSelectAvailable = api.catalogTaxonomyVersion === 1 && Boolean(api.browseCatalog);
   const hasMultiSelection = Boolean(categoryIds?.length || tagIds?.length);
   const attributesAvailable =
@@ -260,7 +265,7 @@ export async function readCatalogView(
     return {
       catalog:
         (hasFilters && !filtersAvailable) || (hasMultiSelection && !multiSelectAvailable)
-          ? await api.readCatalog()
+          ? await readAll()
           : [],
       categories,
       attributes,
@@ -278,6 +283,7 @@ export async function readCatalogView(
   if (api.browseCatalog) {
     try {
       const { items: products, ...pagination } = await api.browseCatalog({
+        ...(includeBundles ? { includeBundles: true } : null),
         page: page ?? 1,
         pageSize,
         order:
@@ -307,6 +313,7 @@ export async function readCatalogView(
     } catch (error) {
       if (order === undefined && isUnsupportedCatalogOrderValue(error)) {
         const { items: products, ...pagination } = await api.browseCatalog({
+          ...(includeBundles ? { includeBundles: true } : null),
           page: page ?? 1,
           pageSize,
           order: "title-asc",
@@ -345,7 +352,7 @@ export async function readCatalogView(
         throw error;
       }
       return {
-        catalog: await api.readCatalog(),
+        catalog: await readAll(),
         categories,
         attributes,
         attributesAvailable,
@@ -360,7 +367,7 @@ export async function readCatalogView(
       };
     }
   }
-  const catalog = await api.readCatalog();
+  const catalog = await readAll();
   if (page !== undefined || order !== undefined) {
     return {
       catalog,
@@ -385,6 +392,7 @@ export async function readCatalogView(
     matching =
       validCategory && validTag
         ? await api.readCatalog({
+            ...(includeBundles ? { includeBundles: true } : null),
             ...(category ? { categoryId: category } : null),
             ...(tag ? { tagId: tag } : null),
           })

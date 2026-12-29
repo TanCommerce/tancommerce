@@ -43,7 +43,8 @@ const loadCatalog = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const api = await import("tancommerce/catalog");
     const pageSize = await api.loadStoreCatalogPageSize();
-    const view = await readCatalogView(api, data, pageSize);
+    const { storefrontBundlesEnabled } = await import("../bundle-storefront.server.ts");
+    const view = await readCatalogView(api, data, pageSize, false, storefrontBundlesEnabled());
     const request = getRequest();
     const [presentation, storeName, quantityGuidance] = await Promise.all([
       loadCatalogTaxPricePresentation(request, view.catalog),
@@ -312,36 +313,43 @@ function Catalog() {
                             quantityGuidance={quantityGuidance}
                           />
                         )}
-                        <ul className="shop-variants">
-                          {product.variants.map((variant) => (
-                            <li key={variant.id}>
-                              <div className="shop-variant-detail">
-                                <span>{variant.sku}</span>
-                                <strong>
-                                  <SalePrice
-                                    price={variant.price}
-                                    regularPrice={variant.regularPrice}
-                                    suffix={priceDisplaySuffix}
-                                    taxSuffix={variant.taxPriceSuffix}
-                                  />
-                                </strong>
-                              </div>
-                              {quantityGuidanceLines(
-                                quantityGuidanceFor(quantityGuidance, variant.id),
-                              ).map((line) => (
-                                <p key={line} className="text-sm text-muted-foreground">
-                                  {line}
-                                </p>
-                              ))}
-                              <div className="shop-variant-action">
-                                <Badge variant={variant.inStock ? "secondary" : "outline"}>
-                                  {stockLabel(variant)}
-                                </Badge>
-                                {variant.inStock && <CartAction variantId={variant.id} />}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                        {(product.productType as string | undefined) === "bundle" && (
+                          <Link to="/products/$productId" params={{ productId: product.id }}>
+                            Configure bundle
+                          </Link>
+                        )}
+                        {(product.productType as string | undefined) !== "bundle" && (
+                          <ul className="shop-variants">
+                            {product.variants.map((variant) => (
+                              <li key={variant.id}>
+                                <div className="shop-variant-detail">
+                                  <span>{variant.sku}</span>
+                                  <strong>
+                                    <SalePrice
+                                      price={variant.price}
+                                      regularPrice={variant.regularPrice}
+                                      suffix={priceDisplaySuffix}
+                                      taxSuffix={variant.taxPriceSuffix}
+                                    />
+                                  </strong>
+                                </div>
+                                {quantityGuidanceLines(
+                                  quantityGuidanceFor(quantityGuidance, variant.id),
+                                ).map((line) => (
+                                  <p key={line} className="text-sm text-muted-foreground">
+                                    {line}
+                                  </p>
+                                ))}
+                                <div className="shop-variant-action">
+                                  <Badge variant={variant.inStock ? "secondary" : "outline"}>
+                                    {stockLabel(variant)}
+                                  </Badge>
+                                  {variant.inStock && <CartAction variantId={variant.id} />}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
                       </CardContent>
                     </Card>
                   </article>

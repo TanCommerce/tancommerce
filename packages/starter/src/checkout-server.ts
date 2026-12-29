@@ -64,6 +64,7 @@ export function createStorefrontCms(options: {
   commercePlugins?: CmsConfig["plugins"];
   validationExtensions?: TanCommerceOptions["validationExtensions"];
   itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"];
+  cartBundles?: TanCommerceOptions["cartBundles"];
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: TanCommerceOptions["shopperAddresses"];
   nativeShippingAddressBook?: boolean;
@@ -144,6 +145,12 @@ export function createStorefrontCms(options: {
   if (hasAddOnsPlugin !== hasAddOnsPricing) {
     throw new Error("Product Add-Ons requires both its CMS plugin and pricing extension.");
   }
+  const hasBundlesPlugin = commercePlugins.some(
+    (plugin) => plugin.name === "tancommerce-product-bundles",
+  );
+  if (hasBundlesPlugin !== Boolean(options.cartBundles)) {
+    throw new Error("Product Bundles requires both its CMS plugin and checkout integration.");
+  }
   configureProductAddOns(hasAddOnsPlugin && hasAddOnsPricing);
   configureQuantityGuidance(hasMinMaxPlugin && hasMinMaxValidation);
   const activeDefinition = commercePlugins.length
@@ -189,6 +196,7 @@ export function createStorefrontCms(options: {
         resolveCartOwner: getShopperOwner,
         validationExtensions,
         itemPricingExtensions: options.itemPricingExtensions,
+        cartBundles: options.cartBundles,
         resolveShopperKind: getShopperKind,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
