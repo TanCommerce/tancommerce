@@ -523,7 +523,7 @@ function productRow(input: {
       "Visibility in catalog": doc.catalogVisibility,
       Description: encodeWooCsvDescription(doc.description),
       "Purchase note": encodeWooCsvDescription(doc.purchaseNote),
-    "Short description": encodeWooCsvDescription(doc.shortDescription),
+      "Short description": encodeWooCsvDescription(doc.shortDescription),
       "Is featured?": doc.featured ? "1" : "0",
       "Date sale price starts": variantDoc.saleStartsOn ?? "",
       "Date sale price ends": variantDoc.saleEndsOn ?? "",

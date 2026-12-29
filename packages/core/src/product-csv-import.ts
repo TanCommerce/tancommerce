@@ -803,7 +803,11 @@ export function parseProductCsvImport(
     }
 
     if (get("Purchase note").length > 2000) {
-      errors.push({ row: record.row, field: "Purchase note", message: "Purchase notes must be at most 2,000 characters." });
+      errors.push({
+        row: record.row,
+        field: "Purchase note",
+        message: "Purchase notes must be at most 2,000 characters.",
+      });
     }
     const featuredText = get("Is featured?").trim();
     const featured = featuredText ? parseBoolean(featuredText) : undefined;
@@ -1002,7 +1006,9 @@ export function parseProductCsvImport(
         ...(values.has("Short description")
           ? { shortDescription: decodeWooCsvDescription(get("Short description")) }
           : null),
-        ...(values.has("Purchase note") ? { purchaseNote: decodeWooCsvDescription(get("Purchase note")) } : null),
+        ...(values.has("Purchase note")
+          ? { purchaseNote: decodeWooCsvDescription(get("Purchase note")) }
+          : null),
         ...(featured !== undefined ? { featured } : null),
         ...(taxStatus ? { taxStatus } : null),
         ...(values.has("Tax class") ? { taxClass } : null),
