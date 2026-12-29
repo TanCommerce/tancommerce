@@ -83,7 +83,11 @@ async function processContact(
       attempt.doc.published === true ||
       order.doc.checkoutAttemptId !== subject.orderId ||
       attempt.doc.storeId !== subject.store ||
-      order.doc.salesChannel === "pos" ||
+      attempt.doc.reservationState !== "consumed" ||
+      attempt.doc.paymentStatus !== "paid" ||
+      (order.doc.salesChannel !== undefined &&
+        order.doc.salesChannel !== null &&
+        order.doc.salesChannel !== "online") ||
       hasMarketplaceState(order.doc) ||
       hasMarketplaceState(attempt.doc) ||
       hasContact(attempt.doc.billingDestination) ||
@@ -148,6 +152,7 @@ async function processContact(
           actor: "tancommerce-order-contact-retention",
           expectedRevision: orderRevision,
           expectedPendingVersion: 0,
+          summary: `Redact checkout contact for request ${subject.requestId}.`,
         },
       );
     }
@@ -169,6 +174,7 @@ async function processContact(
           actor: "tancommerce-order-contact-retention",
           expectedRevision: attemptRevision,
           expectedPendingVersion: 0,
+          summary: `Redact checkout contact for request ${subject.requestId}.`,
         },
       );
     }
