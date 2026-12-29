@@ -226,6 +226,7 @@ export function productBundlesCms() {
 }
 
 export {
+  createProductBundleOrderPlan,
   productBundleSchema,
   productBundleSelectionSchema,
   resolveProductBundle,

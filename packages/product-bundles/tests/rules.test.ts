@@ -1,5 +1,9 @@
 import { expect, it } from "vite-plus/test";
-import { productBundleSchema, resolveProductBundle } from "../src/rules.ts";
+import {
+  createProductBundleOrderPlan,
+  productBundleSchema,
+  resolveProductBundle,
+} from "../src/rules.ts";
 import type { BundleVariant } from "../src/rules.ts";
 
 const definition = {
@@ -150,4 +154,21 @@ it("applies combined limits per bundle and rounds discounts once per component",
       1,
     ),
   ).toThrow();
+});
+
+it("preserves parent and child line amounts and hidden stock in an order plan", () => {
+  const plan = createProductBundleOrderPlan(definition, selections, variants, 3);
+  expect(plan.parent).toEqual({ quantity: 3, amount: 1500 });
+  expect(plan.children).toEqual([
+    { key: "cup", variantId: "blue", quantity: 3, amount: 2703, visible: true },
+    { key: "extra", variantId: "blue", quantity: 3, amount: 3003, visible: true },
+    { key: "lid", variantId: "lid", quantity: 3, amount: 0, visible: false },
+  ]);
+  expect(plan.parent.amount + plan.children.reduce((sum, line) => sum + line.amount, 0)).toBe(
+    plan.amount,
+  );
+  expect(plan.stock).toEqual([
+    { variantId: "blue", quantity: 6 },
+    { variantId: "lid", quantity: 3 },
+  ]);
 });

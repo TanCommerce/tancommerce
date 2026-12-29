@@ -157,3 +157,35 @@ function safeAmount(value: bigint) {
   }
   return Number(value);
 }
+
+/**
+ * Construct the parent and child amounts needed by a future checkout integration.
+ * Amounts are line totals in minor units, so discounted lines need not divide
+ * evenly into unit prices. This plan does not reserve stock or create an order.
+ */
+export function createProductBundleOrderPlan(
+  definition: unknown,
+  selection: unknown,
+  variants: ReadonlyArray<BundleVariant>,
+  bundleQuantity: number,
+) {
+  const bundle = productBundleSchema.parse(definition);
+  const resolved = resolveProductBundle(bundle, selection, variants, bundleQuantity);
+  const parentAmount = safeAmount(BigInt(bundle.baseAmount) * BigInt(bundleQuantity));
+  const visibility = new Map(
+    bundle.components.map((component) => [component.key, component.visible]),
+  );
+  return {
+    currency: resolved.currency,
+    parent: { quantity: bundleQuantity, amount: parentAmount },
+    children: resolved.components.map(({ key, variantId, quantity, amount }) => ({
+      key,
+      variantId,
+      quantity,
+      amount,
+      visible: visibility.get(key) === true,
+    })),
+    stock: resolved.stock,
+    amount: resolved.amount,
+  };
+}
