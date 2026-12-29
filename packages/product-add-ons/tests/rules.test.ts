@@ -171,6 +171,28 @@ it("requires canonical CMS media references for visible image choices", () => {
   ).toBe(false);
 });
 
+it("validates plain-text presentation settings independently of pricing", () => {
+  const field = {
+    key: "message",
+    label: "Message",
+    type: "text",
+    titleStyle: "hidden",
+    description: "Enter a gift message.",
+    price: { mode: "flat", amount: 100, currency: "USD" },
+  };
+  const group = addOnGroupSchema.parse({ ...global, fields: [field] });
+  expect(
+    resolveAddOns([group], [{ groupId: "global", fieldKey: "message", value: "Hi" }], line)
+      .adjustment,
+  ).toBe(100);
+  for (const invalid of [
+    { ...field, titleStyle: "html" },
+    { ...field, description: "x".repeat(1001) },
+  ]) {
+    expect(addOnGroupSchema.safeParse({ ...global, fields: [invalid] }).success).toBe(false);
+  }
+});
+
 it("validates text restrictions and multiline input on the server", () => {
   const group = addOnGroupSchema.parse({
     id: "text",

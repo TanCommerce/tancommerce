@@ -23,6 +23,8 @@ const uniqueKeys = (values: ReadonlyArray<{ key: string }>) =>
 const base = {
   key,
   label: z.string().trim().min(1).max(200),
+  titleStyle: z.enum(["label", "heading", "hidden"]).default("label"),
+  description: z.string().trim().max(1000).optional(),
   required: z.boolean().default(false),
 };
 const choices = z.array(option).min(1).max(100).refine(uniqueKeys);
@@ -40,7 +42,12 @@ const field = z.discriminatedUnion("type", [
     options: choices,
     defaultOptions: z.array(key).max(100).default([]),
   }),
-  z.strictObject({ key, label: base.label, type: z.literal("heading") }),
+  z.strictObject({
+    key,
+    label: base.label,
+    description: base.description,
+    type: z.literal("heading"),
+  }),
   z.strictObject({
     ...base,
     type: z.literal("customer-price"),
