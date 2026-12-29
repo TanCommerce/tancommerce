@@ -2,8 +2,10 @@
 
 ## Reference
 
-The [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/)
-was checked on 2026-12-29. It describes simple, variable and subscription
+The [WooCommerce Product Bundles listing](https://woocommerce.com/products/product-bundles/)
+reported version 8.9.2 on 2026-12-29. The
+[Product Bundles guide](https://woocommerce.com/document/bundles/) was checked
+on the same date. It describes simple, variable and subscription
 components, variation restrictions, repeated products, individual and combined
 quantity limits, quantity discounts, visibility, layouts, pricing and shipping.
 The [configuration guide](https://woocommerce.com/document/bundles/bundles-configuration/)
