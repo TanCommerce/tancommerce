@@ -142,7 +142,7 @@ export function ProductBundleComponentsInput({
         if (i !== index || component.productId === productId) {
           return component;
         }
-        const { variantIds: _variants, ...rest } = component;
+        const { variantIds: _variants, fixedAttributeTermIds: _terms, ...rest } = component;
         return { ...rest, productId };
       }),
     );
@@ -160,7 +160,7 @@ export function ProductBundleComponentsInput({
       if (i !== index) {
         return component;
       }
-      const { variantIds: _variants, ...rest } = component;
+      const { variantIds: _variants, fixedAttributeTermIds: _terms, ...rest } = component;
       return ids.length ? { ...rest, variantIds: ids } : rest;
     });
     onChange(next);
@@ -238,6 +238,50 @@ export function ProductBundleComponentsInput({
             />
           </label>
           <p>Leave variant IDs empty to allow any eligible variation.</p>
+          {component.visible === false ? (
+            <label className="grid gap-1">
+              Fixed attribute term IDs
+              <textarea
+                key={JSON.stringify(component.fixedAttributeTermIds ?? [])}
+                className={inputClass}
+                defaultValue={
+                  Array.isArray(component.fixedAttributeTermIds)
+                    ? component.fixedAttributeTermIds
+                        .filter((id) => typeof id === "string")
+                        .join(", ")
+                    : ""
+                }
+                onBlur={(event) => {
+                  const ids = [
+                    ...new Set(
+                      event.currentTarget.value
+                        .split(/[\n,]/)
+                        .map((id) => id.trim())
+                        .filter(Boolean),
+                    ),
+                  ];
+                  if (ids.length) {
+                    update(index, { fixedAttributeTermIds: ids });
+                  } else {
+                    onChange(
+                      components.map((entry, i) => {
+                        if (i !== index) {
+                          return entry;
+                        }
+                        const { fixedAttributeTermIds: _terms, ...rest } = entry;
+                        return rest;
+                      }),
+                    );
+                  }
+                }}
+              />
+              <span>
+                For a hidden wildcard variation, enter its published term IDs and one allowed
+                variant.
+              </span>
+            </label>
+          ) : null}
+
           {(["min", "max", "defaultQuantity", "discountBps"] as const).map((field) => (
             <label key={field} className="grid gap-1">
               {
@@ -272,7 +316,22 @@ export function ProductBundleComponentsInput({
             <input
               type="checkbox"
               checked={component.visible !== false}
-              onChange={(event) => update(index, { visible: event.currentTarget.checked })}
+              onChange={(event) => {
+                const visible = event.currentTarget.checked;
+                if (visible) {
+                  onChange(
+                    components.map((entry, i) => {
+                      if (i !== index) {
+                        return entry;
+                      }
+                      const { fixedAttributeTermIds: _terms, ...rest } = entry;
+                      return { ...rest, visible };
+                    }),
+                  );
+                } else {
+                  update(index, { visible });
+                }
+              }}
             />
             Show to shoppers
           </label>

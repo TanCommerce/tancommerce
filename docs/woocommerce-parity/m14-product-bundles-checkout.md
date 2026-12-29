@@ -88,5 +88,21 @@ quantity changes and unpublished terms. The
 rendering, form parsing and a host checkout request. These are local checks
 with PGlite. A single variant cannot carry different selections in the same
 bundle because cart lines are currently keyed by variant. Hidden wildcard
-components also remain unsupported because their merchant configuration
-does not specify attribute terms. The other remaining gates above still apply.
+components can use fixed merchant-selected terms as described below. The other
+remaining gates above still apply.
+
+## Fixed hidden wildcard components
+
+A merchant can configure `fixedAttributeTermIds` for a hidden component with
+one allowed variant. The server validates these terms against the published
+product and variant at quote and checkout. Hidden components remain included
+in stock and fulfillment and are omitted from public configuration and cart
+views. A variant used elsewhere in the bundle must have the same selection
+and visibility.
+
+The [rule tests](../../packages/product-bundles/tests/rules.test.ts),
+[checkout tests](../../packages/core/tests/product-bundle-checkout.test.ts)
+and [editor tests](../../packages/starter/tests/product-bundle-components-input.test.tsx)
+cover configuration restrictions, private projection, unpublished terms and
+editing. The editor accepts term IDs entered by staff. A catalog-assisted
+term picker for hidden components remains unavailable.

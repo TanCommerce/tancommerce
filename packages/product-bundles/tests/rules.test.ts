@@ -172,3 +172,33 @@ it("preserves parent and child line amounts and hidden stock in an order plan", 
     { variantId: "lid", quantity: 3 },
   ]);
 });
+
+it("restricts fixed attributes to hidden components with one variant", () => {
+  const component = {
+    ...definition.components[0],
+    min: 1,
+    max: 1,
+    visible: false,
+    pricedIndividually: false,
+    discountBps: 0,
+    fixedAttributeTermIds: ["blue"],
+  };
+  const withComponent = (value: object) => ({
+    ...definition,
+    minItems: 1,
+    maxItems: 1,
+    components: [value],
+  });
+  expect(productBundleSchema.safeParse(withComponent(component)).success).toBe(true);
+  expect(
+    productBundleSchema.safeParse(withComponent({ ...component, visible: true })).success,
+  ).toBe(false);
+  expect(
+    productBundleSchema.safeParse(withComponent({ ...component, variantIds: ["a", "b"] })).success,
+  ).toBe(false);
+  expect(
+    productBundleSchema.safeParse(
+      withComponent({ ...component, fixedAttributeTermIds: ["blue", "blue"] }),
+    ).success,
+  ).toBe(false);
+});
