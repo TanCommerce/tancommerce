@@ -413,6 +413,11 @@ function FieldSettings({
             value={field.max}
             onChange={(value) => set("max", value)}
           />
+          <NumberSetting
+            label="Prefilled quantity"
+            value={field.defaultQuantity}
+            onChange={(value) => set("defaultQuantity", value ?? undefined)}
+          />
         </>
       )}
       {field.type === "customer-price" && (
@@ -431,6 +436,11 @@ function FieldSettings({
             label="Maximum minor units"
             value={field.maxAmount}
             onChange={(value) => set("maxAmount", value)}
+          />
+          <NumberSetting
+            label="Prefilled price (minor units)"
+            value={field.defaultAmount}
+            onChange={(value) => set("defaultAmount", value ?? undefined)}
           />
         </>
       )}

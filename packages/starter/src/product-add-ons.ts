@@ -72,12 +72,14 @@ const field = z.discriminatedUnion("type", [
     currency: z.string().regex(/^[A-Z]{3}$/),
     minAmount: z.int().nonnegative().safe(),
     maxAmount: z.int().nonnegative().safe(),
+    defaultAmount: z.int().nonnegative().safe().optional(),
   }),
   z.object({
     ...base,
     type: z.literal("quantity"),
     min: z.int().positive().max(1_000_000),
     max: z.int().positive().max(1_000_000),
+    defaultQuantity: z.int().positive().max(1_000_000).optional(),
     price: price.optional(),
   }),
   z.object({

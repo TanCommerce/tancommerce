@@ -128,7 +128,14 @@ it("renders and submits server-priced product options through the storefront", a
         type: "heading",
         description: "<strong>Delivery</strong> details <script>evil()</script>",
       },
-      { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
+      {
+        key: "count",
+        label: "Extra quantity",
+        type: "quantity",
+        min: 1,
+        max: 5,
+        defaultQuantity: 3,
+      },
       {
         key: "contribution",
         label: "Contribution",
@@ -136,6 +143,7 @@ it("renders and submits server-priced product options through the storefront", a
         currency: "USD",
         minAmount: 100,
         maxAmount: 500,
+        defaultAmount: 325,
       },
       {
         key: "date",
@@ -172,6 +180,8 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toMatch(/<label[^>]*class="[^"]*sr-only[^"]*"[^>]*>Message<\/label>/);
   expect(html).toContain('type="date"');
   expect(html).toContain('type="number"');
+  expect(html).toContain('value="3"');
+  expect(html).toContain('value="3.25"');
   expect(html).toContain(">Delivery</h3>");
   expect(html).toContain("$5.00");
   expect(html).toContain("required");

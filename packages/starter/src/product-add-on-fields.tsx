@@ -128,6 +128,11 @@ function AddOnControl({
           type="number"
           min={decimalAmount(field.minAmount, field.currency)}
           max={decimalAmount(field.maxAmount, field.currency)}
+          defaultValue={
+            field.defaultAmount === undefined
+              ? undefined
+              : decimalAmount(field.defaultAmount, field.currency)
+          }
           step="any"
           required={field.required}
         />
@@ -151,6 +156,7 @@ function AddOnControl({
           type="number"
           min={field.min}
           max={field.max}
+          defaultValue={field.defaultQuantity?.toString()}
           step="1"
           required={field.required}
         />
