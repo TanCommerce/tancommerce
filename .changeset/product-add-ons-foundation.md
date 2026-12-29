@@ -1,6 +1,5 @@
 ---
 "@tancommerce/product-add-ons": minor
-"@tancommerce/starter": patch
 "tancommerce": minor
 ---
 
