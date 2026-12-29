@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  addOnPriceDisplaySchema,
+  formatAddOnDisplayPrice,
+} from "@tancommerce/product-add-ons/display";
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const id = z.string().min(1).max(200);
@@ -187,6 +191,7 @@ const selections = z
       value: z.union([z.string().max(2000), z.array(key).max(100)]),
       label: z.string().min(1).max(200).optional(),
       displayValue: z.string().max(21_000).optional(),
+      priceDisplay: addOnPriceDisplaySchema.optional(),
     }),
   )
   .max(100);
@@ -206,11 +211,12 @@ export function productAddOnSelectionLines(
   if (!parsed.success) {
     return [];
   }
-  return parsed.data.map(({ groupId, fieldKey, value, label, displayValue }) => ({
+  return parsed.data.map(({ groupId, fieldKey, value, label, displayValue, priceDisplay }) => ({
     key: JSON.stringify([groupId, fieldKey]),
     text:
       (label ?? fieldKey) +
       " · " +
-      (displayValue ?? (Array.isArray(value) ? value.join(", ") : value)),
+      (displayValue ?? (Array.isArray(value) ? value.join(", ") : value)) +
+      (priceDisplay?.cart ? " (" + formatAddOnDisplayPrice(priceDisplay) + ")" : ""),
   }));
 }
