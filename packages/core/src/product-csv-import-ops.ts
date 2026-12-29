@@ -531,6 +531,12 @@ function mergeExistingProduct(
   if (present.has("Description")) {
     doc.description = row.description ?? "";
   }
+  if (present.has("Short description")) {
+    doc.shortDescription = row.shortDescription ?? "";
+  }
+  if (present.has("Is featured?") && row.featured !== undefined) {
+    doc.featured = row.featured;
+  }
   if (present.has("Visibility in catalog") && row.catalogVisibility) {
     doc.catalogVisibility = row.catalogVisibility;
   }
@@ -658,6 +664,8 @@ function newProduct(
     published: row.published,
     catalogVisibility: row.catalogVisibility ?? "visible",
     description: row.description ?? "",
+    shortDescription: row.shortDescription ?? "",
+    featured: row.featured ?? false,
     categories,
     tags,
     brands: [],
