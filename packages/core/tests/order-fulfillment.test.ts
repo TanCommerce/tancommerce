@@ -254,11 +254,22 @@ it("preserves structured extension line details through fulfillment and void", a
   await seed(orderId, { extensionDetails: true });
   const storage = await getStorage();
   const before = await storage.getDocument("order", orderId);
-  const input = { orderId, requestId: first, lines: [{ variantId: "mug-blue", quantity: 2 }] };
-  await expect(record().run(input, staff())).resolves.toMatchObject({ complete: true });
+  const input = { orderId, requestId: first, lines: [{ variantId: "mug-blue", quantity: 1 }] };
+  await expect(record().run(input, staff())).resolves.toMatchObject({ complete: false });
+  expect((await storage.getDocument("order", orderId))?.doc.items).toEqual(before?.doc.items);
+  await expect(record().run({ ...input, requestId: second }, staff())).resolves.toMatchObject({
+    complete: true,
+  });
   expect((await storage.getDocument("order", orderId))?.doc.items).toEqual(before?.doc.items);
   await expect(
-    findVoid(true).run({ orderId, fulfillmentId: first, requestId: second }, staff()),
+    findVoid(true).run(
+      {
+        orderId,
+        fulfillmentId: first,
+        requestId: "00000000-0000-4000-8000-000000000003",
+      },
+      staff(),
+    ),
   ).resolves.toMatchObject({ status: "voided" });
   const after = await storage.getDocument("order", orderId);
   expect(after?.doc.items).toEqual(before?.doc.items);

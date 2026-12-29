@@ -11,7 +11,7 @@ import {
   processDueProductSalesReportCsvExports,
 } from "../src/order-administration-ops.ts";
 import { orderRefundOps } from "../src/order-refund-ops.ts";
-import { orderReferenceInput } from "../src/order-administration.ts";
+import { orderReferenceInput, readAuthorizedStoreOrder } from "../src/order-administration.ts";
 import { setMailAdapter } from "../src/mail.ts";
 import {
   STORE_WEEK_START_SETTING_ID,
@@ -5794,6 +5794,18 @@ it("preserves structured extension line details when staff edit the order refere
   const storage = await getStorage();
   const before = await storage.getDocument("order", "reference-order");
   const revision = z.int().positive().parse(before?.doc._revision);
+  const detail = await readAuthorizedStoreOrder({
+    orderId: "reference-order",
+    authorize: async () => true,
+  });
+  expect(detail.items).toMatchObject([{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }]);
+  expect(detail.items[0]).not.toHaveProperty("extensionDetails");
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: "reference-order",
+      authorize: async () => false,
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
   const authorize = vi.fn(async () => true);
   const operation = orderAdministrationOps({
     authorize,
