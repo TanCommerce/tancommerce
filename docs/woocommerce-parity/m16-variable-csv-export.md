@@ -39,8 +39,9 @@ Run `python3 scripts/woocommerce-parity/verify-variable-csv-woo.py` with Docker,
 Node.js and curl available. The script downloads the checksum-pinned
 WooCommerce 11.4.1 archive, starts isolated WordPress and MariaDB containers
 without published ports, imports the generated CSV and checks the resulting
-parent, fixed and wildcard variations, default, description, price and shared
-stock inheritance.
+parent, fixed and wildcard variations, default, description, price, shared
+stock inheritance and the UTC boundaries of a whole-day variation sale in
+America/New_York across the 2026 spring daylight-saving transition.
 It removes its containers, volumes and network on exit. Docker may pull
 the pinned images if they are absent locally.
 

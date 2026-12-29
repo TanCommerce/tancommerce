@@ -166,6 +166,57 @@ void test("maps Woo CSV parent SKU, ID links, MPN and wildcard variations", asyn
   assert.equal(plan.canCutOver, false);
 });
 
+function withSaleDates(input, start, end, parentStart = "") {
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, index) =>
+      encode([
+        ...cells,
+        ...(index === 0
+          ? ["Date sale price starts", "Date sale price ends"]
+          : index === 1
+            ? [parentStart, ""]
+            : index === 2
+              ? [start, end]
+              : ["", ""]),
+      ]),
+    )
+    .join("\n");
+  return input;
+}
+
+void test("maps whole-day variation sales across DST using the source store time zone", async () => {
+  const input = withSaleDates(await fixture(), "2026-03-08", "2026-03-08 23:59:59");
+  input.options.timeZone = "America/New_York";
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.saleTimeZone, "America/New_York");
+  assert.equal(plan.request.products[0].variants[0].saleStartsOn, "2026-03-08");
+  assert.equal(plan.request.products[0].variants[0].saleEndsOn, "2026-03-08");
+});
+
+void test("rejects ambiguous or unsupported sale schedules", async () => {
+  for (const [start, end, timeZone, parentStart] of [
+    ["2026-03-08", "", undefined, ""],
+    ["2026-03-08", "", "Invalid/Zone", ""],
+    ["2026-03-08 01:00:00", "", "America/New_York", ""],
+    ["", "2026-03-08 12:00:00", "America/New_York", ""],
+    ["2026-02-30", "", "UTC", ""],
+    ["2026-03-08", "2026-03-07", "UTC", ""],
+    ["", "", "UTC", "2026-03-08"],
+  ]) {
+    const input = withSaleDates(await fixture(), start, end, parentStart);
+    input.options.timeZone = timeZone;
+    try {
+      const plan = planWooVariableCsv(input);
+      assert.equal(plan.request, null);
+      assert.ok(plan.diagnostics.some(({ reason }) => reason === "scheduled_sale"));
+    } catch (error) {
+      assert.match(error.message, /scheduled_sale/);
+    }
+  }
+});
+
 void test("blocks incomplete inventory, ambiguous links, unsupported fields and changed mappings", async () => {
   for (const [index, change] of [
     (f) => f.sourceProducts[0].variationIds.pop(),

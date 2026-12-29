@@ -6,6 +6,7 @@ import {
   PRODUCT_CSV_MAX_ROWS,
 } from "../../packages/core/src/product-csv.ts";
 import { tokenizeProductCsv } from "../../packages/core/src/product-csv-import.ts";
+import { saleMetadataDates } from "../../packages/core/src/sale-pricing.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 
 const required = [
@@ -58,6 +59,37 @@ const positive = (value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Num
 const reject = (reason) => {
   throw new Error(reason);
 };
+
+// Convert only whole store-local days. The REST planner verifies the resulting
+// local and UTC boundaries against the same time zone, including DST changes.
+function saleFields(row, timeZone) {
+  const fields = {};
+  for (const [column, boundary, localKey, gmtKey] of [
+    ["date sale price starts", "start", "date_on_sale_from", "date_on_sale_from_gmt"],
+    ["date sale price ends", "end", "date_on_sale_to", "date_on_sale_to_gmt"],
+  ]) {
+    const value = row.get(column);
+    if (!value) {
+      continue;
+    }
+    const suffix = boundary === "start" ? "00:00:00" : "23:59:59";
+    const match = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}:\d{2}))?$/.exec(value);
+    if (!match || (match[2] && match[2] !== suffix) || typeof timeZone !== "string") {
+      reject("scheduled_sale");
+    }
+    const dates = saleMetadataDates({
+      ...(boundary === "start" ? { startsOn: match[1] } : { endsOn: match[1] }),
+      timeZone,
+    });
+    const instant = dates[boundary];
+    if (!instant) {
+      reject("scheduled_sale");
+    }
+    fields[localKey] = `${match[1]}T${suffix}`;
+    fields[gmtKey] = new Date(instant).toISOString().slice(0, 19);
+  }
+  return fields;
+}
 
 function values(cell) {
   if (!cell) {
@@ -206,11 +238,6 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
         reject("unsupported_field");
       }
     }
-    for (const name of optional) {
-      if (data.get(name)) {
-        reject("scheduled_sale");
-      }
-    }
     if (!positive(data.get("id"))) {
       reject("invalid_id");
     }
@@ -280,6 +307,9 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     ]).get(row.get("published"));
     if (!status || row.get("parent")) {
       reject("parent_status");
+    }
+    if ([...optional].some((name) => row.get(name))) {
+      reject("scheduled_sale");
     }
     const attributes = attributeCells(row, columns).map((attribute) => {
       const bindings = mapping[0].attributes.filter(
@@ -416,6 +446,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           ]).get(data.get("published")),
           regular_price: data.get("regular price"),
           sale_price: data.get("sale price"),
+          ...saleFields(data, options.timeZone),
           ...stock,
           low_stock_amount: data.get("low stock amount")
             ? nonnegativeCell(data.get("low stock amount"))
