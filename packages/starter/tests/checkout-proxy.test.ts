@@ -9,6 +9,7 @@ import type { TanCommerceOptions } from "tancommerce";
 import {
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
+  createCmsMinMaxOrderValueResolver,
 } from "../src/checkout-server.ts";
 import type { CmsCheckoutTaxResolverInput } from "../src/checkout-server.ts";
 import { loadCatalogTaxPricePresentation } from "../src/catalog-tax-display.server.ts";
@@ -1447,4 +1448,57 @@ it("allows the public origin to reach CMS checkout operations behind the proxy",
     }),
   );
   expect(rejected.status).toBe(403);
+}, 30_000);
+
+it("uses the CMS checkout tax policy for Min/Max values before coupons and shipping", async () => {
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "billing",
+  });
+  await commitDocument("store_settings", "shop-tax-address", {
+    key: "shop_tax_address",
+    valueJson: '{"country":"US","region":"CA"}',
+  });
+  for (const [id, country, region, rateBps] of [
+    ["us", "US", "CA", 500],
+    ["ca", "CA", "ON", 1200],
+  ] as const) {
+    await commitDocument("tax_rate", id, {
+      name: id,
+      country,
+      region,
+      rateBps,
+      priority: 1,
+      taxClass: "",
+      published: true,
+    });
+  }
+  const resolve = createCmsMinMaxOrderValueResolver({ priceBasis: "exclusive" });
+  const input = {
+    request: new Request(origin),
+    items: [
+      { variantId: "sand", productId: "mug", quantity: 1, unitAmount: 2300, currency: "USD" },
+    ],
+  };
+  expect(await resolve({ ...input, stage: "cart" })).toEqual([
+    { variantId: "sand", amount: 2415, currency: "USD" },
+  ]);
+  expect(
+    await resolve({
+      ...input,
+      stage: "checkout",
+      billingDestination: { country: "CA", region: "ON" },
+    }),
+  ).toEqual([{ variantId: "sand", amount: 2576, currency: "USD" }]);
+  const exempt = createCmsMinMaxOrderValueResolver({
+    priceBasis: "exclusive",
+    resolveTaxExempt: () => true,
+  });
+  expect(
+    await exempt({
+      ...input,
+      stage: "checkout",
+      billingDestination: { country: "CA", region: "ON" },
+    }),
+  ).toEqual([{ variantId: "sand", amount: 2300, currency: "USD" }]);
 }, 30_000);

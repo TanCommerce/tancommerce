@@ -30,6 +30,7 @@ import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 export {
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
+  createCmsMinMaxOrderValueResolver,
 } from "./checkout-tax.server.ts";
 export type {
   CmsCheckoutCouponPricingInput,
