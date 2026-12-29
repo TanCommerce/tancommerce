@@ -46,6 +46,25 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
             </fieldset>
           );
         }
+        if (field.type === "quantity") {
+          return (
+            <Field key={field.key}>
+              <FieldLabel htmlFor={id}>
+                {field.label}
+                {priceLabel(field.price)}
+              </FieldLabel>
+              <Input
+                id={id}
+                name={name}
+                type="number"
+                min={field.min}
+                max={field.max}
+                step="1"
+                required={field.required}
+              />
+            </Field>
+          );
+        }
         if (field.type === "date") {
           return (
             <Field key={field.key}>

@@ -83,6 +83,7 @@ it("renders and submits server-priced product options through the storefront", a
       },
       { key: "message", label: "Message", type: "text", maxLength: 100 },
       { key: "section", label: "Delivery", type: "heading" },
+      { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
       {
         key: "date",
         label: "Gift date",
@@ -100,6 +101,7 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toContain("Gift wrap");
   expect(html).toContain("Gift date");
   expect(html).toContain('type="date"');
+  expect(html).toContain('type="number"');
   expect(html).toContain(">Delivery</h3>");
   expect(html).toContain("$5.00");
   expect(html).toContain("required");
@@ -109,6 +111,7 @@ it("renders and submits server-priced product options through the storefront", a
   form.set("quantity", "2");
   form.set(addOnFieldName("choice", "wrap", "box"), "yes");
   form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
+  form.set(addOnFieldName("quantity", "wrap", "count"), "3");
   const response = await addToCart(
     new Request(origin + "/checkout/cart", {
       method: "POST",
@@ -133,6 +136,7 @@ it("renders and submits server-priced product options through the storefront", a
           configuration: {
             "product-add-ons": [
               { groupId: "wrap", fieldKey: "box", value: "yes" },
+              { groupId: "wrap", fieldKey: "count", value: "3" },
               { groupId: "wrap", fieldKey: "date", value: "2028-02-29" },
             ],
           },
@@ -140,6 +144,16 @@ it("renders and submits server-priced product options through the storefront", a
       ],
     },
   });
+  form.set(addOnFieldName("quantity", "wrap", "count"), "6");
+  const invalidQuantity = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidQuantity.status).toBe(409);
+  form.set(addOnFieldName("quantity", "wrap", "count"), "3");
   form.set(addOnFieldName("date", "wrap", "date"), "2028-03-01");
   const invalidDate = await addToCart(
     new Request(origin + "/checkout/cart", {
