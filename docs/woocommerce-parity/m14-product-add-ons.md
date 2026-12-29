@@ -25,8 +25,8 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Uploads, option defaults, presentation modes, imports and extension-specific
-edge cases remain open. Order administration presentation and provider-backed refund verification
+Uploads, image choices, title and description presentation, imports and
+extension-specific edge cases remain open. Order administration presentation and provider-backed refund verification
 also remain open.
 The percentage basis and rounding are TanCommerce contracts pending executable
 reference comparison. No extension parity claim is supported yet.
@@ -53,3 +53,9 @@ limits before adding the contribution once per line. Currency mismatches and
 out-of-range values are rejected. The [official field guide](https://woocommerce.com/document/product-add-ons/#customer-defined-price)
 describes the feature, while exact rounding and edge cases await licensed
 reference verification.
+
+Choice and checkbox defaults are validated against visible merchant options.
+The starter supports dropdown and radio choices and preselects configured
+defaults. The server still requires submitted selections for required fields
+and never adds a default charge for an omitted optional field. Image choices
+remain unsupported. See the official [choice and checkbox guide](https://woocommerce.com/document/product-add-ons/#multiple-choice).
