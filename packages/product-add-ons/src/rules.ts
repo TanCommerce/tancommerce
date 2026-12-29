@@ -28,6 +28,13 @@ const field = z.discriminatedUnion("type", [
   z.strictObject({ key, label: base.label, type: z.literal("heading") }),
   z.strictObject({
     ...base,
+    type: z.literal("customer-price"),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    minAmount: z.int().nonnegative().safe().default(0),
+    maxAmount: z.int().nonnegative().safe(),
+  }),
+  z.strictObject({
+    ...base,
     type: z.literal("quantity"),
     min: z.int().positive().max(1_000_000).default(1),
     max: z.int().positive().max(1_000_000).default(1_000_000),
@@ -61,6 +68,9 @@ export const addOnGroupSchema = z
   })
   .superRefine((group, ctx) => {
     for (const entry of group.fields) {
+      if (entry.type === "customer-price" && entry.minAmount > entry.maxAmount) {
+        ctx.addIssue({ code: "custom", message: "Invalid customer price range." });
+      }
       if (entry.type === "quantity" && entry.min > entry.max) {
         ctx.addIssue({ code: "custom", message: "Invalid quantity range." });
       }
@@ -121,6 +131,26 @@ export function applicableAddOnGroups(
   return [...global, ...product].sort(
     (a, b) => a.position - b.position || a.id.localeCompare(b.id),
   );
+}
+
+/** Parse an explicitly permitted customer contribution without floating-point arithmetic. */
+function customerPriceAmount(value: unknown, currency: string) {
+  if (typeof value !== "string" || value.length > 32 || !/^\d+(?:\.\d+)?$/.test(value)) {
+    throw new Error("Invalid customer price.");
+  }
+  const digits =
+    new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  const [whole, fraction = ""] = value.split(".");
+  if (fraction.length > digits) {
+    throw new Error("Invalid customer price precision.");
+  }
+  const amount =
+    BigInt(whole) * 10n ** BigInt(digits) + BigInt(fraction.padEnd(digits, "0") || "0");
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new Error("Invalid customer price amount.");
+  }
+  return amount;
 }
 
 function priceAmount(
@@ -193,7 +223,22 @@ export function resolveAddOns(
         }
         continue;
       }
-      if (field.type === "quantity") {
+      if (field.type === "customer-price") {
+        if (field.currency !== line.currency) {
+          throw new Error("Customer price currency does not match the product.");
+        }
+        const amount = customerPriceAmount(value, field.currency);
+        if (amount < BigInt(field.minAmount) || amount > BigInt(field.maxAmount)) {
+          throw new Error("Customer price is outside the permitted range.");
+        }
+        adjustment += amount;
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: String(value),
+        });
+      } else if (field.type === "quantity") {
         if (typeof value !== "string" || !/^[1-9]\d{0,6}$/.test(value)) {
           throw new Error("Invalid add-on quantity.");
         }

@@ -177,3 +177,69 @@ it("validates custom quantities and applies the configured product-line price ru
     }).success,
   ).toBe(false);
 });
+
+it("accepts customer contributions only within merchant currency and minor-unit bounds", () => {
+  const group = addOnGroupSchema.parse({
+    id: "donation",
+    name: "Contribution",
+    scope: "global",
+    enabled: true,
+    fields: [
+      {
+        key: "amount",
+        label: "Contribution",
+        type: "customer-price",
+        required: true,
+        currency: "USD",
+        minAmount: 100,
+        maxAmount: 500,
+      },
+    ],
+  });
+  const selection = { groupId: "donation", fieldKey: "amount", value: "3.25" };
+  expect(resolveAddOns([group], [selection], line)).toMatchObject({ adjustment: 325 });
+  expect(resolveAddOns([group], [{ ...selection, value: "1" }], line).adjustment).toBe(100);
+  expect(resolveAddOns([group], [{ ...selection, value: "5.00" }], line).adjustment).toBe(500);
+  for (const value of ["0.99", "5.01", "-1", "3.251", "1e2", "999999999999999999999999999999999"]) {
+    expect(() => resolveAddOns([group], [{ ...selection, value }], line)).toThrow();
+  }
+  expect(() => resolveAddOns([group], [selection], { ...line, currency: "EUR" })).toThrow();
+  expect(
+    addOnGroupSchema.safeParse({
+      ...group,
+      fields: [
+        {
+          key: "amount",
+          label: "Contribution",
+          type: "customer-price",
+          currency: "USD",
+          minAmount: 500,
+          maxAmount: 100,
+        },
+      ],
+    }).success,
+  ).toBe(false);
+});
+
+it("uses the currency minor-unit scale for customer contributions", () => {
+  for (const [currency, value, expected] of [
+    ["JPY", "12", 12],
+    ["KWD", "1.234", 1234],
+  ] as const) {
+    const group = addOnGroupSchema.parse({
+      id: "group",
+      name: "Contribution",
+      scope: "global",
+      enabled: true,
+      fields: [
+        { key: "amount", label: "Contribution", type: "customer-price", currency, maxAmount: 5000 },
+      ],
+    });
+    expect(
+      resolveAddOns([group], [{ groupId: "group", fieldKey: "amount", value }], {
+        ...line,
+        currency,
+      }).adjustment,
+    ).toBe(expected);
+  }
+});

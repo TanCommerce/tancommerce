@@ -130,6 +130,14 @@ it("keeps merchant configuration private and returns only applicable public fiel
       maxDate: "2028-02-29",
       price: { mode: "flat", amount: 100, currency: "USD" },
     },
+    {
+      key: "contribution",
+      label: "Contribution",
+      type: "customer-price",
+      currency: "USD",
+      minAmount: 100,
+      maxAmount: 500,
+    },
   ];
   const group = {
     name: "Private group",
@@ -172,6 +180,7 @@ it("keeps merchant configuration private and returns only applicable public fiel
         "product-add-ons": [
           { groupId: "gifts", fieldKey: "wrap", value: "box" },
           { groupId: "gifts", fieldKey: "date", value: "2028-02-29" },
+          { groupId: "gifts", fieldKey: "contribution", value: "3.25" },
         ],
       })
     ).status,
@@ -181,9 +190,9 @@ it("keeps merchant configuration private and returns only applicable public fiel
   expect((await commerceOp("tancommerceRestoreSavedCartItem", savedItem, "POST")).status).toBe(200);
   const before = await quote();
   expect(before).toMatchObject({
-    subtotal: 800,
-    payableAmount: 800,
-    items: [{ lineSubtotal: 800 }],
+    subtotal: 1125,
+    payableAmount: 1125,
+    items: [{ lineSubtotal: 1125 }],
   });
   await commitDocument("product_add_on_group", "gifts", {
     ...group,
@@ -195,11 +204,12 @@ it("keeps merchant configuration private and returns only applicable public fiel
         ],
       },
       fields[1],
+      fields[2],
     ],
   });
   expect((await confirm(before.version)).status).toBe(409);
   const fresh = await quote();
-  expect(fresh).toMatchObject({ subtotal: 1100, payableAmount: 1100 });
+  expect(fresh).toMatchObject({ subtotal: 1425, payableAmount: 1425 });
   expect((await confirm(fresh.version)).status).toBe(200);
 });
 import { randomUUID } from "node:crypto";
