@@ -30,7 +30,8 @@ Stripe checkout and signed webhook exercise paid settlement and duplicate
 delivery. The staff refund operation verifies the payment against the Stripe
 fixture, records a partial refund, and restores only the selected component's
 stock. Repeated requests do not submit another refund or restock again.
-Unauthorized, conflicting and excessive requests are rejected.
+Unauthorized, conflicting and excessive requests are rejected. A failed
+provider refund leaves the selected component stock unchanged.
 The [foundation evidence](./m14-product-bundles-foundation.md) records the
 configuration comparison.
 
