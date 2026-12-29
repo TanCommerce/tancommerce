@@ -83,3 +83,24 @@ export function normalizeProductCustoms(input: Partial<ProductCustoms>): Product
     ),
   };
 }
+
+export function wooProductCustoms(input: {
+  customs_commodity_code?: unknown;
+  customs_country_of_origin?: unknown;
+  customs_description?: unknown;
+}): ProductCustoms {
+  return {
+    customsCommodityCode: normalizeProductCustomsField(
+      "customsCommodityCode",
+      input.customs_commodity_code,
+    ),
+    customsCountryOfOrigin: normalizeProductCustomsField(
+      "customsCountryOfOrigin",
+      input.customs_country_of_origin,
+    ),
+    customsDescription: normalizeProductCustomsField(
+      "customsDescription",
+      input.customs_description,
+    ),
+  };
+}
