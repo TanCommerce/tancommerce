@@ -16,6 +16,12 @@ Cart mutations do not supply a destination. The host must choose a store-base
 estimate or return `null` when it cannot price the cart. Enabled value limits
 fail closed without valid amounts. Quantity-only rules do not require a resolver.
 
+The starter's `createCmsMinMaxOrderValueResolver` uses the same CMS tax
+calculator and store settings as checkout. It reads published product tax
+profiles and rates, excludes shipping and coupons, and uses the shop tax
+address for the cart estimate. Hosts with custom tax policy callbacks must
+supply the same overrides as checkout.
+
 Core supplies the current cart destinations to validation. The extension checks
 row identity, uniqueness, currency and safe integer amounts. Excluded products
 remain excluded from value totals. Resolved values participate in the quote
@@ -28,6 +34,8 @@ uses the core tax calculator with a synthetic 10% rate. It exercises a
 pre-discount value boundary, excluded products, checkout destination forwarding,
 tax changes and missing or duplicate results. Rule tests cover currency and
 unsafe amounts. This verifies a host-provided tax calculation in the test host.
-Production tax policies and licensed WooCommerce execution still require
+The [starter test](../../packages/starter/tests/checkout-proxy.test.ts)
+verifies the CMS-backed resolver with different base and billing rates and a
+trusted exemption. Production tax policies and licensed WooCommerce execution still require
 independent verification. A host resolver must be checked against the host's
 actual checkout tax calculation before claiming parity.

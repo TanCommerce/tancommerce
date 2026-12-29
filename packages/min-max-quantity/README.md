@@ -172,5 +172,11 @@ so the host must define its store-base estimate or return `null`. Checkout
 recalculates the values with the selected destination and includes them in the
 quote version. Stores without order-value limits do not need this callback.
 
+The starter provides `createCmsMinMaxOrderValueResolver` in
+`src/checkout-server.ts`. Pass its result as `resolveOrderValue` when
+registering `minMaxQuantity`. Supply the same tax policy overrides used by
+the checkout tax resolver. The helper reads published CMS tax rates and
+product tax profiles and uses the store tax address for the cart estimate.
+
 The [tax integration evidence](../../docs/woocommerce-parity/m14-minmax-tax-basis.md)
 describes the supported boundary and remaining reference verification.

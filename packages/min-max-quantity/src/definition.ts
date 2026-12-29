@@ -35,7 +35,7 @@ export const quantityRuleCollection = defineCollection({
       name: "minOrderValue",
       label: "Minimum order merchandise value (minor units)",
       description:
-        "Minimum value of eligible merchandise including product tax, before coupons, shipping, and fees. Zero disables the limit.",
+        "Minimum value of eligible merchandise including product tax, before coupons and excluding shipping and fees. Zero disables the limit.",
       type: "number",
       defaultValue: 0,
     },
@@ -43,7 +43,7 @@ export const quantityRuleCollection = defineCollection({
       name: "maxOrderValue",
       label: "Maximum order merchandise value (minor units)",
       description:
-        "Maximum value of eligible merchandise including product tax, before coupons, shipping, and fees. Zero disables the limit.",
+        "Maximum value of eligible merchandise including product tax, before coupons and excluding shipping and fees. Zero disables the limit.",
       type: "number",
       defaultValue: 0,
     },
@@ -84,8 +84,9 @@ export const quantityRuleCollection = defineCollection({
         },
         {
           name: "excludeFromOrderRules",
-          label: "Exclude product from order rules (product rules only)",
-          description: "Do not count this product toward order-level quantity limits.",
+          label: "Exclude product or variation from order rules",
+          description:
+            "Do not count this product or variation toward order quantity and value limits.",
           type: "boolean",
           defaultValue: false,
         },
@@ -99,9 +100,9 @@ export const quantityRuleCollection = defineCollection({
         },
         {
           name: "excludeFromCategoryGroupRules",
-          label: "Exclude product from category purchase-multiple rules (product rules only)",
+          label: "Exclude product or variation from category purchase multiples",
           description:
-            "Exclude this product from category-level Group of rules while retaining applicable category minimum and maximum rules.",
+            "Exclude this product or variation from category Group of rules while retaining applicable category minimum and maximum rules.",
           type: "boolean",
           defaultValue: false,
         },
