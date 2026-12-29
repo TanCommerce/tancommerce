@@ -6,7 +6,8 @@ import { z } from "zod";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { cartId } from "./cart-store.ts";
-import { getCheckoutStorage } from "./checkout-store.ts";
+import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
+import { readProductPurchaseNotes } from "./product-purchase-notes.ts";
 import { listOwnedCustomerOrderNotes } from "./order-notes.ts";
 import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./checkout-destination.ts";
 import type { ShopperOrderNote } from "./order-notes.ts";
@@ -303,9 +304,35 @@ export async function getShopperOrder(
   includeMigratedAccounts = false,
 ) {
   const storage = await getCheckoutStorage();
-  return storage.transaction((transaction) =>
-    ownedOrder(transaction, name, owner, orderId, includeMigratedAccounts),
-  );
+  return storage.transaction(async (transaction) => {
+    const detail = await ownedOrder(transaction, name, owner, orderId, includeMigratedAccounts);
+    if (
+      !["processing", "paid", "fulfilled"].includes(detail.status) ||
+      !["paid", "no_payment_required"].includes(detail.paymentStatus)
+    ) {
+      return detail;
+    }
+    const attempt = await transaction.getDocument(checkoutAttemptCollection.name, orderId);
+    if (!attempt || attempt.deletedAt) {
+      return detail;
+    }
+    let reservation: ReturnType<typeof readReservation>;
+    try {
+      reservation = readReservation(attempt.doc);
+    } catch {
+      return detail;
+    }
+    if (
+      reservation.reservationState !== "consumed" ||
+      reservation.paymentStatus !== detail.paymentStatus ||
+      reservation.quote.currency !== detail.currency ||
+      reservation.quote.payableAmount !== detail.amount
+    ) {
+      return detail;
+    }
+    const purchaseNotes = await readProductPurchaseNotes(transaction, reservation.quote.items);
+    return purchaseNotes.length ? { ...detail, purchaseNotes } : detail;
+  });
 }
 
 function parseExportDestination(value: unknown) {
