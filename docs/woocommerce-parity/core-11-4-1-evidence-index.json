@@ -2416,7 +2416,7 @@
       "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "f097cbdff812af3f33d38293bc565fb37254ffad"
+      "assessmentRevision": "a219bd652f7476adfd41746c6a8aef8cef3575fe"
     },
     {
       "id": "PRIV-02",
@@ -2437,7 +2437,7 @@
       "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "f097cbdff812af3f33d38293bc565fb37254ffad"
+      "assessmentRevision": "a219bd652f7476adfd41746c6a8aef8cef3575fe"
     },
     {
       "id": "REF-01",
