@@ -12,7 +12,9 @@ server and cannot be submitted by shoppers. Bundle parents remain excluded
 from the public catalog until checkout integration is available. The package
 is private while this work is incomplete.
 
-The host must supply catalog-verified variants to `resolveProductBundle` and
+`quoteProductBundle` loads live catalog prices and checks available stock for a
+server-side quote. This does not reserve inventory. The host must supply
+catalog-verified variants to `resolveProductBundle` and
 recheck stock atomically before any future checkout integration. Never use
 shopper-supplied prices. The configuration collection is private CMS content.
 

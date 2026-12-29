@@ -871,7 +871,7 @@ export type {
 } from "./payment-provider/types.ts";
 
 export { handleShipmentWebhook } from "./order-shipping.ts";
-export { replaceUcpCartItems } from "./cart-store.ts";
+export { loadCatalogSelection, replaceUcpCartItems } from "./cart-store.ts";
 export { sendAbandonedCartReminders } from "./abandoned-cart.ts";
 export type { AbandonedCartOptions } from "./abandoned-cart.ts";
 

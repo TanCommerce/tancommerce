@@ -12,6 +12,7 @@ import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
   loadProductBundle,
+  quoteProductBundle,
   productBundlesCms,
   productBundlesDefinition,
 } from "../../product-bundles/src/index.ts";
@@ -146,4 +147,34 @@ it("fails closed for duplicate configurations and variants belonging to another 
   });
   await expect(loadProductBundle("bundle")).rejects.toThrow("ambiguous");
   expect((await readBundle("bundle")).status).toBe(500);
+});
+
+it("quotes live component prices and rejects forged or insufficient stock selections", async () => {
+  await setup();
+  await commitDocument("product_bundle", "config", {
+    title: "Private",
+    productId: "bundle",
+    configuration,
+  });
+  const selection = [{ key: "cup", variantId: "cup-v", quantity: 2 }];
+  await expect(quoteProductBundle("bundle", selection, 2)).resolves.toMatchObject({
+    currency: "USD",
+    amount: 5000,
+    stock: [
+      { variantId: "cup-v", quantity: 4 },
+      { variantId: "wrap-v", quantity: 2 },
+    ],
+  });
+  await expect(quoteProductBundle("bundle", [{ ...selection[0], price: 1 }], 1)).rejects.toThrow();
+  await expect(
+    quoteProductBundle("bundle", [{ key: "cup", variantId: "wrap-v", quantity: 1 }], 1),
+  ).rejects.toThrow();
+  await expect(quoteProductBundle("bundle", selection, 6)).rejects.toThrow("insufficient stock");
+  await expect(
+    quoteProductBundle(
+      "bundle",
+      [...selection, { key: "wrap", variantId: "wrap-v", quantity: 1 }],
+      1,
+    ),
+  ).rejects.toThrow();
 });

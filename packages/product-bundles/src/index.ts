@@ -1,9 +1,14 @@
 import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
+import { loadCatalogSelection } from "tancommerce";
 import { productBundleCollection, productBundlesDefinition } from "./definition.ts";
-import { productBundleSchema } from "./rules.ts";
-import type { ProductBundle } from "./rules.ts";
+import {
+  productBundleSchema,
+  productBundleSelectionSchema,
+  resolveProductBundle,
+} from "./rules.ts";
+import type { BundleVariant, ProductBundle } from "./rules.ts";
 
 const privateContext = systemContext("Read merchant product bundle configuration");
 const live = systemContext("Verify public bundle products", { mode: "live" });
@@ -100,6 +105,89 @@ export async function loadProductBundle(productId: string): Promise<ProductBundl
     }
   }
   return configuration;
+}
+
+/**
+ * Produce a server-only bundle quote from live catalog prices and stock.
+ * Checkout must still lock and revalidate all competing cart and stock claims.
+ */
+export async function quoteProductBundle(productId: string, selection: unknown, quantity: number) {
+  const bundle = await loadProductBundle(productId);
+  const parsed = productBundleSelectionSchema.safeParse(selection);
+  if (!parsed.success) {
+    throw new CmsError("Bundle selections are invalid.", "CONFLICT");
+  }
+  const components = new Map(bundle.components.map((component) => [component.key, component]));
+  const ids = new Set<string>();
+  for (const entry of parsed.data) {
+    const component = components.get(entry.key);
+    if (
+      !component?.visible ||
+      (component.variantIds && !component.variantIds.includes(entry.variantId))
+    ) {
+      throw new CmsError("Bundle selections are invalid.", "CONFLICT");
+    }
+    ids.add(entry.variantId);
+  }
+  for (const component of bundle.components) {
+    if (!component.visible && component.variantIds?.[0]) {
+      ids.add(component.variantIds[0]);
+    }
+  }
+  const variants: Array<BundleVariant> = [];
+  for (const id of ids) {
+    try {
+      const { item } = await loadCatalogSelection(id, 1, { requestedCurrency: bundle.currency });
+      const product = await getAs(live, {
+        collection: "product",
+        id: item.productId,
+        populate: false,
+      });
+      if (product?.doc.productType !== "simple" && product?.doc.productType !== "variable") {
+        throw new Error("Unsupported bundle component.");
+      }
+      variants.push({
+        id,
+        productId: item.productId,
+        productType: product.doc.productType,
+        currency: item.currency,
+        unitAmount: item.unitAmount,
+      });
+    } catch {
+      throw new CmsError("A bundle component is unavailable.", "CONFLICT");
+    }
+  }
+  let resolved: ReturnType<typeof resolveProductBundle>;
+  try {
+    resolved = resolveProductBundle(bundle, parsed.data, variants, quantity);
+  } catch {
+    throw new CmsError("Bundle selections are invalid or unavailable.", "CONFLICT");
+  }
+  const pools = new Map<string, { quantity: number; available: number }>();
+  for (const stock of resolved.stock) {
+    try {
+      const current = await loadCatalogSelection(stock.variantId, stock.quantity, {
+        requestedCurrency: bundle.currency,
+      });
+      if (current.inventory !== null && current.backorders === "no") {
+        const pool = current.stockProductId
+          ? "product:" + current.stockProductId
+          : "variant:" + stock.variantId;
+        const prior = pools.get(pool);
+        const requested = (prior?.quantity ?? 0) + stock.quantity;
+        if (requested > current.inventory) {
+          throw new Error("Insufficient shared stock.");
+        }
+        pools.set(pool, { quantity: requested, available: current.inventory });
+      }
+    } catch {
+      throw new CmsError(
+        "A bundle component has insufficient stock or is unavailable.",
+        "CONFLICT",
+      );
+    }
+  }
+  return resolved;
 }
 
 export function productBundlesCms() {
