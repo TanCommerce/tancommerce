@@ -3,6 +3,11 @@ import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { cartId } from "../src/cart-store.ts";
 import { savedCartItemsId } from "../src/saved-cart-items.ts";
+import {
+  mutateShippingAddressBook,
+  readShippingAddressBook,
+} from "../src/shopper-shipping-address-book.ts";
+import { saveProductList, exportSavedProductLists } from "../src/shopper-product-lists.ts";
 import { shopperListsKey } from "../src/shopper-product-lists.ts";
 import { clearShopperSavedData, previewShopperSavedDataClear } from "../src/shopper-data-clear.ts";
 import "./checkout-fixture.ts";
@@ -99,4 +104,26 @@ it("binds previews to the request and serializes competing clears", async () => 
   expect(
     await clearShopperSavedData({ ...subject, previewToken: empty.previewToken }, allow),
   ).toEqual({ counts: { lists: 0, savedItems: 0, addresses: 0 } });
+});
+
+it("clears data created through the shopper storage functions", async () => {
+  const subject = { store: "real-store", owner: "real-shopper", requestId: randomUUID() };
+  const book = { ...subject, readLegacy: async () => null };
+  await saveProductList(subject.store, subject.owner, { name: "Favorites", productIds: [] });
+  await mutateShippingAddressBook(book, {
+    action: "save",
+    makeDefault: true,
+    address: {
+      firstName: "Test",
+      lastName: "Shopper",
+      address1: "1 Test Street",
+      city: "London",
+      country: "GB",
+    },
+  });
+  const preview = await previewShopperSavedDataClear(subject, allow);
+  expect(preview.counts).toEqual({ lists: 1, savedItems: 0, addresses: 1 });
+  await clearShopperSavedData({ ...subject, previewToken: preview.previewToken }, allow);
+  expect(await exportSavedProductLists(subject.store, subject.owner)).toEqual([]);
+  expect(await readShippingAddressBook(book)).toEqual({ addresses: [], defaultId: null });
 });
