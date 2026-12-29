@@ -31,13 +31,16 @@ const required = [
   "allow customer reviews?",
   "position",
 ];
-const optional = new Set(["date sale price starts", "date sale price ends"]);
+const optional = new Set([
+  "date sale price starts",
+  "date sale price ends",
+  "is featured?",
+  "short description",
+]);
 const neutral = new Map([
-  ["is featured?", new Set(["", "0"])],
   ["commodity code (hs code)", new Set([""])],
   ["country of origin", new Set([""])],
   ["customs description", new Set([""])],
-  ["short description", new Set([""])],
   ["purchase note", new Set([""])],
   ["images", new Set([""])],
   ["categories", new Set([""])],
@@ -315,7 +318,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     if (row.get("gtin, upc, ean, or isbn")) {
       reject("unsupported_parent_gtin");
     }
-    if ([...optional].some((name) => row.get(name))) {
+    if (["date sale price starts", "date sale price ends"].some((name) => row.get(name))) {
       reject("scheduled_sale");
     }
     const attributes = attributeCells(row, columns).map((attribute) => {
@@ -359,6 +362,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       mpn: row.get("mpn"),
       catalog_visibility: row.get("visibility in catalog"),
       description: decodeWooCsvDescription(row.get("description")),
+      short_description: decodeWooCsvDescription(row.get("short description") ?? ""),
+      featured: row.get("is featured?") ? booleanCell(row.get("is featured?")) : false,
       tax_status: row.get("tax status"),
       tax_class: row.get("tax class"),
       ...parentStock,
@@ -392,6 +397,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       }
       if (
         data.get("description") ||
+        data.get("short description") ||
+        !["", "0"].includes(data.get("is featured?") ?? "") ||
         !["", "visible"].includes(data.get("visibility in catalog")) ||
         !["", "0"].includes(data.get("sold individually?")) ||
         !["", "0"].includes(data.get("allow customer reviews?")) ||

@@ -16,7 +16,8 @@
       "id": "CAT-001",
       "reference": "Simple product",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-simple.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-simple.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M02"],
@@ -25,8 +26,8 @@
       "acceptance": "Publish simple physical product with server-owned price; reject unpublished product in storefront.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable.",
+      "evidenceFiles": ["m02-m03-catalog-local-evidence.md", "m02-product-merchandising.md"],
+      "remainingGaps": "Featured flags and short descriptions have bounded local and disposable WooCommerce 11.4.1 import evidence. Independent host, released-artifact and broader product authoring checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -388,7 +389,10 @@
     {
       "id": "CAT-020",
       "reference": "Catalog product CSV import/export",
-      "sourceUrls": ["https://woocommerce.com/document/product-csv-importer-exporter/"],
+      "sourceUrls": [
+        "https://woocommerce.com/document/product-csv-importer-exporter/",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
+      ],
       "sourceVersion": "11.3.2",
       "milestones": ["M02", "M15", "M16"],
       "requiredForCoreClaim": true,
@@ -404,9 +408,10 @@
         "m02-external-product-csv-export.md",
         "m02-grouped-product-csv-export.md",
         "m02-product-csv-gtin.md",
-        "m16-variable-csv-gtin.md"
+        "m16-variable-csv-gtin.md",
+        "m02-product-merchandising.md"
       ],
-      "remainingGaps": "Simple-product CSV, missing-link warnings and bounded external and grouped exports are locally covered. Other product types, full field mapping, import of external and grouped rows, host and released-artifact evidence remain open. Numeric simple-product GTIN mapping is locally verified. Numeric variation GTIN export and mapped migration are locally verified against WooCommerce 11.4.1.",
+      "remainingGaps": "Featured flags, short descriptions and numeric variation GTINs have bounded local evidence. Other product types, media and custom metadata, independent host and released-artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

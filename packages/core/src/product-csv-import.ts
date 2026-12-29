@@ -34,6 +34,8 @@ export type ProductCsvImportRow = Readonly<{
   saleEndsOn?: string;
   catalogVisibility?: "visible" | "catalog" | "search" | "hidden";
   description?: string;
+  shortDescription?: string;
+  featured?: boolean;
   taxStatus?: "taxable" | "shipping" | "none";
   taxClass?: string;
   inventory?: number;
@@ -135,6 +137,8 @@ const SUPPORTED_FIELDS = new Set([
   "TanCommerce currency",
   "Visibility in catalog",
   "Description",
+  "Short description",
+  "Is featured?",
   "Tax status",
   "Tax class",
   "In stock?",
@@ -153,8 +157,6 @@ const SUPPORTED_FIELDS = new Set([
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
-  "Is featured?",
-  "Short description",
   "Purchase note",
   "Images",
   "Parent",
@@ -799,6 +801,11 @@ export function parseProductCsvImport(
       });
     }
 
+    const featuredText = get("Is featured?").trim();
+    const featured = featuredText ? parseBoolean(featuredText) : undefined;
+    if (featuredText && featured === undefined) {
+      errors.push({ row: record.row, field: "Is featured?", message: "Enter 1/true or 0/false." });
+    }
     const soldIndividuallyText = get("Sold individually?").trim();
     const soldIndividually = soldIndividuallyText ? parseBoolean(soldIndividuallyText) : undefined;
     if (soldIndividuallyText && soldIndividually === undefined) {
@@ -988,6 +995,10 @@ export function parseProductCsvImport(
         ...(values.has("Description")
           ? { description: decodeWooCsvDescription(get("Description")) }
           : null),
+        ...(values.has("Short description")
+          ? { shortDescription: decodeWooCsvDescription(get("Short description")) }
+          : null),
+        ...(featured !== undefined ? { featured } : null),
         ...(taxStatus ? { taxStatus } : null),
         ...(values.has("Tax class") ? { taxClass } : null),
         ...(inventory !== undefined ? { inventory } : null),

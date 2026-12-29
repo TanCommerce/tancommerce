@@ -331,3 +331,22 @@ void test("maps variation GTIN columns and rejects parent or invalid identifiers
   input.csv = withGtins("", "ABC123");
   assert.equal(planWooVariableCsv(input).request, null);
 });
+
+void test("maps parent merchandising fields and rejects variation-level values", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  records[0].cells.push("Is featured?", "Short description");
+  records[1].cells.push("1", String.raw`Brief\nSecond`);
+  for (const row of records.slice(2)) {
+    row.cells.push("0", "");
+  }
+  const csv = records.map(({ cells }) => encode(cells)).join("\n");
+  const plan = planWooVariableCsv({ ...input, csv });
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].featured, true);
+  assert.equal(plan.request.products[0].shortDescription, "Brief\nSecond");
+  records[2].cells[records[2].cells.length - 2] = "1";
+  assert.throws(() =>
+    planWooVariableCsv({ ...input, csv: records.map(({ cells }) => encode(cells)).join("\n") }),
+  );
+});

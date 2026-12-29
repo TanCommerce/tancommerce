@@ -302,6 +302,18 @@ export const productCollection = defineCollection({
       defaultValue: "",
     },
     { name: "description", label: "Description", type: "textarea" },
+    { name: "shortDescription", label: "Short description", type: "textarea", defaultValue: "" },
+    {
+      name: "featured",
+      label: "Featured product",
+      type: "boolean",
+      defaultValue: false,
+      validate(value) {
+        if (typeof value !== "boolean") {
+          return "Choose whether this product is featured.";
+        }
+      },
+    },
     { name: "image", label: "Product image", type: "image" },
     {
       name: "galleryImages",

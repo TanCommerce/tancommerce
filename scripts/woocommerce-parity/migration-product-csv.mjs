@@ -15,6 +15,8 @@ const headers = [
   "GTIN, UPC, EAN, or ISBN",
   "Visibility in catalog",
   "Description",
+  "Short description",
+  "Is featured?",
   "Tax status",
   "Tax class",
   "Stock",
@@ -40,6 +42,8 @@ const mapped = new Set([
   "virtual",
   "catalog_visibility",
   "description",
+  "short_description",
+  "featured",
   "tax_status",
   "tax_class",
   "manage_stock",
@@ -259,7 +263,12 @@ export function planWooProductCsv(snapshot, options = {}) {
     } else if (gtin && gtinCounts.get(gtin) !== 1) {
       errors.push("duplicate_gtin");
     }
-    if (typeof product?.description !== "string" || typeof (product?.mpn ?? "") !== "string") {
+    if (
+      typeof product?.description !== "string" ||
+      typeof (product?.short_description ?? "") !== "string" ||
+      typeof (product?.featured ?? false) !== "boolean" ||
+      typeof (product?.mpn ?? "") !== "string"
+    ) {
       errors.push("unsupported_text");
     }
     for (const [key, value] of Object.entries(product ?? {})) {
@@ -285,6 +294,8 @@ export function planWooProductCsv(snapshot, options = {}) {
       gtin,
       product?.catalog_visibility ?? "",
       encodeWooCsvDescription(product?.description ?? ""),
+      encodeWooCsvDescription(product?.short_description ?? ""),
+      product?.featured ? "1" : "0",
       product?.tax_status ?? "",
       product?.tax_class ?? "",
       product?.manage_stock ? product.stock_quantity : "",
