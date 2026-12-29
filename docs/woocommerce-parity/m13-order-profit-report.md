@@ -15,3 +15,13 @@ The screen uses the authenticated staff operation and private response headers.
 
 [Screen tests](../../packages/starter/tests/order-profit-report-screen.test.tsx)
 cover incomplete data, unavailable reports and the initial date prompt.
+
+The starter also downloads the authorized currency totals as CSV in minor units.
+Missing amounts are empty cells, and text cells are protected against spreadsheet
+formula interpretation. This is a bounded summary export, without order details.
+
+Run `pnpm --dir packages/starter profit:verify-host` after building the core.
+The [CMS host check](../../packages/starter/scripts/verify-order-profit-report-host.mjs)
+uses a disposable PGlite store and the starter order authorization and discovery
+callbacks. It checks staff and guest access, date boundaries, missing sales
+and retained costs. It does not establish production or multi-tenant host behavior.
