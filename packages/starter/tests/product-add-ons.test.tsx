@@ -82,6 +82,15 @@ it("renders and submits server-priced product options through the storefront", a
         ],
       },
       { key: "message", label: "Message", type: "text", maxLength: 100 },
+      { key: "section", label: "Delivery", type: "heading" },
+      {
+        key: "date",
+        label: "Gift date",
+        type: "date",
+        minDate: "2028-02-01",
+        maxDate: "2028-02-29",
+        price: { mode: "flat", amount: 200, currency: "USD" },
+      },
     ],
   });
   const request = new Request(origin + "/products/mug");
@@ -89,6 +98,9 @@ it("renders and submits server-priced product options through the storefront", a
   expect(groups).toHaveLength(1);
   const html = renderToStaticMarkup(createElement(ProductAddOnFields, { groups: groups ?? [] }));
   expect(html).toContain("Gift wrap");
+  expect(html).toContain("Gift date");
+  expect(html).toContain('type="date"');
+  expect(html).toContain(">Delivery</h3>");
   expect(html).toContain("$5.00");
   expect(html).toContain("required");
   expect(await loadProductAddOns(request, "missing")).toBeNull();
@@ -96,6 +108,7 @@ it("renders and submits server-priced product options through the storefront", a
   form.set("variantId", "sand");
   form.set("quantity", "2");
   form.set(addOnFieldName("choice", "wrap", "box"), "yes");
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
   const response = await addToCart(
     new Request(origin + "/checkout/cart", {
       method: "POST",
@@ -116,14 +129,27 @@ it("renders and submits server-priced product options through the storefront", a
         {
           variantId: "sand",
           quantity: 2,
-          lineAdjustment: 500,
+          lineAdjustment: 700,
           configuration: {
-            "product-add-ons": [{ groupId: "wrap", fieldKey: "box", value: "yes" }],
+            "product-add-ons": [
+              { groupId: "wrap", fieldKey: "box", value: "yes" },
+              { groupId: "wrap", fieldKey: "date", value: "2028-02-29" },
+            ],
           },
         },
       ],
     },
   });
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-03-01");
+  const invalidDate = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidDate.status).toBe(409);
+  form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
   form.set(addOnFieldName("choice", "wrap", "box"), "forged");
   const rejected = await addToCart(
     new Request(origin + "/checkout/cart", {

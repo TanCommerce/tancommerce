@@ -20,6 +20,13 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
   return groups.map((group) => (
     <div key={group.id} className="flex flex-col gap-4">
       {group.fields.map((field) => {
+        if (field.type === "heading") {
+          return (
+            <h3 key={field.key} className="text-lg font-semibold">
+              {field.label}
+            </h3>
+          );
+        }
         const name = addOnFieldName(field.type, group.id, field.key);
         const id = encodeURIComponent(name);
         if (field.type === "checkbox") {
@@ -37,6 +44,24 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
                 </label>
               ))}
             </fieldset>
+          );
+        }
+        if (field.type === "date") {
+          return (
+            <Field key={field.key}>
+              <FieldLabel htmlFor={id}>
+                {field.label}
+                {priceLabel(field.price)}
+              </FieldLabel>
+              <Input
+                id={id}
+                name={name}
+                type="date"
+                required={field.required}
+                min={field.minDate}
+                max={field.maxDate}
+              />
+            </Field>
           );
         }
         if (field.type === "choice") {
