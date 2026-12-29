@@ -23,10 +23,16 @@ export function describeProductBundleOrderLine(configuration: unknown) {
     return [{ label: "Product bundle", value: `${productId} × ${quantity}` }];
   }
   const selected = selection.find((entry) => entry.key === key);
+  const matching = selected
+    ? selection.filter((entry) => entry.variantId === selected.variantId)
+    : [];
+  const units = matching.reduce((sum, entry) => sum + entry.quantity, 0);
   return [
     {
       label: "Bundle component",
-      value: selected ? `${key} · ${selected.quantity} per bundle` : `${key} · included`,
+      value: selected
+        ? `${matching.map((entry) => entry.key).join(", ")} · ${units} per bundle`
+        : `${key} · included`,
     },
   ];
 }

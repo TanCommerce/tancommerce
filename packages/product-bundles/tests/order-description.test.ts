@@ -25,3 +25,14 @@ it("ignores unrelated configuration and handles malformed historical data", () =
     describeProductBundleOrderLine({ "product-bundles": { ...configuration, quantity: -1 } }),
   ).toEqual([{ label: "Product bundle", value: "Details unavailable" }]);
 });
+
+it("describes aggregated visible components using the stored selection", () => {
+  const descriptions = describeProductBundleOrderLine({
+    "product-bundles": {
+      ...configuration,
+      key: "cup",
+      selection: [...configuration.selection, { key: "extra", variantId: "cup-v", quantity: 2 }],
+    },
+  });
+  expect(descriptions).toEqual([{ label: "Bundle component", value: "cup, extra · 5 per bundle" }]);
+});
