@@ -16,7 +16,7 @@ const subscriptionSchema = z.strictObject({
   secret: z.string().min(32).max(1024),
 });
 
-function publicHttpsUrl(value: string): boolean {
+export function publicHttpsUrl(value: string): boolean {
   try {
     const url = new URL(value);
     const host = url.hostname.toLowerCase();

@@ -38,8 +38,10 @@ import {
   marketplaceAuditHoldCollection,
   productStockNotificationCollection,
   orderCollection,
+  orderWebhookDeliveryCollection,
   orderWithdrawalCollection,
   commerceWebhookDeliveryCollection,
+  webhookSubscriptionsCollection,
   couponCollection,
   productCollection,
   customerCollection,
@@ -120,6 +122,30 @@ export function tancommerce(options: TanCommerceOptions = {}) {
     (!hasCart || !definition.collections?.some(({ name }) => name === orderCollection.name))
   ) {
     throw new Error("Order refund operations require the checkout-enabled TanCommerce definition.");
+  }
+  if (
+    options.managedWebhooks &&
+    (!hasCart ||
+      !marketplacePolicyCollections.has(webhookSubscriptionsCollection.name) ||
+      !marketplacePolicyCollections.has(commerceWebhookDeliveryCollection.name) ||
+      !marketplacePolicyCollections.has(orderCollection.name) ||
+      !marketplacePolicyCollections.has(orderWebhookDeliveryCollection.name) ||
+      !marketplacePolicyCollections.has(couponCollection.name) ||
+      !marketplacePolicyCollections.has(productCollection.name) ||
+      (options.managedWebhooks.customerEvents &&
+        !marketplacePolicyCollections.has(customerCollection.name)) ||
+      options.marketplace ||
+      options.stripeMarketplace ||
+      options.orderWebhooks ||
+      options.commerceWebhooks ||
+      typeof options.managedWebhooks.resolveSecret !== "function" ||
+      typeof options.managedWebhooks.authorizeDelivery !== "function" ||
+      typeof options.managedWebhooks.send !== "function" ||
+      typeof options.managedWebhooks.recordAttempt !== "function")
+  ) {
+    throw new Error(
+      "Managed webhooks require single-store checkout, private collections and host authorization, secrets, transport and audit adapters. Do not also configure webhook handlers.",
+    );
   }
   if (
     options.commerceWebhooks &&
@@ -242,6 +268,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderAdministration: options.orderAdministration,
         orderWebhooks: options.orderWebhooks,
         commerceWebhooks: options.commerceWebhooks,
+        managedWebhooks: options.managedWebhooks,
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
@@ -867,3 +894,5 @@ export { createNewsletterSignupHandler, createNewsletterWebhookSubscriber } from
 export type { NewsletterSignupOptions } from "./newsletter.ts";
 
 export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
+
+export type { ManagedWebhooksOptions, ManagedWebhookTopic } from "./managed-webhooks.ts";
