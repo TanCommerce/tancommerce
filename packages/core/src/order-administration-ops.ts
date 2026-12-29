@@ -3057,6 +3057,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           orderId,
           includeShippingDestination: true,
           includeStripeDisputes: true,
+          describeOrderLine: config.describeOrderLine,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({
               ...staff,
