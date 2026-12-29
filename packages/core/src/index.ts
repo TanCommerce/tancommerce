@@ -938,3 +938,5 @@ export type { ManagedWebhooksOptions, ManagedWebhookTopic } from "./managed-webh
 export type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
 
 export type { CommerceCartBundleExtension } from "./types.ts";
+
+export { readAuthorizedOrderLineConfiguration } from "./order-administration.ts";
