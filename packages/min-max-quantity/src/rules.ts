@@ -41,6 +41,8 @@ export function evaluateQuantityRules(
     variantId: string;
     quantity: number;
     unitAmount?: number;
+    /** Server-resolved product value including tax, before discounts. */
+    orderValueAmount?: number;
     currency?: string;
     categories?: ReadonlyArray<string>;
   }>,
@@ -205,17 +207,14 @@ export function evaluateQuantityRules(
           (Number.isSafeInteger(orderRule.maxValue) && orderRule.maxValue >= 0)) &&
         includedItems.every(
           (item) =>
-            Number.isSafeInteger(item.unitAmount) &&
-            (item.unitAmount ?? -1) >= 0 &&
+            Number.isSafeInteger(item.orderValueAmount) &&
+            (item.orderValueAmount ?? -1) >= 0 &&
             item.currency === orderRule.currency &&
             Number.isSafeInteger(item.quantity) &&
             item.quantity > 0,
         );
       const totalOrderValue = hasComparableAmounts
-        ? includedItems.reduce(
-            (total, item) => total + BigInt(item.unitAmount ?? 0) * BigInt(item.quantity),
-            0n,
-          )
+        ? includedItems.reduce((total, item) => total + BigInt(item.orderValueAmount ?? 0), 0n)
         : null;
       if (totalOrderValue === null || totalOrderValue > BigInt(Number.MAX_SAFE_INTEGER)) {
         issues.push({

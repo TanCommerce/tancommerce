@@ -35,7 +35,7 @@ export const quantityRuleCollection = defineCollection({
       name: "minOrderValue",
       label: "Minimum order merchandise value (minor units)",
       description:
-        "Minimum value of eligible merchandise before coupons, tax, shipping, and fees. Zero disables the limit.",
+        "Minimum value of eligible merchandise including product tax, before coupons, shipping, and fees. Zero disables the limit.",
       type: "number",
       defaultValue: 0,
     },
@@ -43,7 +43,7 @@ export const quantityRuleCollection = defineCollection({
       name: "maxOrderValue",
       label: "Maximum order merchandise value (minor units)",
       description:
-        "Maximum value of eligible merchandise before coupons, tax, shipping, and fees. Zero disables the limit.",
+        "Maximum value of eligible merchandise including product tax, before coupons, shipping, and fees. Zero disables the limit.",
       type: "number",
       defaultValue: 0,
     },
