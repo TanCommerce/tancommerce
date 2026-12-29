@@ -1,5 +1,56 @@
 # tancommerce
 
+## 0.14.0
+
+### Minor Changes
+
+- 6b523bb: Add a bounded staff operation to cancel individually authorized unpaid offline orders with per-order outcomes.
+- 393b066: Add opt-in, redacted CMS handler status and scoped handler re-enablement operations.
+- 1160186: Add opt-in signed product and coupon lifecycle webhooks with per-subscription delivery checkpoints.
+- b94c926: Support merchant-defined default variation choices in the catalog and variable catalog migration.
+- 34f0896: Checkpoint order webhook deliveries independently and provide an optional DNS-pinned HTTPS transport for Node hosts. Audit callbacks receive a stable attempt number.
+- 9ca6320: Support separately authorized historical amount-only refunds on captured orders with exclusive line tax or a non-shipping coupon.
+- d1102c9: Add opt-in, staff-managed webhook subscriptions with host-owned secret references and resource authorization.
+- 17d6b23: Add opt-in private background order CSV exports with staff revalidation, per-order download authorization and emailed links.
+- 2de7a3f: Add host-authorized, policy-based redaction of current checkout contact fields
+  for eligible fulfilled or refunded single-store orders.
+- 00c0aed: Allow authorized order detail views to opt in to validated extension descriptions, and show purchased product add-on selections in the starter.
+- e1a4e1b: Add authorized order-line CSV exports for current and filtered order lists, excluding customer data and costs.
+- e582f05: Persist and restore selected wishlist variations with ownership and catalog validation.
+- a30c483: Add opt-in private CMS customer records and signed customer lifecycle webhooks. Customer records remain unpublished and host identity mapping is required.
+- 2900903: Add CMS-managed product add-on groups and server-side selection and price
+  resolution contracts with server-validated cart and checkout pricing.
+- e7baa1d: Expose server-side catalog selection for commerce integrations and reject direct
+  purchase or catalog listing of bundle parents until bundle checkout is supported.
+- c89c1e8: Add opt-in, account-only Save for Later with transactional cart moves and current catalog validation.
+- 5a3fb69: Add an atomic cart operation for selected saved simple products.
+- 77cb460: Add an atomic saved-product cart operation for mixed simple products and selected variations.
+- 9ea1932: Allow signed-in shoppers to add a selected variation from a saved product list.
+- 193cee1: Support shared product stock across variations, including checkout allocation, restoration, reports and stock notifications.
+- 2338800: Add staff-authorized, previewable shipping zone and built-in method transfer with explicit shipping-class mapping and idempotent imports.
+- 3f9bf06: Add versioned, previewable store settings export and atomic import with staff authorization and revision checks.
+- 81a3b47: Preserve visible descriptive attributes on variable catalog imports and display
+  them separately from variation choices on the starter product page.
+- 341f47a: Preserve product and variation low-stock thresholds in the variable catalog import and reconciliation workflow.
+- dd2c65a: Preserve and search variable product parent SKUs during mapped WooCommerce
+  catalog imports, with conflict checks against existing products and variations.
+- c5619e8: Add a staff-only bounded variable-product CSV export for WooCommerce migration, reporting unsupported products without partial rows.
+- a619359: Import and reconcile whole-day WooCommerce variation sale schedules when
+  source and target store time zones match.
+- 844d633: Add variation images and ordered galleries to product detail catalog responses.
+
+### Patch Changes
+
+- 8d15a4f: Snapshot purchased add-on field and option labels for order administration, while
+  rederiving labels on the server during repricing. Accept the full field label
+  length in the staff order description contract.
+- 30f4ccc: Add a staff-only catalog integrity report for SKU and product relationship issues, with previewed unpublishing of selected orphan variants.
+- 08ee245: Import and reconcile explicitly parent-managed WooCommerce variation stock alongside independently managed variations.
+- 426cd75: Add host-authorized server functions to preview and clear current shopper saved lists, saved cart items and native shipping addresses.
+- c774920: Add staff operations to export, preview and import additional tax classes.
+- ee7438c: Share the product CSV tokenizer with the WooCommerce variable catalog migration planner.
+- 1f9224d: Preserve variation manufacturer part numbers in mapped WooCommerce catalog imports and reconciliation.
+
 ## 0.13.0
 
 ### Minor Changes

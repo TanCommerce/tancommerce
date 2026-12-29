@@ -1,5 +1,11 @@
 # @tancommerce/create
 
+## 0.2.2
+
+### Patch Changes
+
+- b81354f: Keep optional workspace add-on dependencies out of standalone starter templates.
+
 ## 0.2.1
 
 ### Patch Changes
