@@ -64,7 +64,16 @@ try {
         tancommerce({
           definition,
           resolveCartOwner: () => "shopper",
-          validationExtensions: [minMaxQuantity()],
+          validationExtensions: [
+            minMaxQuantity({
+              resolveOrderValue: async ({ items }) =>
+                items.map((item) => ({
+                  variantId: item.variantId,
+                  amount: item.unitAmount * item.quantity,
+                  currency: item.currency,
+                })),
+            }),
+          ],
         }),
         minMaxQuantityCms(),
       ],

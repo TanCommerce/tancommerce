@@ -1,11 +1,15 @@
 import { CmsError } from "@tanstack/cms-core";
-import type { CartItem, CommerceValidationExtension } from "./types.ts";
+import type { CartItem, CheckoutDestination, CommerceValidationExtension } from "./types.ts";
 
 export async function validateCommerce(
   extensions: Array<CommerceValidationExtension> | undefined,
   stage: "cart" | "checkout",
   items: Array<CartItem>,
   request: Request,
+  destinations?: {
+    checkoutDestination?: CheckoutDestination;
+    billingDestination?: CheckoutDestination;
+  },
 ) {
   const versions: Array<[string, string]> = [];
   const ids = new Set<string>();
@@ -18,6 +22,7 @@ export async function validateCommerce(
       stage,
       items: items.map((item) => ({ ...item })),
       request,
+      ...destinations,
     });
     if (result.issues.length) {
       throw new CmsError(result.issues[0].message, "CONFLICT", {

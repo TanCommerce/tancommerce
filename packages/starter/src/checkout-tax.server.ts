@@ -7,8 +7,11 @@ import {
   loadTaxClassRegistry,
   loadPublishedTaxRateCandidates,
   loadStoreCheckoutTaxPolicy,
+  loadPublishedProductTaxProfiles,
 } from "tancommerce";
 import type {
+  CartItem,
+  CheckoutDestination,
   CheckoutCouponPricingResolution,
   TanCommerceOptions,
   TaxDestination,
@@ -359,5 +362,74 @@ export function createCmsCheckoutTaxResolver(
       adjustmentVersion: `${storePolicy?.version ?? "host-tax-policy"}:tax-exempt-${taxExempt ? "yes" : "no"}`,
       ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : null),
     };
+  };
+}
+
+/** Resolve Min/Max merchandise values using the same CMS tax policy as checkout. */
+export function createCmsMinMaxOrderValueResolver(
+  options: Omit<CmsCheckoutTaxResolverOptions, "resolveShippingAmount"> = {},
+) {
+  const resolveTax = createCmsCheckoutTaxResolver({
+    ...options,
+    resolveShippingAmount: () => 0,
+  });
+  return async (input: {
+    stage: "cart" | "checkout";
+    request: Request;
+    items: ReadonlyArray<Readonly<CartItem>>;
+    checkoutDestination?: Readonly<CheckoutDestination>;
+    billingDestination?: Readonly<CheckoutDestination>;
+  }) => {
+    if (!input.items.length) {
+      return [];
+    }
+    const currency = input.items[0].currency;
+    if (input.items.some((item) => item.currency !== currency)) {
+      return null;
+    }
+    const profiles = await loadPublishedProductTaxProfiles(
+      input.items.map((item) => item.productId),
+    );
+    const items = input.items.map((item) => {
+      const profile = profiles.get(item.productId);
+      const amount =
+        BigInt(item.unitAmount) * BigInt(item.quantity) + BigInt(item.lineAdjustment ?? 0);
+      if (!profile || amount < 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new CmsError("Order merchandise value is unavailable.", "CONFLICT", {
+          reason: "ORDER_VALUE_UNAVAILABLE",
+        });
+      }
+      return {
+        ...item,
+        lineSubtotal: Number(amount),
+        taxStatus: profile.taxStatus,
+        taxClass: profile.taxClass,
+        requiresShipping: false,
+      };
+    });
+    const subtotal = items.reduce((sum, item) => sum + BigInt(item.lineSubtotal), 0n);
+    if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+      return null;
+    }
+    const base =
+      input.stage === "cart" ? (await loadStoreCheckoutTaxPolicy()).shopTaxAddress : undefined;
+    const result = await resolveTax({
+      request: input.request,
+      items,
+      currency,
+      subtotal: Number(subtotal),
+      shippingTaxClass: { mode: "none" },
+      ...(base ? { checkoutDestination: base, billingDestination: base } : null),
+      ...(input.checkoutDestination ? { checkoutDestination: input.checkoutDestination } : null),
+      ...(input.billingDestination ? { billingDestination: input.billingDestination } : null),
+    });
+    if (!result?.taxBreakdown) {
+      return null;
+    }
+    return result.taxBreakdown.lines.map(({ variantId, grossAmount }) => ({
+      variantId,
+      amount: grossAmount,
+      currency,
+    }));
   };
 }

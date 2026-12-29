@@ -23,8 +23,6 @@ and all-excluded carts in
 [rule tests](../../packages/core/tests/min-max-quantity.test.ts) and
 [CMS integration tests](../../packages/core/tests/min-max-integration.test.ts).
 
-Order-value tax basis remains a gap. The guide describes tax-inclusive product
-values by default, while the current TanCommerce order-value rule uses
-pre-tax merchandise values. See [order-value limits](./m14-order-value-limits.md).
+Order-value tax integration is described in [tax basis evidence](./m14-minmax-tax-basis.md).
 Licensed reference execution, other extension settings and released-consumer
 verification remain open.
