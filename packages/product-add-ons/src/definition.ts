@@ -45,7 +45,12 @@ export const addOnGroupCollection = defineCollection({
       required: true,
     },
     { name: "productId", label: "Product ID for product groups", type: "text" },
-    { name: "categoryIds", label: "Category IDs for global groups", type: "json" },
+    {
+      name: "categoryIds",
+      label: "Category IDs for global groups",
+      type: "json",
+      defaultValue: [],
+    },
     {
       name: "excludeGlobal",
       label: "Exclude global groups for this product",
