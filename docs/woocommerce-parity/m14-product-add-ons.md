@@ -26,8 +26,9 @@ provide their own selection form. Configured marketplace, point-of-sale and UCP 
 and reject the operation.
 
 Shopper file uploads, rich HTML descriptions, WooCommerce import and
-extension-specific edge cases remain open. Order administration presentation and provider-backed refund verification
-also remain open.
+extension-specific edge cases remain open. Staff order presentation is covered
+for stored selections as described below. Provider-backed refund verification
+remains open.
 The percentage basis and rounding are TanCommerce contracts pending executable
 reference comparison. No extension parity claim is supported yet.
 
