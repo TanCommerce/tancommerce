@@ -16,6 +16,17 @@ function priceLabel(
   return ` (${formatMoney(price)}${price.mode === "quantity" ? " per item" : " per line"})`;
 }
 
+function decimalAmount(amount: number, currency: string) {
+  const digits =
+    new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
+      .maximumFractionDigits ?? 2;
+  const value = BigInt(amount);
+  const scale = 10n ** BigInt(digits);
+  return digits
+    ? String(value / scale) + "." + String(value % scale).padStart(digits, "0")
+    : String(value);
+}
+
 export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
   return groups.map((group) => (
     <div key={group.id} className="flex flex-col gap-4">
@@ -44,6 +55,24 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
                 </label>
               ))}
             </fieldset>
+          );
+        }
+        if (field.type === "customer-price") {
+          return (
+            <Field key={field.key}>
+              <FieldLabel htmlFor={id}>
+                {field.label} ({field.currency})
+              </FieldLabel>
+              <Input
+                id={id}
+                name={name}
+                type="number"
+                min={decimalAmount(field.minAmount, field.currency)}
+                max={decimalAmount(field.maxAmount, field.currency)}
+                step="any"
+                required={field.required}
+              />
+            </Field>
           );
         }
         if (field.type === "quantity") {

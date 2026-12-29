@@ -85,6 +85,14 @@ it("renders and submits server-priced product options through the storefront", a
       { key: "section", label: "Delivery", type: "heading" },
       { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
       {
+        key: "contribution",
+        label: "Contribution",
+        type: "customer-price",
+        currency: "USD",
+        minAmount: 100,
+        maxAmount: 500,
+      },
+      {
         key: "date",
         label: "Gift date",
         type: "date",
@@ -112,6 +120,7 @@ it("renders and submits server-priced product options through the storefront", a
   form.set(addOnFieldName("choice", "wrap", "box"), "yes");
   form.set(addOnFieldName("date", "wrap", "date"), "2028-02-29");
   form.set(addOnFieldName("quantity", "wrap", "count"), "3");
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "3.25");
   const response = await addToCart(
     new Request(origin + "/checkout/cart", {
       method: "POST",
@@ -132,11 +141,12 @@ it("renders and submits server-priced product options through the storefront", a
         {
           variantId: "sand",
           quantity: 2,
-          lineAdjustment: 700,
+          lineAdjustment: 1025,
           configuration: {
             "product-add-ons": [
               { groupId: "wrap", fieldKey: "box", value: "yes" },
               { groupId: "wrap", fieldKey: "count", value: "3" },
+              { groupId: "wrap", fieldKey: "contribution", value: "3.25" },
               { groupId: "wrap", fieldKey: "date", value: "2028-02-29" },
             ],
           },
@@ -144,6 +154,16 @@ it("renders and submits server-priced product options through the storefront", a
       ],
     },
   });
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "999");
+  const invalidContribution = await addToCart(
+    new Request(origin + "/checkout/cart", {
+      method: "POST",
+      headers: { origin, cookie },
+      body: form,
+    }),
+  );
+  expect(invalidContribution.status).toBe(409);
+  form.set(addOnFieldName("customer-price", "wrap", "contribution"), "3.25");
   form.set(addOnFieldName("quantity", "wrap", "count"), "6");
   const invalidQuantity = await addToCart(
     new Request(origin + "/checkout/cart", {
