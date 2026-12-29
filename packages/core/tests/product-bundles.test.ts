@@ -103,7 +103,7 @@ it("exposes only visible bundle settings and keeps unintegrated parents out of t
   await commitDocument("product_bundle", "config", {
     title: "Private",
     productId: "bundle",
-    configuration,
+    ...configuration,
   });
   const response = await readBundle("bundle");
   expect(response.status).toBe(200);
@@ -131,19 +131,17 @@ it("fails closed for duplicate configurations and variants belonging to another 
   await commitDocument("product_bundle", "config", {
     title: "Private",
     productId: "bundle",
-    configuration: {
-      ...configuration,
-      components: [
-        { ...configuration.components[0], variantIds: ["wrap-v"] },
-        configuration.components[1],
-      ],
-    },
+    ...configuration,
+    components: [
+      { ...configuration.components[0], variantIds: ["wrap-v"] },
+      configuration.components[1],
+    ],
   });
   await expect(loadProductBundle("bundle")).rejects.toThrow("variant is unavailable");
   await commitDocument("product_bundle", "duplicate", {
     title: "Duplicate",
     productId: "bundle",
-    configuration,
+    ...configuration,
   });
   await expect(loadProductBundle("bundle")).rejects.toThrow("ambiguous");
   expect((await readBundle("bundle")).status).toBe(500);
@@ -154,7 +152,7 @@ it("quotes live component prices and rejects forged or insufficient stock select
   await commitDocument("product_bundle", "config", {
     title: "Private",
     productId: "bundle",
-    configuration,
+    ...configuration,
   });
   const selection = [{ key: "cup", variantId: "cup-v", quantity: 2 }];
   await expect(quoteProductBundle("bundle", selection, 2)).resolves.toMatchObject({

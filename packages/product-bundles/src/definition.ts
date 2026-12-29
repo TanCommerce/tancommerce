@@ -1,5 +1,23 @@
 import { defineCollection, definePluginDefinition } from "@tanstack/cms-core/definition";
+import type { JsonValue } from "@tanstack/cms-core/definition";
 import { productBundleSchema } from "./rules.ts";
+
+/** Normalize optional CMS number fields before validating the bundle. */
+export function parseProductBundleDocument(doc: {
+  currency?: JsonValue;
+  baseAmount?: JsonValue;
+  minItems?: JsonValue;
+  maxItems?: JsonValue;
+  components?: JsonValue;
+}) {
+  return productBundleSchema.parse({
+    currency: doc.currency,
+    baseAmount: doc.baseAmount,
+    ...(doc.minItems !== null && doc.minItems !== undefined ? { minItems: doc.minItems } : null),
+    ...(doc.maxItems !== null && doc.maxItems !== undefined ? { maxItems: doc.maxItems } : null),
+    components: doc.components,
+  });
+}
 
 export const productBundleCollection = defineCollection({
   name: "product_bundle",
@@ -17,13 +35,30 @@ export const productBundleCollection = defineCollection({
       if (doc.published || doc.publishAt) {
         throw new Error("Bundle configuration must remain private.");
       }
-      productBundleSchema.parse(doc.configuration);
+      parseProductBundleDocument(doc);
     },
   },
   fields: [
     { name: "title", label: "Internal title", type: "text", required: true },
     { name: "productId", label: "Bundle product ID", type: "text", required: true },
-    { name: "configuration", label: "Bundle configuration", type: "json", required: true },
+    { name: "currency", label: "Currency code", type: "text", required: true },
+    {
+      name: "baseAmount",
+      label: "Base price in minor units",
+      type: "number",
+      required: true,
+      defaultValue: 0,
+    },
+    { name: "minItems", label: "Minimum combined items", type: "number" },
+    { name: "maxItems", label: "Maximum combined items", type: "number" },
+    {
+      name: "components",
+      label: "Bundled products",
+      type: "json",
+      required: true,
+      description:
+        "Component definitions with stable keys, product and variant IDs, quantity limits and pricing.",
+    },
   ],
 });
 

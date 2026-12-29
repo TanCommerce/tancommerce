@@ -2,12 +2,12 @@ import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { loadCatalogSelection } from "tancommerce";
-import { productBundleCollection, productBundlesDefinition } from "./definition.ts";
 import {
-  productBundleSchema,
-  productBundleSelectionSchema,
-  resolveProductBundle,
-} from "./rules.ts";
+  parseProductBundleDocument,
+  productBundleCollection,
+  productBundlesDefinition,
+} from "./definition.ts";
+import { productBundleSelectionSchema, resolveProductBundle } from "./rules.ts";
 import type { BundleVariant, ProductBundle } from "./rules.ts";
 
 const privateContext = systemContext("Read merchant product bundle configuration");
@@ -42,11 +42,11 @@ export async function loadProductBundle(productId: string): Promise<ProductBundl
       if (configuration) {
         throw new CmsError("Bundle configuration is ambiguous.", "INTERNAL");
       }
-      const parsed = productBundleSchema.safeParse(record.doc.configuration);
-      if (!parsed.success) {
+      try {
+        configuration = parseProductBundleDocument(record.doc);
+      } catch {
         throw new CmsError("Bundle configuration is invalid.", "INTERNAL");
       }
-      configuration = parsed.data;
     }
     cursor = page.nextCursor ?? undefined;
     if (cursor && cursors.has(cursor)) {
