@@ -597,6 +597,9 @@ function mergeExistingVariant(
     published: row.published,
   };
   const present = new Set(row.present);
+  if (present.has("GTIN, UPC, EAN, or ISBN")) {
+    doc.gtin = row.gtin ?? "";
+  }
   if (present.has("Type")) {
     doc.virtual = row.virtual;
   }
@@ -677,6 +680,7 @@ function newVariant(row: ProductCsvImportRow, productId: string): ProductDocumen
   return {
     product: productId,
     sku: row.sku,
+    gtin: row.gtin ?? "",
     virtual: row.virtual,
     downloadFiles: [],
     downloadLimit: 0,

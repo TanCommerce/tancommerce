@@ -16,6 +16,7 @@ import {
 import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { safeExternalUrl } from "./external-product.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
 import { saleDateSchema } from "./sale-pricing.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import {
@@ -89,6 +90,7 @@ const productSchema = z
 const variantSchema = z.object({
   product: z.string().min(1),
   sku: z.string().trim().min(1),
+  gtin: z.union([z.literal(""), posBarcodeSchema]).default(""),
   priceCents: z.number().int().nonnegative(),
   currency: z.enum(catalogCurrencies),
   salePriceEnabled: z.boolean().default(false),
@@ -507,6 +509,7 @@ function productRow(input: {
     row: {
       Type: type,
       SKU: variantDoc.sku,
+      "GTIN, UPC, EAN, or ISBN": variantDoc.gtin,
       MPN: doc.mpn,
       Name: doc.title,
       "TanCommerce slug": doc.slug,
@@ -890,7 +893,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             limitations: [
               "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
               "Variable, subscription, digital, and bundle products are reported as unsupported. External and grouped products have no supported SKU and cannot be imported by the simple-product importer.",
-              "Product and variation attributes, GTIN, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
+              "Product and variation attributes, nonnumeric GTIN formats, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
             ],
           };

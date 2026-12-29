@@ -2,6 +2,7 @@ import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import { catalogCurrencies } from "./collections/index.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 import {
   decodeWooCsvDescription,
@@ -21,6 +22,7 @@ export type ProductCsvImportRow = Readonly<{
   name: string;
   slug?: string;
   mpn: string;
+  gtin?: string;
   published: boolean;
   virtual: boolean;
   currency: (typeof catalogCurrencies)[number];
@@ -121,6 +123,7 @@ const SUPPORTED_FIELDS = new Set([
   "Name",
   "TanCommerce slug",
   "MPN",
+  "GTIN, UPC, EAN, or ISBN",
   "SKU",
   "Type",
   "Published",
@@ -150,7 +153,6 @@ const SUPPORTED_FIELDS = new Set([
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
-  "GTIN, UPC, EAN, or ISBN",
   "Is featured?",
   "Short description",
   "Purchase note",
@@ -623,6 +625,14 @@ export function parseProductCsvImport(
     }
 
     const sku = get("SKU").trim();
+    const gtin = get("GTIN, UPC, EAN, or ISBN").trim();
+    if (gtin && !posBarcodeSchema.safeParse(gtin).success) {
+      errors.push({
+        row: record.row,
+        field: "GTIN, UPC, EAN, or ISBN",
+        message: "Use a numeric GTIN of 8, 12, 13 or 14 digits.",
+      });
+    }
     const name = get("Name").trim();
     const slug = get("TanCommerce slug").trim();
     if (slug && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 96)) {
@@ -964,6 +974,7 @@ export function parseProductCsvImport(
         name,
         ...(slug ? { slug } : null),
         mpn: get("MPN"),
+        ...(values.has("GTIN, UPC, EAN, or ISBN") ? { gtin } : null),
         published,
         virtual: productType.virtual,
         currency: rowCurrency,
