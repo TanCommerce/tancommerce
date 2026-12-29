@@ -10,7 +10,7 @@ import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { afterEach, expect, it } from "vite-plus/test";
 import { z } from "zod";
-import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { calculateCheckoutTax, createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { minMaxQuantity, minMaxQuantityCms } from "../../min-max-quantity/src/index.ts";
 import { minMaxQuantityDefinition } from "../../min-max-quantity/src/definition.ts";
 
@@ -40,7 +40,11 @@ afterEach(async () => {
   }
 });
 
-function op(name: string, input: Record<string, string | number>, method: "GET" | "POST") {
+function op(
+  name: string,
+  input: Record<string, string | number | { country: string }>,
+  method: "GET" | "POST",
+) {
   const url = new URL(`/api/cms/v1/ops/${name}`, "https://shop.example");
   if (method === "GET") {
     url.searchParams.set("input", JSON.stringify(input));
@@ -591,6 +595,9 @@ it("enforces order quantity limits and private product exclusions through checko
 
 it("enforces order merchandise-value limits with server prices, currency, and product exclusions", async () => {
   dataDir = await mkdtemp(join(tmpdir(), "order-value-rules-"));
+  let taxRateBps = 1000;
+  let resolution: "valid" | "missing" | "duplicate" = "valid";
+  let checkoutCountry: string | undefined;
   const definition = createTancommerceDefinition({ cart: true });
   defineCms(
     defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
@@ -601,7 +608,36 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
         tancommerce({
           definition,
           resolveCartOwner: () => "shopper",
-          validationExtensions: [minMaxQuantity()],
+          validationExtensions: [
+            minMaxQuantity({
+              resolveOrderValue: async ({ items, stage, checkoutDestination }) => {
+                if (stage === "checkout") {
+                  checkoutCountry = checkoutDestination?.country;
+                }
+                if (resolution === "missing") {
+                  return null;
+                }
+                const tax = calculateCheckoutTax({
+                  items: items.map((item) => ({
+                    variantId: item.variantId,
+                    lineSubtotal: item.unitAmount * item.quantity,
+                    taxClass: "",
+                    taxStatus: "taxable",
+                  })),
+                  taxClassSlugs: [],
+                  rates: [{ id: "us", country: "US", priority: 1, rateBps: taxRateBps }],
+                  destination: { country: checkoutDestination?.country ?? "US" },
+                  priceBasis: "exclusive",
+                  shipping: { amount: 0, taxClass: { mode: "none" } },
+                });
+                return tax.lines.map((line, index) => ({
+                  variantId: resolution === "duplicate" ? items[0].variantId : line.variantId,
+                  currency: items[index].currency,
+                  amount: line.grossAmount,
+                }));
+              },
+            }),
+          ],
         }),
         minMaxQuantityCms(),
       ],
@@ -626,8 +662,8 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
   }
   await commitDocument("quantity_rule", "order-rule", {
     title: "Order merchandise value rules",
-    minOrderValue: 1500,
-    maxOrderValue: 2000,
+    minOrderValue: 1650,
+    maxOrderValue: 2200,
     orderValueCurrency: "USD",
     rules: [
       {
@@ -640,7 +676,7 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
   });
 
   expect(await (await op("tancommerceGetOrderQuantityRule", {}, "GET")).json()).toEqual({
-    result: { min: null, max: null, minValue: 1500, maxValue: 2000, currency: "USD" },
+    result: { min: null, max: null, minValue: 1650, maxValue: 2200, currency: "USD" },
   });
   const forgedPrice = await op(
     "tancommerceSetCartItem",
@@ -662,7 +698,7 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
     error: {
       details: {
         reason: "MIN_ORDER_VALUE",
-        issues: [{ code: "MIN_ORDER_VALUE", limit: 1500, currency: "USD" }],
+        issues: [{ code: "MIN_ORDER_VALUE", limit: 1650, currency: "USD" }],
       },
     },
   });
@@ -676,10 +712,33 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
   const reviewedVersion = z
     .object({ result: z.object({ version: z.string() }) })
     .parse(await atValueBoundary.json()).result.version;
+  expect(
+    (await op("tancommerceSetCheckoutDestination", { destination: { country: "US" } }, "POST"))
+      .status,
+  ).toBe(200);
+  expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(200);
+  expect(checkoutCountry).toBe("US");
+  taxRateBps = 900;
+  const changedTaxQuote = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  const changedTaxVersion = z
+    .object({ result: z.object({ version: z.string() }) })
+    .parse(await changedTaxQuote.json()).result.version;
+  expect(changedTaxVersion).not.toBe(reviewedVersion);
+  taxRateBps = 1000;
+  for (const invalid of ["missing", "duplicate"] as const) {
+    resolution = invalid;
+    const unavailable = await op("tancommerceGetCheckoutQuote", {}, "GET");
+    expect(unavailable.status).toBe(409);
+    expect(await unavailable.json()).toMatchObject({
+      error: { details: { reason: "ORDER_VALUE_UNAVAILABLE" } },
+    });
+  }
+  resolution = "valid";
+
   await commitDocument("quantity_rule", "order-rule", {
     title: "Changed order merchandise value rules",
-    minOrderValue: 1500,
-    maxOrderValue: 2500,
+    minOrderValue: 1650,
+    maxOrderValue: 2750,
     orderValueCurrency: "USD",
     rules: [
       {
@@ -698,8 +757,8 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
   expect(updatedVersion).not.toBe(reviewedVersion);
   await commitDocument("quantity_rule", "order-rule", {
     title: "Order merchandise value rules",
-    minOrderValue: 1500,
-    maxOrderValue: 2000,
+    minOrderValue: 1650,
+    maxOrderValue: 2200,
     orderValueCurrency: "USD",
     rules: [
       {
@@ -720,14 +779,14 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
     error: {
       details: {
         reason: "MAX_ORDER_VALUE",
-        issues: [{ code: "MAX_ORDER_VALUE", limit: 2000, currency: "USD" }],
+        issues: [{ code: "MAX_ORDER_VALUE", limit: 2200, currency: "USD" }],
       },
     },
   });
 
   await commitDocument("quantity_rule", "order-rule", {
     title: "Mismatched order merchandise value currency",
-    minOrderValue: 1500,
+    minOrderValue: 1650,
     orderValueCurrency: "EUR",
     rules: [],
     published: false,
@@ -744,7 +803,7 @@ it("enforces order merchandise-value limits with server prices, currency, and pr
   });
   await commitDocument("quantity_rule", "order-rule", {
     title: "Missing order value currency",
-    minOrderValue: 1500,
+    minOrderValue: 1650,
     orderValueCurrency: "",
     rules: [],
     published: false,

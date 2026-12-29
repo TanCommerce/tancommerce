@@ -127,23 +127,32 @@ describe("quantity rules", () => {
         variantId: "shirt-red",
         quantity: 2,
         unitAmount: 2500,
+        orderValueAmount: 5500,
         currency: "USD",
       },
-      { productId: "mug", variantId: "mug-white", quantity: 1, unitAmount: 1000, currency: "USD" },
+      {
+        productId: "mug",
+        variantId: "mug-white",
+        quantity: 1,
+        unitAmount: 1000,
+        orderValueAmount: 1100,
+        currency: "USD",
+      },
       {
         productId: "gift-wrap",
         variantId: "wrap",
         quantity: 1,
         unitAmount: 9000,
+        orderValueAmount: 9900,
         currency: "USD",
       },
     ];
-    const orderRule = { minValue: 6000, maxValue: 6000, currency: "USD" };
+    const orderRule = { minValue: 6600, maxValue: 6600, currency: "USD" };
 
     expect(evaluateQuantityRules(rules, items, "checkout", orderRule)).toEqual([]);
     expect(evaluateQuantityRules(rules, items.slice(0, 1), "cart", orderRule)).toEqual([]);
     expect(evaluateQuantityRules(rules, items.slice(0, 1), "checkout", orderRule)).toMatchObject([
-      { code: "MIN_ORDER_VALUE", scope: "order", limit: 6000, currency: "USD" },
+      { code: "MIN_ORDER_VALUE", scope: "order", limit: 6600, currency: "USD" },
     ]);
     expect(
       evaluateQuantityRules(
@@ -152,7 +161,15 @@ describe("quantity rules", () => {
         "cart",
         orderRule,
       ),
-    ).toMatchObject([{ code: "MAX_ORDER_VALUE", scope: "order", limit: 6000, currency: "USD" }]);
+    ).toMatchObject([{ code: "MAX_ORDER_VALUE", scope: "order", limit: 6600, currency: "USD" }]);
+    expect(
+      evaluateQuantityRules(
+        rules,
+        [{ ...items[0], orderValueAmount: undefined }],
+        "checkout",
+        orderRule,
+      ),
+    ).toMatchObject([{ code: "ORDER_VALUE_UNAVAILABLE", scope: "order" }]);
     expect(
       evaluateQuantityRules(rules, [{ ...items[0], currency: "EUR" }], "checkout", orderRule),
     ).toMatchObject([{ code: "ORDER_VALUE_UNAVAILABLE", scope: "order" }]);
@@ -165,6 +182,7 @@ describe("quantity rules", () => {
             variantId: "bulk-variant",
             quantity: 2,
             unitAmount: Number.MAX_SAFE_INTEGER,
+            orderValueAmount: Number.MAX_SAFE_INTEGER + 1,
             currency: "USD",
           },
         ],
