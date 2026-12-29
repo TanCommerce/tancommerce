@@ -1,5 +1,4 @@
 ---
-"@tancommerce/starter": patch
 "tancommerce": patch
 "@tancommerce/min-max-quantity": patch
 ---
