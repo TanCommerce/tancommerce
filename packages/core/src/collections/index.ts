@@ -4236,10 +4236,22 @@ export const customerCollection = defineCollection({
   label: "Customers",
   titleField: "email",
   access: { ...privateCommerceAccess },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Customer records must remain unpublished.");
+      }
+    },
+  },
   fields: [
-    { name: "email", label: "Email", type: "email", required: true },
-    { name: "name", label: "Name", type: "text" },
-    { name: "stripeCustomerId", label: "Stripe Customer ID", type: "text" },
+    { name: "email", label: "Email", type: "email", required: true, access: staffOnlyFieldAccess },
+    { name: "name", label: "Name", type: "text", access: staffOnlyFieldAccess },
+    {
+      name: "stripeCustomerId",
+      label: "Stripe Customer ID",
+      type: "text",
+      access: staffOnlyFieldAccess,
+    },
   ],
 });
 

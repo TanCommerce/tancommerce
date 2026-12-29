@@ -42,6 +42,7 @@ import {
   commerceWebhookDeliveryCollection,
   couponCollection,
   productCollection,
+  customerCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -129,6 +130,14 @@ export function tancommerce(options: TanCommerceOptions = {}) {
   ) {
     throw new Error(
       "Commerce webhooks require the checkout-enabled definition and delivery collection.",
+    );
+  }
+  if (
+    options.commerceWebhooks?.customerEvents &&
+    !marketplacePolicyCollections.has(customerCollection.name)
+  ) {
+    throw new Error(
+      "Customer webhooks require the private customer collection in the TanCommerce definition.",
     );
   }
   if (hasCart !== Boolean(options.resolveCartOwner)) {

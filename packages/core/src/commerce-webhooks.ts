@@ -2,13 +2,15 @@ import { createHash } from "node:crypto";
 import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-core";
 import { z } from "zod";
-import { couponCollection, productCollection } from "./collections/index.ts";
+import { couponCollection, customerCollection, productCollection } from "./collections/index.ts";
 import type { OrderWebhookOptions } from "./order-webhooks.ts";
 import { dispatchWebhookSubscriptions, parseWebhookSubscriptions } from "./webhook-dispatch.ts";
-import { catalogWebhookTopics } from "./webhook-delivery.ts";
+import { commerceWebhookTopics } from "./webhook-delivery.ts";
 
-export type CommerceWebhookTopic = (typeof catalogWebhookTopics)[number];
+export type CommerceWebhookTopic = (typeof commerceWebhookTopics)[number];
 export type CommerceWebhookOptions = {
+  /** Enable private CMS customer record events only with an explicit customer definition. */
+  customerEvents?: boolean;
   /** Authorize the event and resource for the store, including deleted resources. */
   resolveSubscriptions: (input: {
     storeId: string;
@@ -32,6 +34,7 @@ const topics = [
   { resource: "product", collection: productCollection.name },
   { resource: "coupon", collection: couponCollection.name },
 ] as const;
+const customerTopic = { resource: "customer", collection: customerCollection.name } as const;
 const actions = ["created", "updated", "deleted"] as const;
 const eventSchema = z.object({
   id: z.string().min(1).max(256),
@@ -48,11 +51,12 @@ export async function deliverCommerceWebhook(
   options: CommerceWebhookOptions,
 ) {
   const parsed = eventSchema.safeParse(event);
-  if (!parsed.success || !catalogWebhookTopics.includes(topic)) {
+  if (!parsed.success || !commerceWebhookTopics.includes(topic)) {
     return;
   }
   const [resource, action] = topic.split(".");
-  const expected = topics.find((entry) => entry.resource === resource);
+  const enabledTopics = options.customerEvents ? [...topics, customerTopic] : topics;
+  const expected = enabledTopics.find((entry) => entry.resource === resource);
   if (
     !expected ||
     parsed.data.collection !== expected.collection ||
@@ -97,7 +101,8 @@ export function commerceWebhookEventHandlers(
   options: CommerceWebhookOptions,
 ): Array<EventHandlerDefinition> {
   const suffix = createHash("sha256").update(storeId).digest("hex").slice(0, 12);
-  return topics.flatMap(({ resource, collection }) =>
+  const enabledTopics = options.customerEvents ? [...topics, customerTopic] : topics;
+  return enabledTopics.flatMap(({ resource, collection }) =>
     actions.map((action) => {
       const topic: CommerceWebhookTopic = `${resource}.${action}`;
       return defineEventHandler({
