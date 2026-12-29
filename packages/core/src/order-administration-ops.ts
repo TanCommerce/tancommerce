@@ -15,6 +15,10 @@ import type { OrderAdministrationConfig, OrderStatus } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
 import { serializeOrderLinesCsv, serializeOrderSummariesCsv } from "./order-summary-csv.ts";
 import { bulkOrderFulfillmentInput, runBulkOrderFulfillment } from "./bulk-order-fulfillment.ts";
+import {
+  bulkDownloadRegenerationInput,
+  runBulkDownloadRegeneration,
+} from "./bulk-download-regeneration.ts";
 
 import {
   markAuthorizedStoreOrderFulfilled,
@@ -80,6 +84,7 @@ import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 import {
   listAuthorizedAdminDownloadGrants,
+  regenerateAuthorizedAdminDownloadPermissions,
   setAuthorizedAdminDownloadAccess,
 } from "./download-entitlements.ts";
 
@@ -4177,6 +4182,51 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           orderId,
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceBulkRegenerateAdminDownloadPermissions",
+      method: "POST",
+      access: "public",
+      description:
+        "Replace current download permissions for up to 25 individually authorized orders.",
+      input: bulkDownloadRegenerationInput,
+      async run(input, context) {
+        const staff = requireStaffDownloadAccess(context);
+        if (!storeId || !staff.session.user?.id) {
+          throw new CmsError("Store download access is not configured.", "NOT_CONFIGURED");
+        }
+        const staffId = staff.session.user.id;
+        return runBulkDownloadRegeneration(input, (orderId) =>
+          regenerateAuthorizedAdminDownloadPermissions({
+            orderId,
+            storeId,
+            staffId,
+            confirmReplace: true,
+            authorize: ({ transaction, orderId }) =>
+              config.authorize({ ...staff, transaction, orderId }),
+          }),
+        );
+      },
+    }),
+    defineOp({
+      name: "tancommerceRegenerateAdminDownloadPermissions",
+      method: "POST",
+      access: "public",
+      description: "Replace an eligible order's download permissions with current product files.",
+      input: z.strictObject({ orderId: idSchema, confirmReplace: z.literal(true) }),
+      async run(input, context) {
+        const staff = requireStaffDownloadAccess(context);
+        if (!storeId || !staff.session.user?.id) {
+          throw new CmsError("Store download access is not configured.", "NOT_CONFIGURED");
+        }
+        return regenerateAuthorizedAdminDownloadPermissions({
+          ...input,
+          storeId,
+          staffId: staff.session.user.id,
+          authorize: ({ transaction, orderId }) =>
+            config.authorize({ ...staff, transaction, orderId }),
         });
       },
     }),

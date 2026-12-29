@@ -8,9 +8,16 @@ import {
   downloadDeliveryEventCollection,
   downloadGrantCollection,
   orderCollection,
+  productCollection,
+  productVariantCollection,
 } from "./collections/index.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
+import {
+  checkoutDownloadSnapshotSchema,
+  parseDigitalDownloadSettings,
+} from "./download-settings.ts";
+import { downloadGrantId, issueDownloadGrants } from "./download-grants.ts";
+import { hasMarketplaceState } from "./marketplace-state.ts";
 import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
 import type { GuestOrderRecoveryOptions } from "./types.ts";
 
@@ -211,6 +218,11 @@ export async function listAuthorizedAdminDownloadGrants(input: {
     });
     return page.items
       .filter((row) => !row.deletedAt)
+      .filter((row) => {
+        const grant = grantSchema.safeParse(row.doc);
+        // Retired permissions remain private audit records after regeneration.
+        return !grant.success || !grant.data.revokedAt || belongsToOrder(grant.data, snapshot);
+      })
       .map((row) => {
         const grant = grantSchema.safeParse(row.doc);
         const revision = z.int().positive().safeParse(row.doc._revision);
@@ -233,6 +245,220 @@ export async function listAuthorizedAdminDownloadGrants(input: {
           revision: revision.data,
         };
       });
+  });
+}
+
+/**
+ * Replace the order's download snapshot with current files for purchased lines.
+ * Existing usage, expiry and revocation are retained.
+ */
+export async function regenerateAuthorizedAdminDownloadPermissions(input: {
+  storeId: string;
+  orderId: string;
+  staffId: string;
+  confirmReplace: true;
+  authorize: (value: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const staffId = z.string().min(1).max(256).parse(input.staffId);
+  if (input.confirmReplace !== true) {
+    throw new CmsError("Confirm replacement of download permissions.", "BAD_REQUEST");
+  }
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const { order, snapshot } = await authorizedDownloadOrder(transaction, input);
+    const attempt = await transaction.getDocument(checkoutAttemptCollection.name, input.orderId);
+    if (
+      !attempt ||
+      attempt.deletedAt ||
+      hasMarketplaceState(attempt.doc) ||
+      hasMarketplaceState(order.doc) ||
+      order.doc.salesChannel === "pos" ||
+      !orderAllowsDownloads(order.doc) ||
+      !["paid", "processing", "fulfilled"].includes(String(order.doc.status)) ||
+      (typeof order.doc.refundedAmount === "number" && order.doc.refundedAmount > 0) ||
+      (order.doc.refundLedger !== undefined &&
+        order.doc.refundLedger !== null &&
+        (typeof order.doc.refundLedger !== "object" ||
+          Array.isArray(order.doc.refundLedger) ||
+          Object.keys(order.doc.refundLedger).length > 0)) ||
+      attempt.doc.paymentStatus !== order.doc.paymentStatus
+    ) {
+      throw new CmsError("This order cannot regenerate download permissions.", "CONFLICT");
+    }
+    const items = z
+      .array(
+        z.object({
+          productId: z.string().min(1).max(256),
+          variantId: z.string().min(1).max(256),
+          quantity: z.int().positive().safe(),
+        }),
+      )
+      .max(100)
+      .safeParse(order.doc.items);
+    if (
+      !items.success ||
+      !items.data.length ||
+      new Set(items.data.map((line) => line.variantId)).size !== items.data.length
+    ) {
+      throw new CmsError("Order download data is inconsistent.", "CONFLICT");
+    }
+    const next: Array<CheckoutDownloadSnapshot> = [];
+    if (!transaction.lockCollection) {
+      throw new CmsError("Download regeneration requires storage locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(productCollection.name);
+    await transaction.lockCollection(productVariantCollection.name);
+    await transaction.lockCollection(downloadGrantCollection.name);
+    await transaction.lockCollection(downloadDeliveryEventCollection.name);
+    for (const line of items.data) {
+      const product = await transaction.getDocument(productCollection.name, line.productId);
+      const variant = await transaction.getDocument(productVariantCollection.name, line.variantId);
+      if (
+        !product ||
+        product.deletedAt ||
+        product.doc.published !== true ||
+        !variant ||
+        variant.deletedAt ||
+        variant.doc.published !== true ||
+        variant.doc.isActive === false ||
+        variant.doc.product !== line.productId
+      ) {
+        throw new CmsError("A purchased product is unavailable.", "CONFLICT");
+      }
+      const productSettings = parseDigitalDownloadSettings(product.doc);
+      const variantSettings = parseDigitalDownloadSettings(variant.doc);
+      if (!productSettings || !variantSettings) {
+        throw new CmsError("Product download settings are invalid.", "CONFLICT");
+      }
+      const settings =
+        product.doc.productType === "bundle"
+          ? { files: [], downloadLimit: 0, expiryDays: 0 }
+          : product.doc.productType === "variable" || variantSettings.files.length > 0
+            ? variantSettings
+            : productSettings;
+      if (settings.files.length) {
+        next.push({ ...line, ...settings });
+      }
+    }
+    if (next.reduce((count, line) => count + line.files.length, 0) > 100) {
+      throw new CmsError("Order download settings exceed the supported limit.", "CONFLICT");
+    }
+    const expected = new Map(
+      next.flatMap((line) =>
+        line.files.map(
+          (file) =>
+            [downloadGrantId(input.orderId, line.variantId, file.assetId), { line, file }] as const,
+        ),
+      ),
+    );
+    const page = await transaction.queryDocuments({
+      collections: [downloadGrantCollection.name],
+      where: [{ field: "order", value: input.orderId, scalar: true }],
+      limit: 101,
+    });
+    if (
+      page.total > 100 ||
+      page.items.length > 100 ||
+      new Set([...page.items.map((row) => row.id), ...expected.keys()]).size > 100
+    ) {
+      throw new CmsError("Order download history exceeds the supported limit.", "CONFLICT");
+    }
+    let retained = 0;
+    let revoked = 0;
+    const existingIds = new Set<string>();
+    for (const row of page.items) {
+      const grant = grantSchema.safeParse(row.doc);
+      if (
+        !grant.success ||
+        row.deletedAt ||
+        grant.data.order !== input.orderId ||
+        row.id !== downloadGrantId(input.orderId, grant.data.variantId, grant.data.assetId) ||
+        (!grant.data.revokedAt && !belongsToOrder(grant.data, snapshot)) ||
+        !items.data.some(
+          (item) =>
+            item.productId === grant.data.productId && item.variantId === grant.data.variantId,
+        )
+      ) {
+        throw new CmsError("Order download history is inconsistent.", "CONFLICT");
+      }
+      existingIds.add(row.id);
+      const current = expected.get(row.id);
+      if (
+        current &&
+        (current.line.productId !== grant.data.productId ||
+          current.file.name !== grant.data.fileName)
+      ) {
+        throw new CmsError("A download identity changed. Use a new asset ID.", "CONFLICT");
+      }
+      const revision = z.int().positive().parse(row.doc._revision);
+      if (current) {
+        retained++;
+        if (grant.data.downloadLimit !== current.line.downloadLimit) {
+          await commitDocument(
+            downloadGrantCollection.name,
+            row.id,
+            {
+              ...row.doc,
+              downloadLimit: current.line.downloadLimit,
+              published: false,
+            },
+            {
+              ctx: context,
+              actor: `tancommerce-download-regenerate:${staffId}`,
+              expectedRevision: revision,
+              expectedPendingVersion: 0,
+            },
+          );
+        }
+      } else if (!grant.data.revokedAt) {
+        revoked++;
+        await commitDocument(
+          downloadGrantCollection.name,
+          row.id,
+          {
+            ...row.doc,
+            revokedAt: new Date().toISOString(),
+            published: false,
+          },
+          {
+            ctx: context,
+            actor: `tancommerce-download-regenerate:${staffId}`,
+            expectedRevision: revision,
+            expectedPendingVersion: 0,
+          },
+        );
+      }
+    }
+    for (const id of expected.keys()) {
+      if (!existingIds.has(id)) {
+        const existing = await transaction.getDocument(downloadGrantCollection.name, id);
+        const deliveries = await transaction.queryDocuments({
+          collections: [downloadDeliveryEventCollection.name],
+          where: [{ field: "grantId", value: id, scalar: true }],
+          limit: 1,
+        });
+        if (existing || deliveries.total > 0 || deliveries.items.length > 0) {
+          throw new CmsError("Download history requires manual review.", "CONFLICT");
+        }
+      }
+    }
+    await issueDownloadGrants(transaction, input.orderId, next);
+    await commitDocument(
+      orderCollection.name,
+      input.orderId,
+      {
+        ...order.doc,
+        downloadSnapshot: next,
+        published: false,
+      },
+      {
+        ctx: context,
+        actor: `tancommerce-download-regenerate:${staffId}`,
+        expectedRevision: z.int().positive().parse(order.doc._revision),
+        expectedPendingVersion: 0,
+      },
+    );
+    return { status: "regenerated" as const, created: expected.size - retained, retained, revoked };
   });
 }
 

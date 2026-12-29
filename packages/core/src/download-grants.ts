@@ -7,7 +7,7 @@ import { checkoutDownloadSnapshotSchema } from "./download-settings.ts";
 
 const context = systemContext("issue order-linked digital download entitlements");
 
-function grantId(orderId: string, variantId: string, assetId: string) {
+export function downloadGrantId(orderId: string, variantId: string, assetId: string) {
   const digest = createHash("sha256")
     .update(JSON.stringify([orderId, variantId, assetId]))
     .digest("hex");
@@ -32,7 +32,7 @@ export async function issueDownloadGrants(
   const issued: Array<string> = [];
   for (const snapshot of parsed.data) {
     for (const file of snapshot.files) {
-      const id = grantId(orderId, snapshot.variantId, file.assetId);
+      const id = downloadGrantId(orderId, snapshot.variantId, file.assetId);
       const existing = await transaction.getDocument(downloadGrantCollection.name, id);
       const expiresAt =
         snapshot.expiryDays > 0

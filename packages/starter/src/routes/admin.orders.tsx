@@ -13,6 +13,7 @@ import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
 import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
 import { AdminDownloadAccess, adminDownloadGrantsSchema } from "../admin-download-access.tsx";
+import { AdminBulkDownloadRegeneration } from "../admin-bulk-download-regeneration.tsx";
 
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
@@ -1483,6 +1484,15 @@ function AdminOrders() {
                   <p>Select up to 25 eligible orders on this page.</p>
                 </div>
               ) : null}
+              {canCompleteOrders && (
+                <AdminBulkDownloadRegeneration
+                  orders={result.page.items.filter(
+                    (item) =>
+                      ["processing", "paid", "fulfilled"].includes(item.status) &&
+                      ["paid", "no_payment_required"].includes(item.paymentStatus),
+                  )}
+                />
+              )}
               {bulkMessage && <p role="status">{bulkMessage}</p>}
               <AdminDataTable
                 caption="Authorized store orders"
@@ -1753,6 +1763,11 @@ function AdminOrders() {
                     orderId={result.detail.orderId}
                     grants={result.downloadGrants}
                     canEdit={canCompleteOrders}
+                    canRegenerate={
+                      canCompleteOrders &&
+                      ["processing", "paid", "fulfilled"].includes(result.detail.status) &&
+                      ["paid", "no_payment_required"].includes(result.detail.paymentStatus)
+                    }
                   />
                 ) : (
                   <p role="status">Download access details are unavailable.</p>
