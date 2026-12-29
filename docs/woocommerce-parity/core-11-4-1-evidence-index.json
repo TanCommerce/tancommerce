@@ -30,6 +30,7 @@
         "m02-m03-catalog-local-evidence.md",
         "m02-product-merchandising.md",
         "m02-product-purchase-notes.md",
+        "m02-non-variant-product-csv-import.md",
         "m02-product-customs.md"
       ],
       "remainingGaps": "Featured flags, short descriptions, purchase notes and customs fields have bounded local evidence. Independent host and released-artifact checks remain open.",
@@ -49,8 +50,12 @@
       "acceptance": "A grouping links purchasable child products and supports quantities; unavailable child is not silently purchased.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-grouped-cart.md", "m02-grouped-product-csv-export.md"],
-      "remainingGaps": "Grouped cart selection and bounded child-SKU export are locally covered. Grouped CSV import, stable group SKUs, host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m02-grouped-cart.md",
+        "m02-grouped-product-csv-export.md",
+        "m02-non-variant-product-csv-import.md"
+      ],
+      "remainingGaps": "Grouped cart selection and bounded stable-SKU CSV import and export are locally covered. Host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -70,9 +75,10 @@
       "evidenceFiles": [
         "m02-external-price-preview.md",
         "m02-external-sale-pricing.md",
-        "m02-external-product-csv-export.md"
+        "m02-external-product-csv-export.md",
+        "m02-non-variant-product-csv-import.md"
       ],
-      "remainingGaps": "External destination and bounded CSV export are locally covered. External CSV import, stable external SKUs, host and released-artifact evidence remain open.",
+      "remainingGaps": "External destination and bounded stable-SKU CSV import and export are locally covered. Host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -418,7 +424,7 @@
         "m02-product-purchase-notes.md",
         "m02-product-customs.md"
       ],
-      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Other product types, media, custom metadata, host and release checks remain open.",
+      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports are locally covered. Other product types, media, custom metadata, host and release checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

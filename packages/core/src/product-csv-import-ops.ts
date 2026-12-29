@@ -35,6 +35,7 @@ type ImportCheck = Readonly<{
   warnings: Array<ProductCsvImportIssue>;
   skipped: Set<string>;
   matches: Map<string, { product: Document; variant: Document }>;
+  nonVariantMatches: Map<string, Document>;
 }>;
 
 async function requireStaff(context: CmsOpContext, write: boolean) {
@@ -189,6 +190,7 @@ async function checkImport(
       warnings: [],
       skipped: new Set(),
       matches: new Map(),
+      nonVariantMatches: new Map(),
     };
   }
   const [productRows, variantRows, shippingClassRows, taxClasses] = await Promise.all([
@@ -229,6 +231,7 @@ async function checkImport(
   const warnings: Array<ProductCsvImportIssue> = [];
   const skipped = new Set<string>();
   const matches = new Map<string, { product: Document; variant: Document }>();
+  const nonVariantMatches = new Map<string, Document>();
 
   for (const row of parsed.rows) {
     if (row.taxClass && !taxClasses.has(row.taxClass)) {
@@ -253,6 +256,60 @@ async function checkImport(
       if (name.length === 0) {
         errors.push(issue(row.row, "Tags", "Tag names must not be empty."));
       }
+    }
+    if (row.productType !== "simple") {
+      const parents = productRows.filter((product) => product.doc.sku === row.sku);
+      const variants = skuIndex.get(row.sku) ?? [];
+      const parent = parents[0];
+      if (
+        row.slug &&
+        productIdsBySlug.has(row.slug) &&
+        [...(productIdsBySlug.get(row.slug) ?? [])].some((id) => id !== parent?.id)
+      ) {
+        errors.push(
+          issue(row.row, "TanCommerce slug", "This slug belongs to another stored product."),
+        );
+      }
+      if (
+        parent &&
+        !row.present.includes("Sale price") &&
+        parent.doc.externalSalePriceEnabled === true &&
+        (!row.externalPriceEnabled ||
+          typeof parent.doc.externalSalePriceCents !== "string" ||
+          Number(parent.doc.externalSalePriceCents) >= row.regularPriceCents)
+      ) {
+        errors.push(
+          issue(
+            row.row,
+            "Sale price",
+            "Supply a valid sale price or clear it when changing the display price.",
+          ),
+        );
+      }
+      if (
+        parents.length > 1 ||
+        variants.length ||
+        (parent &&
+          (parent.doc.productType !== row.productType ||
+            (variantsByProduct.get(parent.id)?.length ?? 0) > 0))
+      ) {
+        errors.push(
+          issue(row.row, "SKU", "SKU must identify one matching product without variants."),
+        );
+      } else if (parent && !updateExisting) {
+        skipped.add(row.sku);
+      } else if (parent) {
+        nonVariantMatches.set(row.sku, parent);
+      }
+      for (const childSku of row.groupedProducts ?? []) {
+        const incoming = parsed.rows.find((candidate) => candidate.sku === childSku);
+        if (incoming && incoming.productType !== "simple") {
+          errors.push(
+            issue(row.row, "Grouped products", "Grouped children must be simple products."),
+          );
+        }
+      }
+      continue;
     }
     if (parentSkus.has(row.sku)) {
       errors.push(issue(row.row, "SKU", "This SKU belongs to a variable parent product."));
@@ -325,6 +382,10 @@ async function checkImport(
         const productId = candidates[0]?.doc.product;
         const product = typeof productId === "string" ? products.get(productId) : undefined;
         if (candidates.length === 0 && incomingSkus.has(sku)) {
+          if (parsed.rows.find((candidate) => candidate.sku === sku)?.productType === "simple") {
+            continue;
+          }
+          errors.push(issue(row.row, field, `Linked SKU "${sku}" must identify a simple product.`));
           continue;
         }
         if (candidates.length === 0 && !parentSkus.has(sku)) {
@@ -355,6 +416,29 @@ async function checkImport(
           ),
         );
         delete resolved[key];
+      }
+    }
+    for (const sku of row.groupedProducts ?? []) {
+      const incoming = parsed.rows.find((candidate) => candidate.sku === sku);
+      const candidates = skuIndex.get(sku) ?? [];
+      const productId = candidates[0]?.doc.product;
+      const product = typeof productId === "string" ? products.get(productId) : undefined;
+      if (incoming && !candidates.length && incoming.productType === "simple") {
+        continue;
+      }
+      if (
+        candidates.length !== 1 ||
+        !product ||
+        product.doc.productType !== "simple" ||
+        (variantsByProduct.get(product.id)?.length ?? 0) !== 1
+      ) {
+        errors.push(
+          issue(
+            row.row,
+            "Grouped products",
+            `Child SKU "${sku}" must identify one simple product.`,
+          ),
+        );
       }
     }
     return resolved;
@@ -391,9 +475,9 @@ async function checkImport(
   }
 
   if (errors.length > 0) {
-    return { rows: [], errors, warnings, skipped, matches };
+    return { rows: [], errors, warnings, skipped, matches, nonVariantMatches };
   }
-  return { rows, errors, warnings, skipped, matches };
+  return { rows, errors, warnings, skipped, matches, nonVariantMatches };
 }
 
 function extensionFieldsForRow(
@@ -526,7 +610,7 @@ function mergeExistingProduct(
     doc.mpn = row.mpn;
   }
   if (present.has("Type")) {
-    doc.productType = "simple";
+    doc.productType = row.productType;
     doc.virtual = row.virtual;
   }
   if (present.has("Description")) {
@@ -669,7 +753,8 @@ function newProduct(
     title: row.name,
     ...(row.slug ? { slug: row.slug } : null),
     mpn: row.mpn,
-    productType: "simple",
+    productType: row.productType,
+    ...(row.productType !== "simple" ? { sku: row.sku } : null),
     published: row.published,
     catalogVisibility: row.catalogVisibility ?? "visible",
     description: row.description ?? "",
@@ -695,6 +780,41 @@ function newProduct(
     menuOrder: row.menuOrder ?? 0,
     costCents: row.costCents ?? 0,
   };
+}
+
+function applyNonVariantFields(doc: ProductDocument, row: ProductCsvImportRow) {
+  const present = new Set(row.present);
+  doc.productType = row.productType;
+  doc.sku = row.sku;
+  if (row.productType === "grouped") {
+    return doc;
+  }
+  if (present.has("External URL")) {
+    doc.externalUrl = row.externalUrl ?? "";
+  }
+  if (present.has("Button text")) {
+    doc.externalButtonText = row.externalButtonText ?? "";
+  }
+  if (!row.externalPriceEnabled) {
+    doc.externalSalePriceEnabled = false;
+    doc.externalSalePriceCents = "";
+    doc.externalSaleStartsOn = "";
+    doc.externalSaleEndsOn = "";
+  }
+  doc.externalPriceEnabled = row.externalPriceEnabled ?? false;
+  doc.externalPriceCents = row.regularPriceCents;
+  doc.externalCurrency = row.externalPriceEnabled ? row.currency : "";
+  if (present.has("Sale price")) {
+    doc.externalSalePriceEnabled = row.salePriceEnabled;
+    doc.externalSalePriceCents = row.salePriceCents;
+  }
+  if (present.has("Date sale price starts")) {
+    doc.externalSaleStartsOn = row.saleStartsOn ?? "";
+  }
+  if (present.has("Date sale price ends")) {
+    doc.externalSaleEndsOn = row.saleEndsOn ?? "";
+  }
+  return doc;
 }
 
 function newVariant(row: ProductCsvImportRow, productId: string): ProductDocument {
@@ -819,31 +939,60 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
               continue;
             }
             const existing = checked.matches.get(row.sku);
+            const existingExternal = checked.nonVariantMatches.get(row.sku);
+            const existingProduct = existing?.product ?? existingExternal;
             const categories = new Array<string>();
-            if (!existing || row.present.includes("Categories")) {
+            if ((!existing && !existingExternal) || row.present.includes("Categories")) {
               for (const path of row.categories ?? []) {
                 categories.push(await ensureCategoryPath(path, categoryMap, staff, context));
               }
-            } else if (Array.isArray(existing.product.doc.categories)) {
+            } else if (Array.isArray(existingProduct?.doc.categories)) {
               categories.push(
-                ...existing.product.doc.categories.filter(
+                ...existingProduct?.doc.categories.filter(
                   (id): id is string => typeof id === "string",
                 ),
               );
             }
             const tags = new Array<string>();
-            if (!existing || row.present.includes("Tags")) {
+            if ((!existing && !existingExternal) || row.present.includes("Tags")) {
               for (const name of row.tags ?? []) {
                 tags.push(await ensureTag(name, tagMap, staff, context));
               }
-            } else if (Array.isArray(existing.product.doc.tags)) {
+            } else if (Array.isArray(existingProduct?.doc.tags)) {
               tags.push(
-                ...existing.product.doc.tags.filter((id): id is string => typeof id === "string"),
+                ...existingProduct?.doc.tags.filter((id): id is string => typeof id === "string"),
               );
             }
             const classId = row.shippingClass
               ? shippingClassId(row.shippingClass, shippingRows)
               : undefined;
+            if (row.productType !== "simple") {
+              const id = existingExternal?.id ?? `product-${crypto.randomUUID()}`;
+              const doc = applyNonVariantFields(
+                existingExternal
+                  ? mergeExistingProduct(row, existingExternal, categories, tags, classId)
+                  : newProduct(row, categories, tags, classId),
+                row,
+              );
+              await commitDocument(productCollection.name, id, doc, {
+                actor: staff.actor,
+                session: staff.session,
+                ctx: context.access,
+                expectedRevision: existingExternal
+                  ? z.int().positive().parse(existingExternal.doc._revision)
+                  : 0,
+                expectedPendingVersion: 0,
+                summary: `Imported non-variant product from CSV row ${row.row}.`,
+              });
+              await importExtensionFields({ row, productId: id, extensions, transaction, context });
+              importedIds.set(row.sku, id);
+              if (existingExternal) {
+                updated += 1;
+              } else {
+                imported += 1;
+              }
+              continue;
+            }
             if (existing) {
               importedIds.set(row.sku, existing.product.id);
               const productDoc = mergeExistingProduct(
@@ -927,7 +1076,9 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
           const linkedRows = checked.rows.filter(
             (row) =>
               !checked.skipped.has(row.sku) &&
-              (row.upsells !== undefined || row.crossSells !== undefined),
+              (row.upsells !== undefined ||
+                row.crossSells !== undefined ||
+                row.groupedProducts !== undefined),
           );
           if (linkedRows.length) {
             const [currentProducts, currentVariants] = await Promise.all([
@@ -940,7 +1091,11 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
               return skus.map((sku) => {
                 const candidates = currentBySku.get(sku) ?? [];
                 const id = candidates[0]?.doc.product;
-                if (candidates.length !== 1 || typeof id !== "string" || !currentById.has(id)) {
+                if (
+                  candidates.length !== 1 ||
+                  typeof id !== "string" ||
+                  currentById.get(id)?.doc.productType !== "simple"
+                ) {
                   throw new CmsError("A linked product changed during import.", "CONFLICT");
                 }
                 return id;
@@ -957,6 +1112,9 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
                 product.id,
                 {
                   ...product.doc,
+                  ...(row.groupedProducts !== undefined
+                    ? { groupedProducts: resolveLinks(row.groupedProducts) }
+                    : null),
                   ...(row.upsells !== undefined ? { upsells: resolveLinks(row.upsells) } : null),
                   ...(row.crossSells !== undefined
                     ? { crossSells: resolveLinks(row.crossSells) }

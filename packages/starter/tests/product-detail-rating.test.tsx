@@ -10,13 +10,14 @@ import {
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-host-fixture.ts";
 
+const { Route } = await import("../src/routes/products.$productId.tsx");
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
 it("shows only the aggregate rating and count on the product detail page", async () => {
-  const { Route } = await import("../src/routes/products.$productId.tsx");
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     product: {
       id: "mug",
@@ -49,7 +50,6 @@ it("shows only the aggregate rating and count on the product detail page", async
 });
 
 it("does not show a rating when the product has no approved reviews", async () => {
-  const { Route } = await import("../src/routes/products.$productId.tsx");
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
     product: {
       id: "plate",

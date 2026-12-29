@@ -693,22 +693,22 @@ export const productCollection = defineCollection({
     },
     {
       name: "sku",
-      label: "Parent SKU",
-      description: "Optional identifier for a variable product. Variations retain their own SKUs.",
+      label: "Product SKU",
+      description:
+        "Optional identifier for variable, external and grouped products. Variations retain their own SKUs.",
       type: "text",
-      showWhen: { field: "productType", equals: "variable" },
       access: staffOnlyFieldAccess,
       validate(value, { doc }) {
         if (value === undefined || value === "") {
           return;
         }
         if (
-          doc.productType !== "variable" ||
+          !["variable", "external", "grouped"].includes(String(doc.productType)) ||
           typeof value !== "string" ||
           value !== value.trim() ||
           value.length > 200
         ) {
-          return "Enter a trimmed variable product SKU of at most 200 characters.";
+          return "Enter a trimmed SKU for a variable, external or grouped product, up to 200 characters.";
         }
       },
     },
