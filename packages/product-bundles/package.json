@@ -1,0 +1,43 @@
+{
+  "name": "@tancommerce/product-bundles",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TanCommerce/tancommerce.git",
+    "directory": "packages/product-bundles"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./definition": "./dist/definition.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "@types/node": "catalog:",
+    "tancommerce": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "peerDependencies": {
+    "@tanstack/cms-core": "0.1.0",
+    "tancommerce": ">=0.13.0"
+  }
+}

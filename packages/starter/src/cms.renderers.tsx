@@ -4,6 +4,7 @@ import { createTaxClassInput } from "tancommerce/admin";
 import type { TaxClassOptionLoader } from "tancommerce/admin";
 import { PrivateDownloadFilesInput } from "./private-download-files-input.tsx";
 import { ProductAddOnFieldsInput } from "./product-add-on-fields-input.tsx";
+import { ProductBundleComponentsInput } from "./product-bundle-components-input.tsx";
 
 export const queryTaxClassOptions: TaxClassOptionLoader = async ({ limit, offset, search }) => {
   const result = await listDocumentSummaries({
@@ -34,5 +35,6 @@ export const renderers = defineRenderers({
     taxClass: taxClassInput,
     privateDownloadFiles: PrivateDownloadFilesInput,
     productAddOnFields: ProductAddOnFieldsInput,
+    productBundleComponents: ProductBundleComponentsInput,
   },
 });

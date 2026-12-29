@@ -349,6 +349,7 @@ export async function loadCatalogSelection(
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped" ||
+    product.doc.productType === "bundle" ||
     record?.doc.published !== true
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
