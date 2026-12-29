@@ -35,7 +35,7 @@ const listSchema = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length),
   selections: selectionsSchema.optional(),
 });
-const listsSchema = z.array(listSchema).max(20);
+export const shopperProductListsSchema = z.array(listSchema).max(20);
 export const saveProductListSchema = z.strictObject({
   id: z.uuid().optional(),
   name: z.string().trim().min(1).max(100),
@@ -65,7 +65,7 @@ async function readLists(tx: Transaction, key: string) {
   if (!record || record.deletedAt) {
     return { record: null, lists: [] };
   }
-  const parsed = listsSchema.safeParse(record.doc.lists);
+  const parsed = shopperProductListsSchema.safeParse(record.doc.lists);
   if (!parsed.success || record.doc.ownerKey !== key) {
     throw new CmsError("Saved product lists are unavailable.", "INTERNAL");
   }
@@ -235,8 +235,8 @@ async function mutateLists<T>(
   owner: string,
   change: (
     tx: Transaction,
-    lists: z.infer<typeof listsSchema>,
-  ) => Promise<{ lists: z.infer<typeof listsSchema>; result: T }>,
+    lists: z.infer<typeof shopperProductListsSchema>,
+  ) => Promise<{ lists: z.infer<typeof shopperProductListsSchema>; result: T }>,
 ): Promise<T> {
   const storage = await getCheckoutStorage();
   const key = shopperListsKey(storeId, owner);

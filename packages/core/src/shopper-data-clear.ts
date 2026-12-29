@@ -9,8 +9,9 @@ import {
   shopperShippingAddressBookCollection,
 } from "./collections/index.ts";
 import { cartId } from "./cart-store.ts";
-import { savedCartItemsId } from "./saved-cart-items.ts";
-import { shopperListsKey } from "./shopper-product-lists.ts";
+import { savedCartItemsId, savedCartItemsSchema } from "./saved-cart-items.ts";
+import { shopperListsKey, shopperProductListsSchema } from "./shopper-product-lists.ts";
+import { savedShippingAddressBookSchema } from "./shopper-address.ts";
 
 const subjectSchema = z.strictObject({
   store: z.string().min(1).max(200),
@@ -25,12 +26,6 @@ export type ShopperSavedDataClearAuthorization = (
 ) => Promise<boolean>;
 
 const context = systemContext("clear authorized shopper saved data");
-const countsSchema = z.object({
-  lists: z.array(z.unknown()),
-  saved: z.object({ entries: z.array(z.unknown()) }),
-  book: z.object({ addresses: z.array(z.unknown()), defaultId: z.string().nullable() }),
-});
-
 async function processSavedData(
   input: ShopperSavedDataClearSubject,
   authorize: ShopperSavedDataClearAuthorization,
@@ -86,15 +81,15 @@ async function processSavedData(
       const revision = z.int().positive().parse(row.doc._revision);
       let changed: boolean;
       if (target.field === "lists") {
-        const lists = countsSchema.shape.lists.parse(row.doc.lists);
+        const lists = shopperProductListsSchema.parse(row.doc.lists);
         counts.lists = lists.length;
         changed = lists.length > 0;
       } else if (target.field === "saved") {
-        const saved = countsSchema.shape.saved.parse(row.doc.saved);
+        const saved = savedCartItemsSchema.parse(row.doc.saved);
         counts.savedItems = saved.entries.length;
         changed = saved.entries.length > 0;
       } else {
-        const book = countsSchema.shape.book.parse(row.doc.book);
+        const book = savedShippingAddressBookSchema.parse(row.doc.book);
         counts.addresses = book.addresses.length;
         changed = book.addresses.length > 0 || book.defaultId !== null;
       }

@@ -21,7 +21,7 @@ const entriesSchema = z
   .array(entrySchema)
   .max(100)
   .refine((entries) => new Set(entries.map(({ variantId }) => variantId)).size === entries.length);
-const savedSchema = z.object({ entries: entriesSchema });
+export const savedCartItemsSchema = z.object({ entries: entriesSchema });
 const context = systemContext("manage account saved cart items");
 const revisionSchema = z.int().nonnegative().safe();
 
@@ -38,7 +38,9 @@ function parseSaved(doc: unknown) {
   if (!doc) {
     return { entries: [], revision: 0 };
   }
-  const parsed = z.object({ saved: savedSchema, _revision: revisionSchema }).safeParse(doc);
+  const parsed = z
+    .object({ saved: savedCartItemsSchema, _revision: revisionSchema })
+    .safeParse(doc);
   if (!parsed.success) {
     throw new CmsError("Saved cart items are unavailable.", "INTERNAL");
   }

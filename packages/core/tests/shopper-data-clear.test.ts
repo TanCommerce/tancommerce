@@ -17,27 +17,43 @@ const deny = async () => false;
 
 it("clears only authorized current saved data and rejects stale requests", async () => {
   const subject = { store: "clear-store", owner: "shopper-a", requestId: randomUUID() };
+  const otherListId = randomUUID();
+  const addressId = randomUUID();
   const other = shopperListsKey(subject.store, "shopper-b");
   const lists = shopperListsKey(subject.store, subject.owner);
   const saved = savedCartItemsId(subject.store, subject.owner);
   const book = cartId(subject.store, subject.owner);
   await commitDocument("shopper_product_lists", lists, {
     ownerKey: lists,
-    lists: [{ name: "List" }],
+    lists: [{ id: randomUUID(), name: "List", productIds: [] }],
     published: false,
   });
   await commitDocument("shopper_product_lists", other, {
     ownerKey: other,
-    lists: [{ name: "Other" }],
+    lists: [{ id: otherListId, name: "Other", productIds: [] }],
     published: false,
   });
   await commitDocument("saved_cart_items", saved, {
     ownerKey: saved,
-    saved: { entries: [{ variantId: "v" }] },
+    saved: { entries: [{ variantId: "v", productId: "p", quantity: 1 }] },
     published: false,
   });
   await commitDocument("shopper_shipping_address_book", book, {
-    book: { addresses: [{ id: "a", address: { city: "Private" } }], defaultId: "a" },
+    book: {
+      addresses: [
+        {
+          id: addressId,
+          address: {
+            firstName: "Test",
+            lastName: "Shopper",
+            address1: "1 Street",
+            city: "Private",
+            country: "GB",
+          },
+        },
+      ],
+      defaultId: addressId,
+    },
     published: false,
   });
   await expect(previewShopperSavedDataClear(subject, deny)).rejects.toThrow("did not authorize");
@@ -47,7 +63,7 @@ it("clears only authorized current saved data and rejects stale requests", async
   await expect(clearShopperSavedData(input, deny)).rejects.toThrow("did not authorize");
   await commitDocument("shopper_product_lists", lists, {
     ownerKey: lists,
-    lists: [{ name: "Changed" }],
+    lists: [{ id: randomUUID(), name: "Changed", productIds: [] }],
     published: false,
   });
   await expect(clearShopperSavedData(input, allow)).rejects.toThrow("changed");
@@ -67,7 +83,7 @@ it("clears only authorized current saved data and rejects stale requests", async
     defaultId: null,
   });
   expect((await storage.getDocument("shopper_product_lists", other))?.doc.lists).toEqual([
-    { name: "Other" },
+    { id: otherListId, name: "Other", productIds: [] },
   ]);
   await expect(
     clearShopperSavedData({ ...subject, previewToken: fresh.previewToken }, allow),
@@ -79,7 +95,7 @@ it("binds previews to the request and serializes competing clears", async () => 
   const id = shopperListsKey(subject.store, subject.owner);
   await commitDocument("shopper_product_lists", id, {
     ownerKey: id,
-    lists: [{ name: "Concurrent" }],
+    lists: [{ id: randomUUID(), name: "Concurrent", productIds: [] }],
     published: false,
   });
   const preview = await previewShopperSavedDataClear(subject, allow);
@@ -130,16 +146,18 @@ it("clears data created through the shopper storage functions", async () => {
 
 it("rejects malformed data without clearing other records or stores", async () => {
   const subject = { store: "clear-store", owner: "shopper-invalid", requestId: randomUUID() };
+  const listId = randomUUID();
+  const otherListId = randomUUID();
   const lists = shopperListsKey(subject.store, subject.owner);
   const otherStore = shopperListsKey("other-store", subject.owner);
   await commitDocument("shopper_product_lists", lists, {
     ownerKey: lists,
-    lists: [{ name: "Keep until valid" }],
+    lists: [{ id: listId, name: "Keep until valid", productIds: [] }],
     published: false,
   });
   await commitDocument("shopper_product_lists", otherStore, {
     ownerKey: otherStore,
-    lists: [{ name: "Other store" }],
+    lists: [{ id: otherListId, name: "Other store", productIds: [] }],
     published: false,
   });
   const saved = savedCartItemsId(subject.store, subject.owner);
@@ -151,9 +169,9 @@ it("rejects malformed data without clearing other records or stores", async () =
   await expect(previewShopperSavedDataClear(subject, allow)).rejects.toThrow();
   const storage = await getStorage();
   expect((await storage.getDocument("shopper_product_lists", lists))?.doc.lists).toEqual([
-    { name: "Keep until valid" },
+    { id: listId, name: "Keep until valid", productIds: [] },
   ]);
   expect((await storage.getDocument("shopper_product_lists", otherStore))?.doc.lists).toEqual([
-    { name: "Other store" },
+    { id: otherListId, name: "Other store", productIds: [] },
   ]);
 });
