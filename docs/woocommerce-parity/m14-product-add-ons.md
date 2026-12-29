@@ -79,6 +79,10 @@ React and associated with their controls. HTML formatting in descriptions is
 unsupported pending a reviewed sanitization contract. Prices remain visible
 when a title is hidden.
 
+The starter CMS editor exposes field settings, option defaults, price modes,
+limits and presentation controls. Its advanced JSON editor remains available
+for direct edits. CMS validation rejects invalid definitions before saving.
+
 ## Field transfer
 
 The [official guide](https://woocommerce.com/document/product-add-ons/#importing-and-exporting-add-ons)

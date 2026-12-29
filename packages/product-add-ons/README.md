@@ -95,6 +95,8 @@ See the [comparison and limitations](../../docs/woocommerce-parity/m14-product-a
 The starter's CMS field editor offers an export text and explicit append or
 replace actions. Copy the exported text into the destination group's editor,
 review the result and save the group. Appending rejects duplicate field keys.
+The structured editor supports field settings, option defaults, prices and
+limits. The advanced JSON editor remains available for direct edits.
 Exported data contains field definitions and prices, and excludes group identity
 and product or category targeting. Review currency and prices before enabling
 the destination group. Media references must be remapped or verified in the
