@@ -18,6 +18,10 @@ import {
   productAddOnSelectionLines,
 } from "../src/product-add-ons.ts";
 
+vi.mock("../src/product-image.tsx", () => ({
+  ProductImage: ({ src, alt }: { src: string; alt: string }) => <img src={src} alt={alt} />,
+}));
+
 const origin = "https://store.example.test";
 let dataDir: string | undefined;
 
@@ -93,6 +97,13 @@ it("renders and submits server-priced product options through the storefront", a
       },
       { key: "email", label: "Contact", type: "text", restriction: "email" },
       {
+        key: "design",
+        label: "Design",
+        type: "choice",
+        display: "images",
+        options: [{ key: "blue", label: "Blue", image: "/api/media/blue" }],
+      },
+      {
         key: "extras",
         label: "Extras",
         type: "checkbox",
@@ -135,6 +146,9 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toContain("<textarea");
   expect(html).toContain('placeholder="Enter instructions"');
   expect(html).toContain('type="email"');
+  expect(html).toContain("Design");
+  expect(html).toContain("Blue");
+  expect(html).toContain('src="/api/media/blue"');
   expect(html).toContain('type="date"');
   expect(html).toContain('type="number"');
   expect(html).toContain(">Delivery</h3>");
