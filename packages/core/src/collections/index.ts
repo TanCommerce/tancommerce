@@ -2711,6 +2711,25 @@ export const offlinePaymentReceiptCollection = offlinePrivateCollection(
   ],
 );
 
+export const commerceWebhookDeliveryCollection = defineCollection({
+  name: "commerce_webhook_delivery",
+  label: "Commerce Webhook Deliveries",
+  titleField: "deliveryId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Commerce webhook deliveries must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "deliveryId", label: "Delivery ID", type: "text", required: true },
+    { name: "checkpoint", label: "Delivery Checkpoint", type: "json", required: true },
+  ],
+});
+
 export const orderWebhookDeliveryCollection = defineCollection({
   name: "order_webhook_delivery",
   label: "Order Webhook Deliveries",

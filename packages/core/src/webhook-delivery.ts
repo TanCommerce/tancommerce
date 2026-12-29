@@ -3,17 +3,38 @@ import { CmsError } from "@tanstack/cms-core";
 import type { DocumentIndex } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import { orderWebhookDeliveryCollection } from "./collections/index.ts";
+import {
+  commerceWebhookDeliveryCollection,
+  orderWebhookDeliveryCollection,
+} from "./collections/index.ts";
 
 const LEASE_MS = 300_000;
-const identitySchema = z.strictObject({
+const commonIdentity = {
   storeId: z.string().min(1).max(256),
   eventId: z.string().min(1).max(256),
-  orderId: z.string().min(1).max(256),
   occurredAt: z.iso.datetime(),
   subscriptionId: z.string().min(1).max(256),
-  topic: z.enum(["order.created", "order.updated"]),
-});
+};
+export const catalogWebhookTopics = [
+  "product.created",
+  "product.updated",
+  "product.deleted",
+  "coupon.created",
+  "coupon.updated",
+  "coupon.deleted",
+] as const;
+const identitySchema = z.union([
+  z.strictObject({
+    ...commonIdentity,
+    orderId: z.string().min(1).max(256),
+    topic: z.enum(["order.created", "order.updated"]),
+  }),
+  z.strictObject({
+    ...commonIdentity,
+    resourceId: z.string().min(1).max(256),
+    topic: z.enum(catalogWebhookTopics),
+  }),
+]);
 const checkpointSchema = z
   .strictObject({
     identity: identitySchema,
@@ -37,7 +58,8 @@ const checkpointSchema = z
       (value.state === "delivered" ? success : !success)
     );
   });
-type Identity = z.infer<typeof identitySchema>;
+export type WebhookDeliveryIdentity = z.infer<typeof identitySchema>;
+type Identity = WebhookDeliveryIdentity;
 type Checkpoint = z.infer<typeof checkpointSchema>;
 type Claim =
   | { kind: "audit"; checkpoint: Checkpoint }
@@ -54,7 +76,7 @@ const index: DocumentIndex = {
   deletedAt: null,
 };
 
-export function orderDeliveryId(storeId: string, eventId: string, subscriptionId: string) {
+export function webhookDeliveryId(storeId: string, eventId: string, subscriptionId: string) {
   return createHash("sha256")
     .update(JSON.stringify([storeId, eventId, subscriptionId]))
     .digest("hex");
@@ -66,10 +88,16 @@ async function updateCheckpoint<T>(
   update: (previous: Checkpoint | null) => { next?: Checkpoint; result: T },
 ): Promise<T> {
   const normalized = identitySchema.parse(identity);
-  if (deliveryId !== orderDeliveryId(identity.storeId, identity.eventId, identity.subscriptionId)) {
+  if (
+    deliveryId !== webhookDeliveryId(identity.storeId, identity.eventId, identity.subscriptionId)
+  ) {
     throw new CmsError("Webhook delivery identity is invalid.", "CONFLICT");
   }
   const storage = await getCheckoutStorage();
+  const collection =
+    "orderId" in normalized
+      ? orderWebhookDeliveryCollection.name
+      : commerceWebhookDeliveryCollection.name;
   return storage.transaction(async (tx) => {
     if (!tx.lockCollection) {
       throw new CmsError(
@@ -77,8 +105,8 @@ async function updateCheckpoint<T>(
         "NOT_CONFIGURED",
       );
     }
-    await tx.lockCollection(orderWebhookDeliveryCollection.name);
-    const row = await tx.getDocument(orderWebhookDeliveryCollection.name, deliveryId);
+    await tx.lockCollection(collection);
+    const row = await tx.getDocument(collection, deliveryId);
     if (row?.deletedAt) {
       throw new CmsError("Webhook delivery checkpoint is unavailable.", "CONFLICT");
     }
@@ -91,7 +119,7 @@ async function updateCheckpoint<T>(
       const at = new Date().toISOString();
       await tx.putDocument(
         {
-          collection: orderWebhookDeliveryCollection.name,
+          collection,
           id: deliveryId,
           updatedAt: at,
           doc: {
@@ -110,7 +138,7 @@ async function updateCheckpoint<T>(
   });
 }
 
-export async function claimOrderDelivery(deliveryId: string, identity: Identity) {
+export async function claimWebhookDelivery(deliveryId: string, identity: Identity) {
   return updateCheckpoint<Claim>(deliveryId, identity, (previous) => {
     if (previous?.auditPending) {
       return { result: { kind: "audit" as const, checkpoint: previous } };
@@ -133,7 +161,7 @@ export async function claimOrderDelivery(deliveryId: string, identity: Identity)
   });
 }
 
-export async function finishOrderDelivery(
+export async function finishWebhookDelivery(
   deliveryId: string,
   identity: Identity,
   claim: Checkpoint,
@@ -155,7 +183,7 @@ export async function finishOrderDelivery(
   });
 }
 
-export async function acknowledgeOrderDeliveryAudit(
+export async function acknowledgeWebhookDeliveryAudit(
   deliveryId: string,
   identity: Identity,
   attempt: number,

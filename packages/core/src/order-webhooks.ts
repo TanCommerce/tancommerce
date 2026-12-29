@@ -1,17 +1,10 @@
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 import { defineEventHandler } from "@tanstack/cms-core";
-import { signWebhook } from "@tanstack/cms-core/server";
 import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-core";
 import { z } from "zod";
 import { orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import {
-  acknowledgeOrderDeliveryAudit,
-  claimOrderDelivery,
-  finishOrderDelivery,
-  orderDeliveryId,
-} from "./order-webhook-delivery.ts";
+import { dispatchWebhookSubscriptions, parseWebhookSubscriptions } from "./webhook-dispatch.ts";
 
 export type OrderWebhookTopic = "order.created" | "order.updated";
 
@@ -40,34 +33,6 @@ export type OrderWebhookOptions = {
     status?: number;
   }) => Promise<void>;
 };
-
-const subscriptionSchema = z.strictObject({
-  id: z.string().min(1).max(256),
-  url: z.string().max(2048),
-  secret: z.string().min(32).max(1024),
-});
-
-function publicHttpsUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    const host = url.hostname.toLowerCase();
-    return (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.hash &&
-      !url.port &&
-      !isIP(host) &&
-      !host.startsWith("[") &&
-      host.includes(".") &&
-      !host.endsWith(".localhost") &&
-      !host.endsWith(".local") &&
-      host !== "localhost"
-    );
-  } catch {
-    return false;
-  }
-}
 
 /** Deliver a minimal event through the host's configured, restricted egress transport. */
 export async function deliverOrderWebhook(
@@ -100,106 +65,28 @@ export async function deliverOrderWebhook(
 
   let subscriptions: Array<{ id: string; url: string; secret: string }>;
   try {
-    subscriptions = z
-      .array(subscriptionSchema)
-      .max(50)
-      .parse(await options.resolveSubscriptions({ storeId, orderId, topic }));
-    if (
-      new Set(subscriptions.map(({ id: subscriptionId }) => subscriptionId)).size !==
-        subscriptions.length ||
-      subscriptions.some(({ url }) => !publicHttpsUrl(url))
-    ) {
-      throw new Error("Invalid subscription");
-    }
+    subscriptions = parseWebhookSubscriptions(
+      await options.resolveSubscriptions({ storeId, orderId, topic }),
+    );
   } catch {
     throw new Error("Order webhook subscriptions are unavailable.");
   }
-  const body = JSON.stringify({ id, topic, occurredAt, orderId });
-  let failed = false;
-  for (const subscription of subscriptions) {
-    const deliveryId = orderDeliveryId(storeId, id, subscription.id);
-    const identity = {
+  await dispatchWebhookSubscriptions({
+    storeId,
+    eventId: id,
+    topic,
+    body: JSON.stringify({ id, topic, occurredAt, orderId }),
+    subscriptions,
+    options,
+    identityFor: (subscriptionId) => ({
       storeId,
       eventId: id,
       orderId,
       occurredAt,
-      subscriptionId: subscription.id,
+      subscriptionId,
       topic,
-    };
-    try {
-      // A previous audit failure is recovered before another send is considered.
-      for (let step = 0; step < 3; step++) {
-        const claim = await claimOrderDelivery(deliveryId, identity);
-        if (claim.kind === "done") {
-          break;
-        }
-        if (claim.kind === "busy") {
-          failed = true;
-          break;
-        }
-        if (claim.kind === "audit") {
-          const checkpoint = claim.checkpoint;
-          await options.recordAttempt({
-            storeId,
-            subscriptionId: subscription.id,
-            deliveryId,
-            attempt: checkpoint.attempt,
-            topic,
-            outcome: checkpoint.state === "delivered" ? "delivered" : "failed",
-            ...(checkpoint.status === undefined ? null : { status: checkpoint.status }),
-          });
-          await acknowledgeOrderDeliveryAudit(deliveryId, identity, checkpoint.attempt);
-          continue;
-        }
-        const timestamp = String(Math.floor(Date.now() / 1000));
-        const signature = await signWebhook(subscription.secret, timestamp, body);
-        let status: number | undefined;
-        try {
-          const response = await options.send({
-            url: subscription.url,
-            headers: {
-              "content-type": "application/json",
-              "x-tancommerce-webhook-topic": topic,
-              "x-tancommerce-webhook-delivery": deliveryId,
-              "x-tancommerce-webhook-signature": signature,
-              "x-tancommerce-webhook-timestamp": timestamp,
-            },
-            body,
-            deliveryId,
-          });
-          if (
-            Number.isInteger(response.status) &&
-            response.status >= 100 &&
-            response.status <= 599
-          ) {
-            status = response.status;
-          }
-        } catch {
-          // Transport errors may contain private URLs or credentials.
-        }
-        await finishOrderDelivery(deliveryId, identity, claim.checkpoint, status);
-        const delivered = status !== undefined && status >= 200 && status < 300;
-        await options.recordAttempt({
-          storeId,
-          subscriptionId: subscription.id,
-          deliveryId,
-          attempt: claim.checkpoint.attempt,
-          topic,
-          outcome: delivered ? "delivered" : "failed",
-          ...(status === undefined ? null : { status }),
-        });
-        await acknowledgeOrderDeliveryAudit(deliveryId, identity, claim.checkpoint.attempt);
-        failed ||= !delivered;
-        break;
-      }
-    } catch {
-      // Do not expose transport, audit, or storage details to the dispatcher.
-      failed = true;
-    }
-  }
-  if (failed) {
-    throw new Error("Order webhook delivery or attempt recording failed.");
-  }
+    }),
+  });
 }
 
 export function orderWebhookEventHandlers(

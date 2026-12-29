@@ -4,10 +4,10 @@ import { context } from "./checkout-fixture.ts";
 import { deliverOrderWebhook, orderWebhookEventHandlers } from "../src/order-webhooks.ts";
 import type { OrderWebhookOptions } from "../src/order-webhooks.ts";
 import {
-  claimOrderDelivery,
-  finishOrderDelivery,
-  orderDeliveryId,
-} from "../src/order-webhook-delivery.ts";
+  claimWebhookDelivery,
+  finishWebhookDelivery,
+  webhookDeliveryId,
+} from "../src/webhook-delivery.ts";
 
 const event = { id: "event-1", documentId: "order-1", occurredAt: "2026-12-26T12:00:00.000Z" };
 const secret = "a".repeat(32);
@@ -111,12 +111,12 @@ it("records failures without exposing transport secrets and retries with the sam
   const { options, send, recordAttempt } = fixture();
   send.mockRejectedValueOnce(new Error("private transport credential"));
   await expect(deliverOrderWebhook("store-1", "order.updated", event, options)).rejects.toThrow(
-    "Order webhook delivery or attempt recording failed.",
+    "Webhook delivery or attempt recording failed.",
   );
   expect(recordAttempt).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
   send.mockResolvedValueOnce({ status: 503 });
   await expect(deliverOrderWebhook("store-1", "order.updated", event, options)).rejects.toThrow(
-    "Order webhook delivery or attempt recording failed.",
+    "Webhook delivery or attempt recording failed.",
   );
   expect(recordAttempt).toHaveBeenCalledWith(
     expect.objectContaining({ outcome: "failed", status: 503 }),
@@ -144,7 +144,7 @@ it("fails closed on duplicate subscriptions or audit failures", async () => {
   ]);
   recordAttempt.mockRejectedValueOnce(new Error("private audit error"));
   await expect(deliverOrderWebhook("store-1", "order.created", event, options)).rejects.toThrow(
-    "Order webhook delivery or attempt recording failed.",
+    "Webhook delivery or attempt recording failed.",
   );
   await deliverOrderWebhook("store-1", "order.created", event, options);
   expect(send).toHaveBeenCalledTimes(1);
@@ -207,24 +207,24 @@ it("reclaims expired sends and rejects a stale worker's result", async () => {
     subscriptionId: "sub-1",
     topic: "order.created" as const,
   };
-  const deliveryId = orderDeliveryId(identity.storeId, identity.eventId, identity.subscriptionId);
-  const first = await claimOrderDelivery(deliveryId, identity);
+  const deliveryId = webhookDeliveryId(identity.storeId, identity.eventId, identity.subscriptionId);
+  const first = await claimWebhookDelivery(deliveryId, identity);
   expect(first.kind).toBe("send");
   if (first.kind !== "send") {
     throw new Error("Expected a claim.");
   }
   const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 300_001);
   try {
-    const second = await claimOrderDelivery(deliveryId, identity);
+    const second = await claimWebhookDelivery(deliveryId, identity);
     expect(second.kind).toBe("send");
     if (second.kind !== "send") {
       throw new Error("Expected a replacement claim.");
     }
     expect(second.checkpoint.attempt).toBe(2);
     await expect(
-      finishOrderDelivery(deliveryId, identity, first.checkpoint, 204),
+      finishWebhookDelivery(deliveryId, identity, first.checkpoint, 204),
     ).rejects.toThrow();
-    await finishOrderDelivery(deliveryId, identity, second.checkpoint, 204);
+    await finishWebhookDelivery(deliveryId, identity, second.checkpoint, 204);
   } finally {
     clock.mockRestore();
   }
