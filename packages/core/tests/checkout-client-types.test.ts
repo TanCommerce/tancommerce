@@ -324,6 +324,8 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceDeleteMyProductList"
     | "tancommerceUpdateAdminOrderReference"
     | "tancommerceListAdminDownloadGrants"
+    | "tancommerceBulkRegenerateAdminDownloadPermissions"
+    | "tancommerceRegenerateAdminDownloadPermissions"
     | "tancommerceSetAdminDownloadAccess"
   >();
 });
