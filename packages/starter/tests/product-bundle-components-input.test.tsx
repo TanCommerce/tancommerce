@@ -2,12 +2,19 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import type { JsonValue } from "@tanstack/cms-core";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import type { BundleCatalogOptions } from "../src/product-bundle-components-input.tsx";
 import { ProductBundleComponentsInput } from "../src/product-bundle-components-input.tsx";
 
 afterEach(cleanup);
 
-function Editor({ disabled = false }: { disabled?: boolean }) {
+function Editor({
+  disabled = false,
+  catalog,
+}: {
+  disabled?: boolean;
+  catalog?: BundleCatalogOptions;
+}) {
   const [value, setValue] = useState<JsonValue>([]);
   return (
     <>
@@ -17,6 +24,7 @@ function Editor({ disabled = false }: { disabled?: boolean }) {
         onChange={setValue}
         changed={false}
         disabled={disabled}
+        catalog={catalog}
       />
       <output data-testid="value">{JSON.stringify(value)}</output>
     </>
@@ -47,4 +55,43 @@ it("edits component quantities and variants and removes the intended row", () =>
 it("disables changes for read-only fields", () => {
   render(<Editor disabled />);
   expect(screen.getByRole("button", { name: "Add component" })).toHaveProperty("disabled", true);
+});
+
+it("selects a catalog product and restricts its variants", async () => {
+  const catalog: BundleCatalogOptions = {
+    search: vi.fn(async () => [{ id: "cup", title: "Cup" }]),
+    variants: vi.fn(async () => [
+      { id: "blue", sku: "BLUE" },
+      { id: "red", sku: "RED" },
+    ]),
+  };
+  render(<Editor catalog={catalog} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+  fireEvent.change(screen.getByLabelText("Search catalog products"), { target: { value: "cup" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search products" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Cup (cup)" }));
+  expect(catalog.search).toHaveBeenCalledWith("cup");
+  expect(screen.getByLabelText("Product ID")).toHaveProperty("value", "cup");
+  fireEvent.click(screen.getByRole("button", { name: "Load variants" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "BLUE (blue)" }));
+  expect(catalog.variants).toHaveBeenCalledWith("cup");
+  expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
+  fireEvent.click(screen.getByRole("checkbox", { name: "BLUE (blue)" }));
+  expect(screen.getByTestId("value").textContent).not.toContain("variantIds");
+});
+
+it("reports catalog failures without changing the component", async () => {
+  const catalog: BundleCatalogOptions = {
+    search: vi.fn(async () => {
+      throw new Error("Unavailable");
+    }),
+    variants: vi.fn(async () => []),
+  };
+  render(<Editor catalog={catalog} />);
+  fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+  fireEvent.click(screen.getByRole("button", { name: "Search products" }));
+  expect((await screen.findByText("Product search is unavailable.")).textContent).toBe(
+    "Product search is unavailable.",
+  );
+  expect(screen.getByLabelText("Product ID")).toHaveProperty("value", "");
 });
