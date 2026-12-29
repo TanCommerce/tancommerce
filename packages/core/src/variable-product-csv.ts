@@ -274,6 +274,8 @@ export function variableProductCsvRows(input: {
       MPN: v.mpn,
       Published: "1",
       Parent: p.sku,
+      "Visibility in catalog": "visible",
+      "Tax status": p.taxStatus,
       "Tax class": p.taxClass,
       "In stock?": parsed.onBackorder ? "backorder" : parsed.inStock ? "1" : "0",
       Stock:

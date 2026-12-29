@@ -88,6 +88,8 @@ it("exports a variable product with defaults, fixed and wildcard variations", as
       SKU: "SHIRT-RED",
       MPN: "0000123",
       Parent: "SHIRT",
+      "Visibility in catalog": "visible",
+      "Tax status": "taxable",
       "Attribute 1 value(s)": "Red",
       "Regular price": "12.00",
     }),
