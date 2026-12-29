@@ -28,6 +28,7 @@ import { defineEventHandler } from "@tanstack/cms-core";
 import type { CmsPluginRuntime } from "@tanstack/cms-core";
 import { deliverCustomerOrderNote } from "../order-notes.ts";
 import { createCartOps } from "../cart.ts";
+import { taxClassTransferOps } from "../tax-class-transfer-ops.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { productCsvOps } from "../product-csv-ops.ts";
 import { productCsvImportOps } from "../product-csv-import-ops.ts";
@@ -187,7 +188,7 @@ export function createTancommerceRuntime(
           ]
         : []),
       ...(reviewSettings ? taxSettingsOps() : []),
-      ...(taxRates ? taxRateCsvOps() : []),
+      ...(taxRates ? [...taxRateCsvOps(), ...taxClassTransferOps()] : []),
       ...(productCsv
         ? [
             ...productCsvOps(productCsvExtensions),
