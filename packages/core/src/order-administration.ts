@@ -317,7 +317,7 @@ function readOrderFields(
           const descriptions = z
             .array(
               z.strictObject({
-                label: z.string().min(1).max(120),
+                label: z.string().min(1).max(200),
                 value: z.string().max(10_000),
               }),
             )
