@@ -453,3 +453,49 @@ it("validates prefilled quantities and prices without applying omitted selection
     }).success,
   ).toBe(false);
 });
+
+it("captures server-derived add-on prices for independently enabled display surfaces", async () => {
+  const { describeProductAddOnOrderLine, readAddOnPricingSelections, snapshotAddOnSelections } =
+    await import("../src/rules.ts");
+  const priced = resolveAddOns([global], [wrap], line);
+  const snapshot = snapshotAddOnSelections([global], priced.selections, {
+    line,
+    cart: true,
+    order: false,
+  });
+  expect(snapshot[0]?.priceDisplay).toMatchObject({
+    amount: 500,
+    currency: "USD",
+    cart: true,
+    order: false,
+  });
+  expect(describeProductAddOnOrderLine({ "product-add-ons": snapshot })).toEqual([
+    { label: "Wrap", value: "Box" },
+  ]);
+  const forged = snapshot.map((entry) => ({
+    ...entry,
+    priceDisplay: { amount: -9999, currency: "EUR", cart: true, order: true },
+  }));
+  const repriced = resolveAddOns([global], readAddOnPricingSelections(forged), line);
+  const orderSnapshot = snapshotAddOnSelections([global], repriced.selections, {
+    line,
+    cart: false,
+    order: true,
+  });
+  expect(describeProductAddOnOrderLine({ "product-add-ons": orderSnapshot })).toEqual([
+    { label: "Wrap", value: "Box ($5.00)" },
+  ]);
+  expect(priced.adjustment).toBe(500);
+  expect(snapshotAddOnSelections([global], priced.selections)[0]?.priceDisplay).toBeUndefined();
+});
+
+it("formats discounts and currencies with different minor-unit scales", async () => {
+  const { formatAddOnDisplayPrice } = await import("../src/price-display.ts");
+  const price = { cart: true, order: true };
+  expect(formatAddOnDisplayPrice({ ...price, amount: -5, currency: "USD" })).toBe("-$0.05");
+  expect(formatAddOnDisplayPrice({ ...price, amount: 123, currency: "JPY" })).toBe("¥123");
+  expect(formatAddOnDisplayPrice({ ...price, amount: 1234, currency: "KWD" })).toContain("1.234");
+  expect(
+    formatAddOnDisplayPrice({ ...price, amount: Number.MAX_SAFE_INTEGER, currency: "USD" }),
+  ).toBe("$90,071,992,547,409.91");
+});

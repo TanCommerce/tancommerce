@@ -16,6 +16,7 @@
   "exports": {
     ".": "./dist/index.mjs",
     "./definition": "./dist/definition.mjs",
+    "./display": "./dist/display.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
