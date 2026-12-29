@@ -3,6 +3,7 @@ import { defineRenderers } from "@tanstack/cms-ui-react";
 import { createTaxClassInput } from "tancommerce/admin";
 import type { TaxClassOptionLoader } from "tancommerce/admin";
 import { PrivateDownloadFilesInput } from "./private-download-files-input.tsx";
+import { ProductAddOnFieldsInput } from "./product-add-on-fields-input.tsx";
 
 export const queryTaxClassOptions: TaxClassOptionLoader = async ({ limit, offset, search }) => {
   const result = await listDocumentSummaries({
@@ -29,5 +30,9 @@ export const queryTaxClassOptions: TaxClassOptionLoader = async ({ limit, offset
 const taxClassInput = createTaxClassInput(queryTaxClassOptions);
 
 export const renderers = defineRenderers({
-  inputs: { taxClass: taxClassInput, privateDownloadFiles: PrivateDownloadFilesInput },
+  inputs: {
+    taxClass: taxClassInput,
+    privateDownloadFiles: PrivateDownloadFilesInput,
+    productAddOnFields: ProductAddOnFieldsInput,
+  },
 });
