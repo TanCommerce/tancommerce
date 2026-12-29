@@ -3,8 +3,8 @@
 The [WooCommerce webhook guide](https://woocommerce.com/document/webhooks/)
 and [v3 API](https://developer.woocommerce.com/docs/apis/rest-api/v3/webhooks/)
 describe resource lifecycle topics. The 11.4.1 comparison here covers product,
-coupon and optional private customer record creation, updates and deletion. Action topics,
-WooCommerce payload compatibility and webhook administration remain open.
+coupon and optional private customer record creation, updates and deletion. Action topics and WooCommerce payload compatibility remain open. For opt-in
+subscription management, see [managed webhooks](./m15-managed-webhooks.md).
 
 Enable `commerceWebhooks` with the checkout-enabled TanCommerce definition and
 `resolveCartOwner`. The host supplies `resolveSubscriptions`, `send` and
