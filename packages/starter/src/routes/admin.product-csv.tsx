@@ -3,6 +3,7 @@ import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { z } from "zod";
+import { AdminProductMpnCsv } from "../admin-product-mpn-csv.tsx";
 import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
@@ -248,6 +249,7 @@ function ProductCsv() {
       ) : (
         <p>Product CSV export requires CMS staff read permission.</p>
       )}
+      {canPublish && <AdminProductMpnCsv />}
       {canPublish ? (
         <section aria-labelledby="product-csv-import-heading">
           <h2 id="product-csv-import-heading">Import products</h2>
