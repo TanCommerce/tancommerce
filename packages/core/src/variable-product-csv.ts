@@ -1,3 +1,4 @@
+import { normalizeProductCustoms } from "./product-customs.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { posBarcodeSchema } from "./pos-barcode.ts";
 import {
@@ -16,6 +17,9 @@ const productSchema = z.object({
   mpn: z.string().default(""),
   description: z.string().default(""),
   purchaseNote: z.string().max(2000).default(""),
+  customsCommodityCode: z.string().default(""),
+  customsCountryOfOrigin: z.string().default(""),
+  customsDescription: z.string().default(""),
   shortDescription: z.string().default(""),
   featured: z.boolean().default(false),
   catalogVisibility: z.enum(["visible", "catalog", "search", "hidden"]).default("visible"),
@@ -43,6 +47,9 @@ const variantSchema = z.object({
   mpn: z.string().default(""),
   purchaseNote: z.string().max(2000).default(""),
   gtin: z.union([z.literal(""), posBarcodeSchema]).default(""),
+  customsCommodityCode: z.string().default(""),
+  customsCountryOfOrigin: z.string().default(""),
+  customsDescription: z.string().default(""),
   variationAttributeTerms: strings,
   variationAnyAttributes: strings.default([]),
   variationMenuOrder: z.int().nonnegative().default(0),
@@ -206,6 +213,9 @@ export function variableProductCsvRows(input: {
     "Visibility in catalog": p.catalogVisibility,
     Description: encodeWooCsvDescription(p.description),
     "Purchase note": encodeWooCsvDescription(p.purchaseNote),
+    "Commodity code (HS code)": normalizeProductCustoms(p).customsCommodityCode,
+    "Country of origin": normalizeProductCustoms(p).customsCountryOfOrigin,
+    "Customs description": normalizeProductCustoms(p).customsDescription,
     "Short description": encodeWooCsvDescription(p.shortDescription),
     "Is featured?": p.featured ? "1" : "0",
     "Tax status": p.taxStatus,
@@ -298,6 +308,9 @@ export function variableProductCsvRows(input: {
       "Purchase note": encodeWooCsvDescription(v.purchaseNote),
       Published: "1",
       Parent: p.sku,
+      "Commodity code (HS code)": normalizeProductCustoms(v).customsCommodityCode,
+      "Country of origin": normalizeProductCustoms(v).customsCountryOfOrigin,
+      "Customs description": normalizeProductCustoms(v).customsDescription,
       "Visibility in catalog": "visible",
       "Tax status": p.taxStatus,
       "Tax class": p.taxClass,

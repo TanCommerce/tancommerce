@@ -540,7 +540,6 @@ function mergeExistingProduct(
       doc[field] = row[field] ?? "";
     }
   }
-  }
   if (present.has("Short description")) {
     doc.shortDescription = row.shortDescription ?? "";
   }
