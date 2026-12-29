@@ -157,3 +157,20 @@ it("returns distinct CLI outcomes without exposing input on errors", async () =>
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+it("compares external destinations and ordered grouped product SKUs", () => {
+  const csv =
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,External URL,Button text,Grouped products\n" +
+    "external,EXT,External,1,12,USD,https://merchant.example/item,Visit,\n" +
+    'grouped,GROUP,Group,1,,,,,"B, A"\n';
+  expect(reconcileProductCsv(csv, exported(csv, 2)).reconciled).toBe(true);
+  const changed = csv.replace("/item", "/other").replace('"B, A"', '"A, B"');
+  expect(reconcileProductCsv(csv, exported(changed, 2))).toMatchObject({
+    reconciled: false,
+    counts: { different: 2 },
+    differences: [
+      { expectedRow: 2, fields: ["externalUrl"] },
+      { expectedRow: 3, fields: ["groupedProducts"] },
+    ],
+  });
+});
