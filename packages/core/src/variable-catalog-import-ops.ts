@@ -67,6 +67,7 @@ const productInput = z
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
       .max(96),
     description: text,
+    purchaseNote: z.string().max(2000).optional(),
     shortDescription: text.optional(),
     featured: z.boolean().optional(),
     sku: z.string().trim().min(1).max(200).optional(),
@@ -205,6 +206,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
     title: product.title,
     slug: product.slug,
     description: product.description,
+    purchaseNote: product.purchaseNote ?? "",
     shortDescription: product.shortDescription ?? "",
     featured: product.featured ?? false,
     ...(product.sku ? { sku: product.sku } : null),
@@ -310,7 +312,7 @@ function matches(
     Object.entries(expected).every(([key, value]) =>
       isDeepStrictEqual(
         document.doc[key] ??
-          (key === "shortDescription" ? "" : key === "featured" ? false : undefined),
+          (key === "shortDescription" || key === "purchaseNote" ? "" : key === "featured" ? false : undefined),
         value,
       ),
     )

@@ -16,6 +16,7 @@ const headers = [
   "Visibility in catalog",
   "Description",
   "Short description",
+  "Purchase note",
   "Is featured?",
   "Tax status",
   "Tax class",
@@ -43,6 +44,7 @@ const mapped = new Set([
   "catalog_visibility",
   "description",
   "short_description",
+  "purchase_note",
   "featured",
   "tax_status",
   "tax_class",
@@ -266,6 +268,8 @@ export function planWooProductCsv(snapshot, options = {}) {
     if (
       typeof product?.description !== "string" ||
       typeof (product?.short_description ?? "") !== "string" ||
+      typeof (product?.purchase_note ?? "") !== "string" ||
+      (product?.purchase_note ?? "").length > 2000 ||
       typeof (product?.featured ?? false) !== "boolean" ||
       typeof (product?.mpn ?? "") !== "string"
     ) {
@@ -295,6 +299,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.catalog_visibility ?? "",
       encodeWooCsvDescription(product?.description ?? ""),
       encodeWooCsvDescription(product?.short_description ?? ""),
+      encodeWooCsvDescription(product?.purchase_note ?? ""),
       product?.featured ? "1" : "0",
       product?.tax_status ?? "",
       product?.tax_class ?? "",
