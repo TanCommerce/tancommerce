@@ -1,3 +1,4 @@
+import { productAddOnsCms, productAddOnsPricing } from "@tancommerce/product-add-ons";
 import { createMockAuthConfig } from "@tanstack/cms-core";
 import { closeStore } from "@tanstack/cms-core/server";
 import { authorizeStarterOfflinePayments, createStorefrontCms } from "./checkout-server.ts";
@@ -14,6 +15,9 @@ export const cms = createStorefrontCms({
   connectionString: process.env.DATABASE_URL,
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,
+  ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"
+    ? { commercePlugins: [productAddOnsCms()], itemPricingExtensions: [productAddOnsPricing()] }
+    : null),
   saveForLater: process.env.TANCOMMERCE_SAVE_FOR_LATER === "true",
   auth: dev ? createMockAuthConfig() : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
