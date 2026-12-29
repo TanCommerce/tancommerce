@@ -9,7 +9,7 @@ import {
 } from "./collections/index.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 import { isValidCouponBillingEmailPattern, matchesCouponBillingEmail } from "./coupon-email.ts";
-import { cartId, loadCatalogSelection, updateCartCoupons } from "./cart-store.ts";
+import { cartId, loadConfiguredCatalogSelection, updateCartCoupons } from "./cart-store.ts";
 import { itemLineSubtotal, priceConfiguredItem } from "./item-pricing.ts";
 import type { CommerceItemPricingExtension } from "./types.ts";
 import type {
@@ -894,10 +894,16 @@ export async function applyCouponToCart(
     }
     const selections = await Promise.all(
       items.map(async ({ variantId, quantity, attributeTermIds, configuration, currency }) => {
-        const selection = await loadCatalogSelection(variantId, quantity, {
-          attributeTermIds,
-          requestedCurrency: currency,
-        });
+        const selection = await loadConfiguredCatalogSelection(
+          variantId,
+          quantity,
+          {
+            attributeTermIds,
+            requestedCurrency: currency,
+          },
+          configuration,
+          options.itemPricingExtensions,
+        );
         return {
           ...selection,
           item: await priceConfiguredItem(

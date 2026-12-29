@@ -156,6 +156,7 @@ it("adds, reprices, reserves and removes a complete bundle without trusting clie
     subtotal: 2800,
     payableAmount: 2800,
     items: [
+      { variantId: "gift-v", quantity: 2, lineSubtotal: 0 },
       { variantId: "cup-v", quantity: 2, lineSubtotal: 1800 },
       { variantId: "plate-v", quantity: 2, lineSubtotal: 1000 },
     ],
@@ -202,8 +203,6 @@ it("rejects incomplete, unsupported and forged bundle selections", async () => {
       )
     ).status,
   ).toBe(409);
-  await commitDocument("product_bundle", "gift-config", { ...definition, baseAmount: 100 });
-  expect((await add()).status).toBe(409);
   await commitDocument("product_bundle", "gift-config", {
     ...definition,
     components: [
@@ -245,6 +244,11 @@ it("completes a zero-total bundle and preserves component configuration in the o
   const order = await getAs(ctx, { collection: "order", id: result.id });
   expect(order?.doc.items).toMatchObject([
     {
+      variantId: "gift-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "$parent" } },
+    },
+    {
       variantId: "cup-v",
       quantity: 2,
       configuration: { "product-bundles": { productId: "gift", key: "cup" } },
@@ -260,3 +264,20 @@ it("completes a zero-total bundle and preserves component configuration in the o
     8,
   );
 }, 30_000);
+
+it("preserves a fixed parent price separately from individually priced children", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", { ...definition, baseAmount: 100 });
+  expect((await add()).status).toBe(200);
+  const result = await quote();
+  expect(result).toMatchObject({
+    subtotal: 3000,
+    payableAmount: 3000,
+    items: [
+      { variantId: "gift-v", quantity: 2, lineSubtotal: 200 },
+      { variantId: "cup-v", quantity: 2, lineSubtotal: 1800 },
+      { variantId: "plate-v", quantity: 2, lineSubtotal: 1000 },
+    ],
+  });
+  expect((await confirm(result.version)).status).toBe(200);
+});

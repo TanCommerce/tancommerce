@@ -272,6 +272,7 @@ export async function loadCatalogSelection(
     transaction?: StorageOps;
     attributeTermIds?: Array<string>;
     requestedCurrency?: string;
+    allowBundleParent?: boolean;
   } = {},
 ): Promise<{
   item: CartItem;
@@ -354,7 +355,7 @@ export async function loadCatalogSelection(
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped" ||
-    product.doc.productType === "bundle" ||
+    (product.doc.productType === "bundle" && !options.allowBundleParent) ||
     record?.doc.published !== true
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
@@ -418,13 +419,15 @@ export async function loadCatalogSelection(
     throw new CmsError("Product download configuration could not be read.", "INTERNAL");
   }
   const downloadSettings =
-    product.doc.productType === "variable" || variantDownloads.files.length > 0
-      ? variantDownloads
-      : productDownloads;
+    product.doc.productType === "bundle"
+      ? { files: [], downloadLimit: 0, expiryDays: 0 }
+      : product.doc.productType === "variable" || variantDownloads.files.length > 0
+        ? variantDownloads
+        : productDownloads;
   // Keep legacy digital products virtual. Simple products use their product flag, while variable
   // products use the WooCommerce per-variation virtual flag.
   const requiresShipping =
-    product.doc.productType === "digital"
+    product.doc.productType === "digital" || product.doc.productType === "bundle"
       ? false
       : product.doc.productType === "variable"
         ? variantVirtual.data !== true
@@ -552,6 +555,23 @@ export async function updateCartCoupons(
 }
 
 /** Add selected simple children of a published group in one revision-checked cart write. */
+/** Resolve a bundle parent only when a registered pricing extension owns its configuration. */
+export function loadConfiguredCatalogSelection(
+  variantId: string,
+  quantity: number,
+  options: Parameters<typeof loadCatalogSelection>[2],
+  configuration: unknown,
+  extensions?: ReadonlyArray<CommerceItemPricingExtension>,
+) {
+  const parsed = itemConfigurationSchema.safeParse(configuration ?? {});
+  const allowBundleParent =
+    parsed.success &&
+    (extensions ?? []).some(
+      (extension) => extension.allowBundleParent && parsed.data[extension.id] !== undefined,
+    );
+  return loadCatalogSelection(variantId, quantity, { ...options, allowBundleParent });
+}
+
 /** Persist a complete cart revision while retaining checkout preferences. */
 async function commitCartItems(
   id: string,
@@ -630,9 +650,15 @@ export async function addCartBundle(
       });
     }
     for (const line of lines) {
-      const selection = await loadCatalogSelection(line.variantId, line.quantity, {
-        requestedCurrency: current.selectedCurrency,
-      });
+      const selection = await loadConfiguredCatalogSelection(
+        line.variantId,
+        line.quantity,
+        {
+          requestedCurrency: current.selectedCurrency,
+        },
+        line.configuration,
+        pricingExtensions,
+      );
       const item = await priceConfiguredItem(selection.item, line.configuration, pricingExtensions);
       if (items.some((other) => other.currency !== item.currency)) {
         throw new CmsError("A cart can only contain one currency.", "CONFLICT");
@@ -1039,10 +1065,16 @@ export async function setCartItem(
     const selection =
       quantity === 0
         ? null
-        : await loadCatalogSelection(variantId, quantity, {
-            attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
-            requestedCurrency: current.selectedCurrency,
-          });
+        : await loadConfiguredCatalogSelection(
+            variantId,
+            quantity,
+            {
+              attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
+              requestedCurrency: current.selectedCurrency,
+            },
+            requestedConfiguration ?? existing?.configuration,
+            pricingExtensions,
+          );
     const item = selection
       ? await priceConfiguredItem(
           selection.item,
@@ -1149,10 +1181,16 @@ export async function setCartCurrency(
       current.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) =>
         priceConfiguredItem(
           (
-            await loadCatalogSelection(variantId, quantity, {
-              attributeTermIds,
-              requestedCurrency: currency,
-            })
+            await loadConfiguredCatalogSelection(
+              variantId,
+              quantity,
+              {
+                attributeTermIds,
+                requestedCurrency: currency,
+              },
+              configuration,
+              pricingExtensions,
+            )
           ).item,
           configuration,
           pricingExtensions,

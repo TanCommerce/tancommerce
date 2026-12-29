@@ -9,7 +9,7 @@ import type { StorageOps } from "@tanstack/cms-core/storage";
 import { itemLineSubtotal, priceConfiguredItem } from "./item-pricing.ts";
 import type { CommerceItemPricingExtension } from "./types.ts";
 import { z } from "zod";
-import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
+import { cartId, loadConfiguredCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import {
   catalogCurrencies,
   shippingClassCollection,
@@ -553,12 +553,18 @@ export async function priceCheckoutCart(
   const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
     cart.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) => {
-      const selection = await loadCatalogSelection(variantId, quantity, {
-        outOfStockThreshold: stockSettings.outOfStockThreshold,
-        transaction,
-        attributeTermIds,
-        requestedCurrency: cart.selectedCurrency,
-      });
+      const selection = await loadConfiguredCatalogSelection(
+        variantId,
+        quantity,
+        {
+          outOfStockThreshold: stockSettings.outOfStockThreshold,
+          transaction,
+          attributeTermIds,
+          requestedCurrency: cart.selectedCurrency,
+        },
+        configuration,
+        itemPricingExtensions,
+      );
       return {
         ...selection,
         item: await priceConfiguredItem(

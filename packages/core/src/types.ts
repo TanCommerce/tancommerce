@@ -78,6 +78,8 @@ export type CommerceCartBundleExtension = {
 
 export type CommerceItemPricingExtension = {
   id: string;
+  /** Permit bundle parents only when this extension owns their configuration. */
+  allowBundleParent?: boolean;
   lockForCheckout?: (transaction: StorageOps) => Promise<void>;
   resolve(input: {
     item: Readonly<CartItem>;
