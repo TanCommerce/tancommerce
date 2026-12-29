@@ -34,6 +34,7 @@ export async function priceConfiguredItem(
   const configuration: CommerceItemConfiguration = {};
   const versions: Array<[string, string]> = [];
   let adjustment = 0n;
+  let shopperHidden = false;
   for (const extension of extensions ?? []) {
     if (!extension.id || extension.id.length > 100 || seen.has(extension.id)) {
       throw new CmsError("Product pricing configuration is invalid.", "INTERNAL");
@@ -64,6 +65,7 @@ export async function priceConfiguredItem(
       }
       configuration[extension.id] = value.data;
     }
+    shopperHidden ||= result.shopperHidden === true;
     adjustment += BigInt(amount.data);
     versions.push([extension.id, version.data]);
   }
@@ -78,14 +80,19 @@ export async function priceConfiguredItem(
     configuration: _configuration,
     lineAdjustment: _adjustment,
     pricingVersions: _versions,
+    shopperHidden: _hidden,
     ...base
   } = item;
   const priced = {
     ...base,
+    ...(shopperHidden ? { shopperHidden: true as const } : null),
     ...(Object.keys(configuration).length ? { configuration } : null),
     ...(adjustment !== 0n ? { lineAdjustment: Number(adjustment) } : null),
     ...(versions.length ? { pricingVersions: versions } : null),
   };
+  if (shopperHidden && itemLineSubtotal(priced) !== 0) {
+    throw new CmsError("Hidden product components must have zero price.", "CONFLICT");
+  }
   itemLineSubtotal(priced);
   return priced;
 }

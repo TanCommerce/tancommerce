@@ -464,6 +464,7 @@ export function createCartOps(
                 options.resolveShopperKind,
                 options.validationExtensions,
                 options.itemPricingExtensions,
+                options.cartBundles?.id,
               )
             : []),
           ...shopperProductListOps(

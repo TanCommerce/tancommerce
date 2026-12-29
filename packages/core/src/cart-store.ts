@@ -49,6 +49,7 @@ const cartItemsSchema = z.array(
     configuration: itemConfigurationSchema.optional(),
     lineAdjustment: z.int().safe().optional(),
     pricingVersions: itemPricingVersionsSchema.optional(),
+    shopperHidden: z.literal(true).optional(),
   }),
 );
 const productTaxProfileSchema = z.object({
@@ -253,7 +254,7 @@ async function cartView(
       : item;
   });
   return {
-    items: shopperItems,
+    items: shopperItems.filter((item) => !item.shopperHidden),
     currency: selectedCurrency ?? shopperItems[0]?.currency ?? null,
     ...(couponCodes.length > 0
       ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }

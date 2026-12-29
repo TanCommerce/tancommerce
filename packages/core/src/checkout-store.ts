@@ -6,6 +6,7 @@ import { commitDocument, getStorage, systemContext } from "@tanstack/cms-core/se
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import { shopperQuote } from "./shopper-quote.ts";
 import { storedCheckoutNoteSchema } from "./checkout-note.ts";
 import { cartId, readOwnedCart } from "./cart-store.ts";
 import { lockCheckoutCoupons } from "./coupon.ts";
@@ -103,6 +104,7 @@ const reservationSchema = z.object({
         productId: z.string().optional(),
         quantity: z.int().positive(),
         attributeTermIds: variationTermIdsSchema.optional(),
+        shopperHidden: z.literal(true).optional(),
       }),
     ),
     adjustments: checkoutAdjustmentsSchema.optional(),
@@ -280,8 +282,9 @@ function confirmation(
     orderId,
   }: {
     expiresAt: number;
-    quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> &
-      Partial<Pick<CheckoutQuote, "adjustments" | "payableAmount">>;
+    quote: Pick<CheckoutQuote, "version" | "currency" | "subtotal"> & {
+      items: ReadonlyArray<{ variantId: string; shopperHidden?: true }>;
+    } & Partial<Pick<CheckoutQuote, "adjustments" | "payableAmount">>;
     orderId?: string;
   },
 ): ConfirmedCheckout {
@@ -295,7 +298,11 @@ function confirmation(
     ? { ...base, status: "completed" as const, orderId }
     : { ...base, status: "reserved" as const, expiresAt: new Date(expiresAt).toISOString() };
   if (quote.adjustments && quote.payableAmount !== undefined) {
-    return { ...completed, adjustments: quote.adjustments, payableAmount: quote.payableAmount };
+    return {
+      ...completed,
+      adjustments: shopperQuote(quote).adjustments!,
+      payableAmount: quote.payableAmount,
+    };
   }
   return completed;
 }

@@ -179,7 +179,7 @@ it("adds, reprices, reserves and removes a complete bundle without trusting clie
   );
 });
 
-it("rejects incomplete, unsupported and forged bundle selections", async () => {
+it("rejects incomplete and forged bundle selections", async () => {
   await setup();
   expect(
     (
@@ -210,15 +210,7 @@ it("rejects incomplete, unsupported and forged bundle selections", async () => {
       definition.components[1],
     ],
   });
-  expect(
-    (
-      await op(
-        "tancommerceAddCartBundle",
-        { productId: "gift", quantity: 1, selection: [selection[1]] },
-        "POST",
-      )
-    ).status,
-  ).toBe(409);
+  expect((await add()).status).toBe(409);
   const cart = await op("tancommerceGetCart", {}, "GET");
   expect(await cart.json()).toMatchObject({ result: { items: [] } });
 });
@@ -281,3 +273,42 @@ it("preserves a fixed parent price separately from individually priced children"
   });
   expect((await confirm(result.version)).status).toBe(200);
 });
+
+it("reserves hidden fixed components without exposing them to shoppers", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    baseAmount: 0,
+    components: [
+      { ...definition.components[0], visible: false, pricedIndividually: false, discountBps: 0 },
+      { ...definition.components[1], discountBps: 10_000 },
+    ],
+  });
+  const response = await op(
+    "tancommerceAddCartBundle",
+    { productId: "gift", quantity: 2, selection: [selection[1]] },
+    "POST",
+  );
+  expect(response.status).toBe(200);
+  expect(JSON.stringify(await response.json())).not.toContain("cup-v");
+  const cart = await op("tancommerceGetCart", {}, "GET");
+  expect(JSON.stringify(await cart.json())).not.toContain("cup-v");
+  const current = await quote();
+  expect(current.items.map(({ variantId }) => variantId)).toEqual(["gift-v", "plate-v"]);
+  const confirmed = await confirm(current.version);
+  expect(confirmed.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await confirmed.json()).result;
+  const ctx = systemContext("Verify hidden bundle stock and order");
+  const order = await getAs(ctx, { collection: "order", id: result.id });
+  expect(order?.doc.items).toMatchObject([
+    { variantId: "gift-v" },
+    { variantId: "cup-v", shopperHidden: true, quantity: 2 },
+    { variantId: "plate-v" },
+  ]);
+  expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(8);
+  const detail = await op("tancommerceGetMyOrder", { orderId: result.id }, "GET");
+  expect(detail.status).toBe(200);
+  expect(JSON.stringify(await detail.json())).not.toContain("cup-v");
+}, 30_000);

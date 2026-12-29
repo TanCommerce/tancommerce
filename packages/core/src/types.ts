@@ -57,6 +57,8 @@ export type CartItem = {
   configuration?: CommerceItemConfiguration;
   /** Server-derived adjustment to the entire line in currency minor units. */
   lineAdjustment?: number;
+  /** Server-derived visibility for components retained for stock and fulfillment. */
+  shopperHidden?: true;
   /** Configuration revisions used to price this line. */
   pricingVersions?: Array<[string, string]>;
 };
@@ -85,7 +87,12 @@ export type CommerceItemPricingExtension = {
     item: Readonly<CartItem>;
     configuration: unknown;
     transaction?: StorageOps;
-  }): Promise<{ adjustment: number; configuration?: JsonValue; version: string }>;
+  }): Promise<{
+    adjustment: number;
+    configuration?: JsonValue;
+    version: string;
+    shopperHidden?: true;
+  }>;
 };
 
 /** Shopper-supplied location for host-owned checkout destination and tax policy. */

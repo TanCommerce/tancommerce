@@ -62,7 +62,6 @@ async function checkoutQuote(productId: string, selection: unknown, quantity: nu
   // The cart currently identifies lines by variant ID. Do not silently merge
   // different components or expose hidden component IDs in shopper responses.
   if (
-    quote.components.length !== quote.visibleComponents.length ||
     new Set(quote.components.map((line) => line.variantId)).size !== quote.components.length ||
     !quote.components.length ||
     quote.components.length > 99
@@ -153,6 +152,10 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
           adjustment: Number(adjustment),
           configuration: z.json().parse(parsed.data),
           version: digest([definition, parsed.data, line]),
+          ...(parsed.data.key !== "$parent" &&
+          !quote.visibleComponents.some(({ key }) => key === parsed.data.key)
+            ? { shopperHidden: true as const }
+            : null),
         };
       },
     },

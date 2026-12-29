@@ -393,6 +393,7 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
           z
             .object({
               variantId: z.string(),
+              shopperHidden: z.literal(true).optional(),
               quantity: z.int().positive(),
               backorderedQuantity: z.int().positive().optional(),
               unitAmount: z.int().nonnegative(),
@@ -408,6 +409,9 @@ async function readOrder(request: Request, options: GuestOrderRecoveryOptions) {
     return reply({
       orderReference: order.id,
       ...view,
+      items: view.items
+        .filter((item) => !item.shopperHidden)
+        .map(({ shopperHidden: _hidden, ...item }) => item),
       ...readShopperDelivery(order.doc),
       ...(downloads.length > 0 ? { downloads } : null),
     });

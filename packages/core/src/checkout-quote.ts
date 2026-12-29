@@ -3,6 +3,7 @@ import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { pickupDetailsSchema } from "./shipping-pickup.ts";
 import { optionalWeightShippingRateSchema, weightShippingAmount } from "./weight-shipping-rate.ts";
 import { createHash } from "node:crypto";
+import { shopperQuote } from "./shopper-quote.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
@@ -522,7 +523,7 @@ export async function getCheckoutQuote(
   await getCheckoutStorage();
   const cart = await readOwnedCart(name, owner);
   const { quote } = await priceCheckoutCart(name, owner, cart, pricing);
-  return quote;
+  return shopperQuote(quote);
 }
 
 export async function priceCheckoutCart(
