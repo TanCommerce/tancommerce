@@ -20,9 +20,9 @@ fail closed.
 
 Core now persists validated selections, reprices them for checkout, and uses
 the adjusted line subtotal for coupons, tax, refunds and sales reporting.
-Saved-cart restoration reprices selections. The starter displays adjusted
-totals. Group changes invalidate quotes. A host selection form remains
-required. Configured marketplace, point-of-sale and UCP handoffs are unsupported
+Saved-cart restoration reprices selections. The starter can display selection fields and adjusted
+totals when explicitly enabled. Group changes invalidate quotes. Other hosts
+provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
 Uploads, customer-defined prices, quantity and date fields, headings, option
@@ -36,5 +36,5 @@ The [rule tests](../../packages/product-add-ons/tests/rules.test.ts) and
 [CMS integration test](../../packages/core/tests/product-add-ons.test.ts) cover
 targeting, price modes, invalid input, private configuration and public visibility.
 The CMS integration test also exercises cart pricing, saved-cart restoration,
-quote invalidation and checkout confirmation. It supports PGlite and PostgreSQL
+quote invalidation and checkout confirmation. The [starter test](../../packages/starter/tests/product-add-ons.test.tsx) covers field rendering, form parsing, and server rejection of forged selections. It supports PGlite and PostgreSQL
 through `TANCOMMERCE_TEST_POSTGRES_URL`.
