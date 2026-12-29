@@ -1,6 +1,8 @@
 import { Button } from "../components/ui/button.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Field, FieldLabel } from "../components/ui/field.tsx";
+import { ProductAddOnFields } from "../product-add-on-fields.tsx";
+import type { ProductAddOnGroups } from "../product-add-ons.ts";
 import { useState } from "react";
 
 export function CartAction({
@@ -8,11 +10,13 @@ export function CartAction({
   showQuantity = false,
   initialQuantity = 1,
   editing = false,
+  addOnGroups = [],
 }: {
   variantId: string;
   showQuantity?: boolean;
   initialQuantity?: number;
   editing?: boolean;
+  addOnGroups?: ProductAddOnGroups;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -56,6 +60,7 @@ export function CartAction({
           .finally(() => setBusy(false));
       }}
     >
+      {!editing && <ProductAddOnFields groups={addOnGroups} />}
       {showQuantity && (
         <Field className="w-24">
           <FieldLabel htmlFor={`quantity-${variantId}`}>Quantity</FieldLabel>

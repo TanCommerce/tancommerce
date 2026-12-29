@@ -1,3 +1,4 @@
+import { parseAddOnForm } from "./product-add-ons.ts";
 import type { CompatibleCatalogApi } from "./catalog-api.ts";
 import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
@@ -170,7 +171,14 @@ export async function addToCart(request: Request) {
     return new Response(null, { status: 403 });
   }
   const form = await request.formData();
+  const addOns = parseAddOnForm(form);
+  if (!addOns) {
+    return new Response("Invalid product add-ons.", { status: 400 });
+  }
   const groupId = form.get("groupId");
+  if (groupId !== null && addOns.length) {
+    return new Response("Grouped add-ons are unavailable.", { status: 400 });
+  }
   let groupedInput:
     | { groupId: string; selections: Array<{ variantId: string; quantity: number }> }
     | undefined;
@@ -255,6 +263,7 @@ export async function addToCart(request: Request) {
       variantId: typeof variantId === "string" ? variantId : "",
       quantity,
       ...(attributeTermIds ? { attributeTermIds } : null),
+      ...(addOns.length ? { configuration: { "product-add-ons": addOns } } : null),
     },
     "POST",
     cookie?.token,

@@ -1,0 +1,76 @@
+import { formatMoney } from "tancommerce/money";
+import { Field, FieldLabel } from "./components/ui/field.tsx";
+import { Input } from "./components/ui/input.tsx";
+import { addOnFieldName } from "./product-add-ons.ts";
+import type { ProductAddOnGroups } from "./product-add-ons.ts";
+
+function priceLabel(
+  price: { mode: "flat" | "quantity" | "percentage"; amount: number; currency: string } | undefined,
+) {
+  if (!price || price.amount === 0) {
+    return "";
+  }
+  if (price.mode === "percentage") {
+    return ` (${price.amount / 100}% of merchandise)`;
+  }
+  return ` (${formatMoney(price)}${price.mode === "quantity" ? " per item" : " per line"})`;
+}
+
+export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
+  return groups.map((group) => (
+    <div key={group.id} className="flex flex-col gap-4">
+      {group.fields.map((field) => {
+        const name = addOnFieldName(field.type, group.id, field.key);
+        const id = encodeURIComponent(name);
+        if (field.type === "checkbox") {
+          return (
+            <fieldset key={field.key} className="flex flex-col gap-2">
+              <legend>
+                {field.label}
+                {field.required ? " (required)" : ""}
+              </legend>
+              {field.options.map((option) => (
+                <label key={option.key} className="flex items-center gap-2">
+                  <input type="checkbox" name={name} value={option.key} />
+                  {option.label}
+                  {priceLabel(option.price)}
+                </label>
+              ))}
+            </fieldset>
+          );
+        }
+        if (field.type === "choice") {
+          return (
+            <Field key={field.key}>
+              <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
+              <select
+                id={id}
+                name={name}
+                required={field.required}
+                defaultValue=""
+                className="rounded-md border border-input bg-background p-2 text-foreground"
+              >
+                <option value="">Choose an option</option>
+                {field.options.map((option) => (
+                  <option key={option.key} value={option.key}>
+                    {option.label}
+                    {priceLabel(option.price)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          );
+        }
+        return (
+          <Field key={field.key}>
+            <FieldLabel htmlFor={id}>
+              {field.label}
+              {priceLabel(field.price)}
+            </FieldLabel>
+            <Input id={id} name={name} required={field.required} maxLength={field.maxLength} />
+          </Field>
+        );
+      })}
+    </div>
+  ));
+}

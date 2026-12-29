@@ -68,6 +68,8 @@ const loadProduct = createServerFn({ method: "GET" })
       product.reviewsEnabled === false
         ? null
         : ((await api.readCatalogProductReviews?.(data.id, { page: 1, pageSize: 10 })) ?? null);
+    const { loadProductAddOns } = await import("../product-add-ons.server.ts");
+    const addOnGroups = await loadProductAddOns(request, product.id);
     const { hasStorefrontStockNotifications } = await import("../checkout-server.ts");
     const [links, related, variationOptions, quantityGuidance, descriptiveAttributes] =
       await Promise.all([
@@ -92,6 +94,7 @@ const loadProduct = createServerFn({ method: "GET" })
       defaultTerms,
       defaultVariantId: defaultVariant?.id ?? null,
       quantityGuidance,
+      addOnGroups,
       socialPreview: productSocialPreview(
         presentation.products[0] ?? product,
         request.url,
@@ -139,6 +142,7 @@ function ProductDetail() {
     reviews,
     stockNotificationsEnabled,
     quantityGuidance,
+    addOnGroups,
     socialPreview,
   } = Route.useLoaderData();
   const [selection, setSelection] = useState<{
@@ -242,7 +246,12 @@ function ProductDetail() {
                       </p>
                     ),
                   )}
-                  {variant.inStock && <CartAction variantId={variant.id} showQuantity />}
+                  {variant.inStock && addOnGroups !== null && (
+                    <CartAction variantId={variant.id} showQuantity addOnGroups={addOnGroups} />
+                  )}
+                  {variant.inStock && addOnGroups === null && (
+                    <p role="status">Product options are unavailable. Please try again.</p>
+                  )}
                   {!variant.inStock && (
                     <StockNotificationSignup
                       variantId={variant.id}

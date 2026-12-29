@@ -1,0 +1,98 @@
+import { z } from "zod";
+
+const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const id = z.string().min(1).max(200);
+const price = z.object({
+  mode: z.enum(["flat", "quantity", "percentage"]),
+  amount: z.int().safe(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+});
+const option = z.object({ key, label: z.string().min(1).max(200), price: price.optional() });
+const base = { key, label: z.string().min(1).max(200), required: z.boolean() };
+const field = z.discriminatedUnion("type", [
+  z.object({ ...base, type: z.literal("choice"), options: z.array(option).max(100) }),
+  z.object({ ...base, type: z.literal("checkbox"), options: z.array(option).max(100) }),
+  z.object({
+    ...base,
+    type: z.literal("text"),
+    maxLength: z.int().min(1).max(2000),
+    price: price.optional(),
+  }),
+]);
+export const productAddOnGroupsSchema = z
+  .array(z.object({ id, position: z.int().nonnegative(), fields: z.array(field).max(100) }))
+  .max(100);
+export type ProductAddOnGroups = z.infer<typeof productAddOnGroupsSchema>;
+
+export function addOnFieldName(
+  type: "choice" | "checkbox" | "text",
+  groupId: string,
+  fieldKey: string,
+) {
+  return "addOn:" + type + ":" + JSON.stringify([groupId, fieldKey]);
+}
+
+/** Parse the form only. The commerce operation validates all selections and prices. */
+export function parseAddOnForm(form: FormData): Array<{
+  groupId: string;
+  fieldKey: string;
+  value: string | Array<string>;
+}> | null {
+  const values = new Map<
+    string,
+    {
+      type: "choice" | "checkbox" | "text";
+      groupId: string;
+      fieldKey: string;
+      values: Array<string>;
+    }
+  >();
+  for (const [name, value] of form.entries()) {
+    if (!name.startsWith("addOn:")) {
+      continue;
+    }
+    const match = /^addOn:(choice|checkbox|text):(.+)$/.exec(name);
+    if (!match || typeof value !== "string" || value.length > 2000 || values.size >= 100) {
+      return null;
+    }
+    let identity: unknown;
+    try {
+      identity = JSON.parse(match[2]);
+    } catch {
+      return null;
+    }
+    const parsed = z.tuple([id, key]).safeParse(identity);
+    if (!parsed.success) {
+      return null;
+    }
+    const [groupId, fieldKey] = parsed.data;
+    const type = z.enum(["choice", "checkbox", "text"]).parse(match[1]);
+    const identityKey = JSON.stringify(parsed.data);
+    const entry = values.get(identityKey);
+    if (
+      entry &&
+      (entry.type !== "checkbox" ||
+        type !== "checkbox" ||
+        entry.values.length >= 100 ||
+        entry.values.includes(value))
+    ) {
+      return null;
+    }
+    if (entry) {
+      entry.values.push(value);
+    } else {
+      values.set(identityKey, { type, groupId, fieldKey, values: [value] });
+    }
+  }
+  return [...values.values()].flatMap(({ type, groupId, fieldKey, values: selected }) =>
+    selected.every((value) => value === "")
+      ? []
+      : [
+          {
+            groupId,
+            fieldKey,
+            value: type === "checkbox" ? selected : selected[0],
+          },
+        ],
+  );
+}
