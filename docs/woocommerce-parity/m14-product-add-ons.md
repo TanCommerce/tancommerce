@@ -25,10 +25,13 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Shopper file uploads, rich HTML descriptions, WooCommerce import and
+Shopper file uploads, unrestricted HTML descriptions, WooCommerce import and
 extension-specific edge cases remain open. Staff order presentation is covered
 for stored selections as described below. Provider-backed refund verification
 remains open.
+A safe subset of HTML descriptions is covered in
+[description evidence](./m14-addon-descriptions.md).
+
 The percentage basis and rounding are TanCommerce contracts pending executable
 reference comparison. No extension parity claim is supported yet.
 
