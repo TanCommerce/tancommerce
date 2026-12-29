@@ -92,6 +92,25 @@ function AddOnControl({
   }
   const name = addOnFieldName(field.type, groupId, field.key);
   const id = encodeURIComponent(name);
+  if (field.type === "file") {
+    return (
+      <Field key={field.key}>
+        <FieldLabel htmlFor={id} className={titleClass}>
+          {field.label}
+          {priceLabel(field.price)}
+        </FieldLabel>
+        <Input
+          {...describedBy}
+          id={id}
+          name={name}
+          type="file"
+          required={field.required}
+          accept={field.mimeTypes.join(",")}
+        />
+        <span className="text-sm text-muted-foreground">Maximum {field.maxBytes} bytes</span>
+      </Field>
+    );
+  }
   if (field.type === "checkbox") {
     return (
       <fieldset {...describedBy} key={field.key} className="flex flex-col gap-2">

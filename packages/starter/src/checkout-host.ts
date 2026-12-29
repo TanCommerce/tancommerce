@@ -5,7 +5,7 @@ import { z } from "zod";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { getMailAdapter, handleGuestOrderRecovery, noopMailAdapter } from "tancommerce";
 import type { ShopperAddress, ShopperAddressKind } from "tancommerce";
-import { createShopperCookie, getShopperIdentity } from "./shopper-session.ts";
+import { createShopperCookie, getShopperIdentity, shopperOwner } from "./shopper-session.ts";
 
 export function siteOrigin() {
   return URL.parse(process.env.TANCOMMERCE_SITE_ORIGIN ?? "")?.origin;
@@ -171,7 +171,14 @@ export async function addToCart(request: Request) {
   if (request.headers.get("origin") !== origin) {
     return new Response(null, { status: 403 });
   }
-  const form = await request.formData();
+  const { readAddOnCartForm, stageAddOnFormUploads } =
+    await import("./product-add-on-uploads.server.ts");
+  let form: FormData;
+  try {
+    form = await readAddOnCartForm(request);
+  } catch {
+    return new Response("Invalid or oversized form.", { status: 400 });
+  }
   const bundle = parseBundleForm(form);
   if (bundle === null) {
     return new Response("Invalid bundle selection.", { status: 400 });
@@ -179,16 +186,9 @@ export async function addToCart(request: Request) {
   if (bundle && !(await import("./bundle-storefront.server.ts")).storefrontBundlesEnabled()) {
     return new Response("Bundles are unavailable.", { status: 404 });
   }
-  const addOns = parseAddOnForm(form);
-  if (!addOns) {
-    return new Response("Invalid product add-ons.", { status: 400 });
-  }
   const groupId = form.get("groupId");
-  if (bundle && (groupId !== null || addOns.length)) {
+  if (bundle && groupId !== null) {
     return new Response("Combined product options are unavailable.", { status: 400 });
-  }
-  if (groupId !== null && addOns.length) {
-    return new Response("Grouped add-ons are unavailable.", { status: 400 });
   }
   let groupedInput:
     | { groupId: string; selections: Array<{ variantId: string; quantity: number }> }
@@ -266,6 +266,19 @@ export async function addToCart(request: Request) {
   const cookie = identity?.kind === "account" ? null : createShopperCookie(request);
   if (!identity && !cookie) {
     return new Response("Shopper sessions are unavailable.", { status: 503 });
+  }
+  const owner =
+    identity?.owner ??
+    (cookie ? shopperOwner(new Request(request.url, { headers: { cookie: cookie.token } })) : null);
+  if (!owner || !(await stageAddOnFormUploads(form, owner))) {
+    return new Response("Product add-on upload is unavailable.", { status: 400 });
+  }
+  const addOns = parseAddOnForm(form);
+  if (!addOns) {
+    return new Response("Invalid product add-ons.", { status: 400 });
+  }
+  if ((bundle || groupId !== null) && addOns.length) {
+    return new Response("Combined product options are unavailable.", { status: 400 });
   }
   const response = await cmsCheckoutRequest(
     request,

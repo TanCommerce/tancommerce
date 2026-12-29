@@ -10,6 +10,7 @@ type FieldType =
   | "date"
   | "quantity"
   | "customer-price"
+  | "file"
   | "heading";
 const fieldTypes: Array<FieldType> = [
   "choice",
@@ -18,6 +19,7 @@ const fieldTypes: Array<FieldType> = [
   "date",
   "quantity",
   "customer-price",
+  "file",
   "heading",
 ];
 const controlClass = "rounded-md border border-current/30 bg-transparent px-2 py-1";
@@ -55,6 +57,8 @@ function newField(type: FieldType, key: string): JsonObject {
       return { ...base, options: [{ key: "option1", label: "Option 1" }] };
     case "quantity":
       return { ...base, min: 1, max: 10 };
+    case "file":
+      return { ...base, maxBytes: 1024 * 1024, mimeTypes: ["image/png"] };
     case "customer-price":
       return { ...base, currency: "", minAmount: 0, maxAmount: 0 };
     default:
@@ -387,6 +391,31 @@ function FieldSettings({
           />
         </>
       )}
+      {field.type === "file" && (
+        <>
+          <NumberSetting
+            label="Maximum bytes"
+            value={field.maxBytes}
+            onChange={(value) => set("maxBytes", value)}
+          />
+          {(["image/jpeg", "image/png", "application/pdf"] as const).map((mime) => {
+            const selected = Array.isArray(field.mimeTypes) ? field.mimeTypes : [];
+            return (
+              <ToggleSetting
+                key={mime}
+                label={mime}
+                checked={selected.includes(mime)}
+                onChange={(checked) =>
+                  set(
+                    "mimeTypes",
+                    checked ? [...selected, mime] : selected.filter((value) => value !== mime),
+                  )
+                }
+              />
+            );
+          })}
+        </>
+      )}
       {field.type === "date" && (
         <>
           <TextSetting
@@ -444,7 +473,7 @@ function FieldSettings({
           />
         </>
       )}
-      {["text", "date", "quantity"].includes(String(field.type)) && (
+      {["text", "date", "quantity", "file"].includes(String(field.type)) && (
         <PriceSetting value={field.price} onChange={(value) => set("price", value)} />
       )}
       <button type="button" onClick={onRemove}>

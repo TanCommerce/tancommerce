@@ -1754,7 +1754,11 @@ function AdminOrders() {
                     {typeof item.refundedCostAmount === "number" && item.refundedCostAmount > 0
                       ? ` · Refunded cost ${formatMoney({ amount: item.refundedCostAmount, currency: result.detail.currency })}`
                       : null}
-                    <AdminOrderLineDescriptions descriptions={item.descriptions ?? []} />
+                    <AdminOrderLineDescriptions
+                      descriptions={item.descriptions ?? []}
+                      orderId={result.detail.orderId}
+                      lineIndex={index}
+                    />
                   </li>
                 ))}
               </ul>
