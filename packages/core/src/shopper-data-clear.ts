@@ -65,7 +65,7 @@ async function processSavedData(
     for (const target of targets) {
       await tx.lockCollection(target.collection);
     }
-    if (!(await authorize({ ...subject, action: previewToken ? "clear" : "preview" }))) {
+    if ((await authorize({ ...subject, action: previewToken ? "clear" : "preview" })) !== true) {
       throw new CmsError("The host did not authorize this shopper data request.", "FORBIDDEN");
     }
     const plan = [];
