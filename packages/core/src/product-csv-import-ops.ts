@@ -531,6 +531,9 @@ function mergeExistingProduct(
   if (present.has("Description")) {
     doc.description = row.description ?? "";
   }
+  if (present.has("Purchase note")) {
+    doc.purchaseNote = row.purchaseNote ?? "";
+  }
   if (present.has("Short description")) {
     doc.shortDescription = row.shortDescription ?? "";
   }
@@ -664,6 +667,7 @@ function newProduct(
     published: row.published,
     catalogVisibility: row.catalogVisibility ?? "visible",
     description: row.description ?? "",
+    purchaseNote: row.purchaseNote ?? "",
     shortDescription: row.shortDescription ?? "",
     featured: row.featured ?? false,
     categories,

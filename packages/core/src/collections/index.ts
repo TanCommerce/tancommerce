@@ -302,6 +302,19 @@ export const productCollection = defineCollection({
       defaultValue: "",
     },
     { name: "description", label: "Description", type: "textarea" },
+    {
+      name: "purchaseNote",
+      label: "Purchase note",
+      description: "Sent to customers for this product after a confirmed purchase.",
+      type: "textarea",
+      defaultValue: "",
+      access: staffOnlyFieldAccess,
+      validate(value) {
+        if (value !== undefined && (typeof value !== "string" || value.length > 2000)) {
+          return "Enter a purchase note of at most 2,000 characters.";
+        }
+      },
+    },
     { name: "shortDescription", label: "Short description", type: "textarea", defaultValue: "" },
     {
       name: "featured",
