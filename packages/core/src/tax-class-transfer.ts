@@ -95,6 +95,9 @@ export async function planTaxClasses(tx: Transaction, bundle: Bundle) {
       pending.push({ id, document });
     }
   }
+  if (existing.length + pending.length > 500) {
+    throw new CmsError("Tax class import would exceed the supported transfer size.", "CONFLICT");
+  }
   return { pending, unchanged };
 }
 
