@@ -45,7 +45,7 @@ Rows for variable, grouped, subscription, digital, bundle, and external products
 
 - This export slice does not complete M02 product CSV parity, M15 extensibility, INT-01, or WooCommerce core parity. A separate bounded import slice is specified in [`m02-product-csv-import.md`](./m02-product-csv-import.md) and has its own implementation and release gates.
 - The M13 COGS slice adds the cost field to simple-product CSV rows. Variable-product parent and variation CSV cost rows remain unsupported along with the other variable-product CSV fields.
-- Product and variant attributes, variable-product parent and variation rows (including variation MPN CSV mapping), grouped product links, subscriptions, digital download URL mapping, bundles, external products, GTIN, customs data, short description, purchase note, featured state, and unregistered custom WooCommerce fields remain unsupported or unavailable. The registered Min/Max metadata subset does not change those limits.
+- Product and variant attributes, variable-product parent and variation rows (including variation MPN CSV mapping), grouped product links, subscriptions, digital download URL mapping, bundles, external products, GTIN, customs data, purchase note, and unregistered custom WooCommerce fields remain unsupported or unavailable. The registered Min/Max metadata subset does not change those limits.
 - The extra currency column is ignored by WooCommerce core and consumed by the separate TanCommerce import slice. WooCommerce files without that column require an explicit fallback currency during TanCommerce import.
 - Host-managed images require a public export URL supplied by a supported CMS media adapter. The CSV operation does not infer one from an opaque media reference.
 - Local CMS fixtures establish local behavior only. A representative host, published starter install, and user-controlled media adapter have not been verified.
@@ -63,3 +63,5 @@ Rows for variable, grouped, subscription, digital, bundle, and external products
 Simple-product dimension CSV support is documented in [Product dimension CSV](./m02-product-dimension-csv.md).
 
 Additional bounded exports are documented for [external products](./m02-external-product-csv-export.md) and [grouped products](./m02-grouped-product-csv-export.md). Their import paths and stable SKU support remain open.
+
+Featured flags and short descriptions are covered in [Product merchandising](./m02-product-merchandising.md).

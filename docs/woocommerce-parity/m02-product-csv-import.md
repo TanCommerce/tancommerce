@@ -26,7 +26,7 @@ Existing SKUs are skipped by default. When updates are enabled, the SKU must ide
 - `MPN` is optional product text. Leading zeros are preserved. If an update CSV omits the column, the stored MPN is preserved. If the column is present with an empty cell, the stored MPN is cleared.
 - Product and variation MPN text is exposed through the published TanCommerce collections and catalog API for host use. The simple-product CSV path maps only product MPN. Variable-product rows and variation MPN CSV mapping remain unsupported. The scope and structured-data ownership are recorded in [M02 product MPN evidence](./m02-product-mpn.md).
 - When an enabled commerce extension registers a WooCommerce `Meta:` column, the core parser passes that value to the owning extension for validation and application inside the catalog import. The bounded Min/Max mapping is documented in [M14 Min/Max product CSV evidence](./m14-minmax-product-csv.md).
-- Non-empty image, download, attribute, parent/variation, grouped-product, cross-sell, external-product, GTIN, customs, short-description, purchase-note, featured-state, unregistered custom metadata, and unknown fields stop the import. Variation rows and variation MPN CSV mapping remain unsupported. Empty unsupported columns may be present.
+- Non-empty image, download, attribute, parent/variation, grouped-product, cross-sell, external-product, customs, purchase-note, unregistered custom metadata, and unknown fields stop the import. Variation rows and variation MPN CSV mapping remain unsupported. Empty unsupported columns may be present.
 - CSV is limited to 1 MiB and 5,000 data rows. Prices use non-negative decimal notation with at most two fractional digits. Currency formatting, locale-specific decimal separators, and three-decimal currencies are outside this slice.
 - A file with any invalid row is rejected before writes. This gives the operation an all-or-nothing import policy and a list of row/field issues. WooCommerce's row-level partial success and error-report behavior is not claimed.
 - Image URL/media mapping, download entitlements, variable and grouped products, subscriptions, bundles, external products, unregistered custom fields, and cross-store ID updates remain unsupported.
@@ -80,3 +80,5 @@ The existing [bounded export slice](./m02-product-csv-export.md) covers the corr
 - [TanStack CMS admin UI API at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/api/cms-ui-react.md)
 
 Simple-product dimension CSV support is documented in [Product dimension CSV](./m02-product-dimension-csv.md).
+
+Featured flags and short descriptions are covered in [Product merchandising](./m02-product-merchandising.md).
