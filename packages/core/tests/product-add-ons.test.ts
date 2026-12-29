@@ -267,7 +267,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
   await commitDocument("product", "addon-order-mug", { title: "Mug", published: true });
   await commitDocument("product_variant", "addon-order-sand", {
     product: "addon-order-mug",
-    sku: "SAND",
+    sku: "ADDON-ORDER-SAND",
     currency: "USD",
     priceCents: 0,
     inventory: 20,
