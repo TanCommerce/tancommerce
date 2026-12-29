@@ -296,8 +296,10 @@ function Catalog() {
                             </Link>
                           </h3>
                         </CardTitle>
-                        {product.description && (
-                          <CardDescription>{product.description}</CardDescription>
+                        {(product.shortDescription || product.description) && (
+                          <CardDescription>
+                            {product.shortDescription || product.description}
+                          </CardDescription>
                         )}
                       </CardHeader>
                       <CardContent>

@@ -200,10 +200,18 @@ function ProductDetail() {
               <a href={"/account/lists?product=" + encodeURIComponent(product.id)}>
                 Save to a list
               </a>
-              {product.description && (
-                <p className="m-0 text-muted-foreground">{product.description}</p>
+              {(product.shortDescription || product.description) && (
+                <p className="m-0 text-muted-foreground">
+                  {product.shortDescription || product.description}
+                </p>
               )}
             </div>
+            {product.shortDescription && product.description && (
+              <section aria-label="Product description">
+                <h2>Description</h2>
+                <p className="whitespace-pre-wrap">{product.description}</p>
+              </section>
+            )}
             <ExternalProductAction product={product} priceDisplaySuffix={priceDisplaySuffix} />
             {product.groupedChildren && (
               <GroupedProductOptions

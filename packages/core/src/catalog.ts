@@ -61,6 +61,8 @@ export interface CatalogProduct {
   productType?: "simple" | "variable" | "grouped" | "external" | "bundle";
   title: string;
   description: string;
+  shortDescription?: string;
+  featured?: true;
   image: string | null;
   /** Store fallback for display only, kept separate from the product image. */
   placeholderImage?: string;
@@ -1071,6 +1073,10 @@ async function readCatalogSelection(
           productType: "external",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
+          ...(typeof doc.shortDescription === "string" && doc.shortDescription
+            ? { shortDescription: doc.shortDescription }
+            : null),
+          ...(doc.featured === true ? { featured: true as const } : null),
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
@@ -1135,6 +1141,10 @@ async function readCatalogSelection(
           productType: "grouped",
           title: doc.title,
           description: typeof doc.description === "string" ? doc.description : "",
+          ...(typeof doc.shortDescription === "string" && doc.shortDescription
+            ? { shortDescription: doc.shortDescription }
+            : null),
+          ...(doc.featured === true ? { featured: true as const } : null),
           image: typeof doc.image === "string" && doc.image ? doc.image : null,
           ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
           variants: [],
@@ -1162,6 +1172,10 @@ async function readCatalogSelection(
               : null),
             title: doc.title,
             description: typeof doc.description === "string" ? doc.description : "",
+            ...(typeof doc.shortDescription === "string" && doc.shortDescription
+              ? { shortDescription: doc.shortDescription }
+              : null),
+            ...(doc.featured === true ? { featured: true as const } : null),
             image: typeof doc.image === "string" && doc.image ? doc.image : null,
             ...(typeof doc.mpn === "string" && doc.mpn ? { mpn: doc.mpn } : null),
             variants,
@@ -1294,9 +1308,10 @@ export interface CatalogFilters {
     | CatalogAvailabilityStatus
     | ReadonlyArray<CatalogAvailabilityStatus>;
   minRating?: number;
+  featured?: boolean;
 }
 
-export const catalogFilterVersion = 2;
+export const catalogFilterVersion = 3;
 
 export const catalogAttributeCountVersion = 1;
 
@@ -1369,6 +1384,9 @@ function validateCatalogFilters(filters: CatalogFilters | undefined) {
   if (!filters) {
     return;
   }
+  if (filters.featured !== undefined && typeof filters.featured !== "boolean") {
+    throw new RangeError("Catalog featured filter must be a boolean");
+  }
   const price = filters.price;
   if (
     price &&
@@ -1415,7 +1433,10 @@ function matchesCatalogFilters(product: CatalogProduct, filters: CatalogFilters 
   if (!filters) {
     return true;
   }
-  const { price, availability, minRating } = filters;
+  const { price, availability, minRating, featured } = filters;
+  if (featured !== undefined && Boolean(product.featured) !== featured) {
+    return false;
+  }
   if (
     price &&
     !catalogPrices(product).some(
