@@ -9,7 +9,7 @@ describes flat, quantity and percentage prices, including discounts. The
 identified 8.8.1 as a candidate. A licensed artifact and independent inventory
 approval remain outstanding.
 
-The proposed `@tancommerce/product-add-ons` extension owns its private CMS
+The `@tancommerce/product-add-ons` extension owns its private CMS
 configuration, public field projection and server-side selection and price
 resolution. TanStack CMS supplies authoring and authorization. Core owns cart,
 checkout, tax and order persistence. The current implementation supports
@@ -18,13 +18,23 @@ missing required selections. Prices use safe integer arithmetic, with percentage
 rounding once per merchandise line. Currency mismatches and negative totals
 fail closed.
 
-The implementation does not yet connect selections and price adjustments to
-cart, checkout, taxes, coupons, refunds, order display or the starter. Uploads,
-customer-defined prices, quantity and date fields, headings, option defaults,
-presentation modes, imports and extension-specific edge cases remain open.
+Core now persists validated selections, reprices them for checkout, and uses
+the adjusted line subtotal for coupons, tax, refunds and sales reporting.
+Saved-cart restoration reprices selections. The starter displays adjusted
+totals. Group changes invalidate quotes. A host selection form remains
+required. Configured marketplace, point-of-sale and UCP handoffs are unsupported
+and reject the operation.
+
+Uploads, customer-defined prices, quantity and date fields, headings, option
+defaults, presentation modes, imports and extension-specific edge cases remain
+open. Order administration presentation and provider-backed refund verification
+also remain open.
 The percentage basis and rounding are TanCommerce contracts pending executable
 reference comparison. No extension parity claim is supported yet.
 
 The [rule tests](../../packages/product-add-ons/tests/rules.test.ts) and
 [CMS integration test](../../packages/core/tests/product-add-ons.test.ts) cover
 targeting, price modes, invalid input, private configuration and public visibility.
+The CMS integration test also exercises cart pricing, saved-cart restoration,
+quote invalidation and checkout confirmation. It supports PGlite and PostgreSQL
+through `TANCOMMERCE_TEST_POSTGRES_URL`.

@@ -1,8 +1,8 @@
 # `@tancommerce/product-add-ons`
 
 This extension provides CMS-managed product add-on groups and a server-side
-resolver for selections and price adjustments. Checkout integration is still
-required before selling configured products.
+resolver for selections and price adjustments. Register its pricing extension
+with TanCommerce to enforce selections during cart and checkout.
 
 ## Install and register
 
@@ -10,7 +10,9 @@ Install the package with a compatible `tancommerce` and TanStack CMS runtime.
 Register `productAddOnsDefinition` from
 `@tancommerce/product-add-ons/definition` alongside the commerce definition.
 Register `productAddOnsCms()` from `@tancommerce/product-add-ons` in the CMS
-runtime plugins.
+runtime plugins. Pass `itemPricingExtensions: [productAddOnsPricing()]` to
+`tancommerce()`, importing `productAddOnsPricing` from the runtime entry. The
+pricing extension is required for server enforcement.
 
 ## Configure groups
 
@@ -53,7 +55,24 @@ The public `tancommerceGetProductAddOns` operation returns applicable fields for
 a published product. On the server, `loadProductAddOnGroups` loads the same
 configuration and `resolveAddOns` validates selections against a trusted
 catalog price, quantity and currency. Never accept an adjustment or price from
-the shopper. These functions do not yet persist selections, reserve inventory,
-or change cart and checkout totals.
+the shopper.
+
+Pass selections to `tancommerceSetCartItem` in its `configuration` field.
+
+```json
+{
+  "variantId": "variant-id",
+  "quantity": 2,
+  "configuration": {
+    "product-add-ons": [{ "groupId": "group-id", "fieldKey": "wrap", "value": "box" }]
+  }
+}
+```
+
+The server validates and reprices selections for checkout and saved-cart
+restoration. Changes to applicable groups invalidate previous checkout quotes.
+The starter displays adjusted totals. A host must provide the selection form.
+Marketplace, point-of-sale and UCP handoffs with configured lines are currently
+unsupported and fail closed.
 
 See the [comparison and limitations](../../docs/woocommerce-parity/m14-product-add-ons.md).
