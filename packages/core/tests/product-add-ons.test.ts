@@ -154,6 +154,13 @@ it("keeps merchant configuration private and returns only applicable public fiel
   await expect(
     commitDocument("product_add_on_group", "bad", { ...group, fields: [] }),
   ).rejects.toThrow();
+  await expect(
+    commitDocument("product_add_on_group", "invalid-draft", {
+      ...group,
+      enabled: false,
+      fields: "invalid JSON draft",
+    }),
+  ).rejects.toThrow();
   const response = await read("mug");
   expect(response.status).toBe(200);
   const body = await response.text();

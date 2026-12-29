@@ -1,5 +1,6 @@
 import { defineCollection, definePluginDefinition } from "@tanstack/cms-core/definition";
 import { addOnGroupSchema } from "./rules.ts";
+import { validateAddOnFields } from "./interchange.ts";
 
 export const addOnGroupCollection = defineCollection({
   name: "product_add_on_group",
@@ -16,6 +17,13 @@ export const addOnGroupCollection = defineCollection({
     preValidate({ doc }) {
       if (doc.published || doc.publishAt) {
         throw new Error("Product add-on configuration must remain private.");
+      }
+      if (
+        doc.fields !== undefined &&
+        doc.fields !== null &&
+        !(Array.isArray(doc.fields) && doc.fields.length === 0)
+      ) {
+        validateAddOnFields(doc.fields);
       }
       if (doc.enabled) {
         const parsed = addOnGroupSchema.safeParse({
@@ -63,6 +71,7 @@ export const addOnGroupCollection = defineCollection({
       name: "fields",
       label: "Field definitions",
       type: "json",
+      input: "productAddOnFields",
       required: true,
       description:
         "Add-on fields with stable keys, types, required flags and optional prices. See the Product Add-Ons package guide.",
@@ -74,3 +83,10 @@ export const productAddOnsDefinition = definePluginDefinition({
   name: "tancommerce-product-add-ons",
   collections: [addOnGroupCollection],
 });
+
+export {
+  exportAddOnFields,
+  importAddOnFields,
+  mergeAddOnFields,
+  validateAddOnFields,
+} from "./interchange.ts";
