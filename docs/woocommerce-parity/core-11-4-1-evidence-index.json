@@ -43,8 +43,8 @@
       "acceptance": "A grouping links purchasable child products and supports quantities; unavailable child is not silently purchased.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-grouped-cart.md"],
-      "remainingGaps": "Grouped cart selection is bounded to supported published child products. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": ["m02-grouped-cart.md", "m02-grouped-product-csv-export.md"],
+      "remainingGaps": "Grouped cart selection and bounded child-SKU export are locally covered. Grouped CSV import, stable group SKUs, host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -61,8 +61,12 @@
       "acceptance": "Merchant configures external destination and shopper follows it; no internal charge assumed. Validate destination policy.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-external-price-preview.md", "m02-external-sale-pricing.md"],
-      "remainingGaps": "External destination and complete product workflow need further acceptance. Independent host and released-artifact evidence remain open.",
+      "evidenceFiles": [
+        "m02-external-price-preview.md",
+        "m02-external-sale-pricing.md",
+        "m02-external-product-csv-export.md"
+      ],
+      "remainingGaps": "External destination and bounded CSV export are locally covered. External CSV import, stable external SKUs, host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -396,9 +400,12 @@
         "m02-product-csv-import.md",
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md",
-        "m02-product-csv-links-export.md"
+        "m02-product-csv-links-export.md",
+        "m02-external-product-csv-export.md",
+        "m02-grouped-product-csv-export.md",
+        "m02-product-csv-gtin.md"
       ],
-      "remainingGaps": "Simple-product CSV paths are bounded; verify unsupported types, fields and migration mappings. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Simple-product CSV, missing-link warnings and bounded external and grouped exports are locally covered. Other product types, full field mapping, import of external and grouped rows, host and released-artifact evidence remain open. Numeric simple-product GTIN mapping is locally verified.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -525,7 +532,8 @@
       "evidenceFiles": [
         "m02-product-mpn.md",
         "m16-variable-catalog-migration.md",
-        "m02-mpn-csv-updates.md"
+        "m02-mpn-csv-updates.md",
+        "m02-product-csv-gtin.md"
       ],
       "remainingGaps": "Mapped REST variation MPN import, CSV export and bounded SKU-based MPN updates are locally covered. Full variation CSV import, independent host and released-artifact verification remain open.",
       "countingRole": "capability",

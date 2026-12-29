@@ -15,6 +15,9 @@ import {
 } from "./collections/index.ts";
 import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { safeExternalUrl } from "./external-product.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
+import { saleDateSchema } from "./sale-pricing.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
 import {
   encodeWooCsvDescription,
@@ -87,6 +90,7 @@ const productSchema = z
 const variantSchema = z.object({
   product: z.string().min(1),
   sku: z.string().trim().min(1),
+  gtin: z.union([z.literal(""), posBarcodeSchema]).default(""),
   priceCents: z.number().int().nonnegative(),
   currency: z.enum(catalogCurrencies),
   salePriceEnabled: z.boolean().default(false),
@@ -216,6 +220,190 @@ function valuesFor(ids: ReadonlyArray<string>, terms: Map<string, string>) {
   });
 }
 
+function exportLinkedSkus(
+  productId: string,
+  doc: { title: string; upsells: ReadonlyArray<string>; crossSells: ReadonlyArray<string> },
+  linkSkus: Map<string, string>,
+  omissions: Array<CsvOmission>,
+) {
+  function linkedSkus(ids: ReadonlyArray<string>, field: string) {
+    const skus = ids.map((id) => linkSkus.get(id));
+    if (skus.some((sku) => !sku) || new Set(ids).size !== ids.length || ids.includes(productId)) {
+      omissions.push({
+        productId,
+        title: doc.title,
+        field,
+        reason:
+          "A linked product lacks a unique, representable simple-product SKU. The entire field was omitted.",
+      });
+      return "";
+    }
+    return skus.join(", ");
+  }
+  return {
+    upsells: linkedSkus(doc.upsells, "Upsells"),
+    crossSells: linkedSkus(doc.crossSells, "Cross-sells"),
+  };
+}
+
+const externalCsvFields = z.object({
+  externalUrl: z.string().default(""),
+  externalButtonText: z.string().default(""),
+  externalPriceEnabled: z.boolean().default(false),
+  externalPriceCents: z.number().int().nonnegative().default(0),
+  externalCurrency: z.string().default(""),
+  externalSalePriceEnabled: z.boolean().default(false),
+  externalSalePriceCents: z.string().default(""),
+  externalSaleStartsOn: z.string().default(""),
+  externalSaleEndsOn: z.string().default(""),
+});
+
+function nonVariantProductRow(input: {
+  product: { id: string; published: boolean };
+  doc: z.infer<typeof productSchema>;
+  categories: Map<string, { name: string; parent?: string }>;
+  tags: Map<string, string>;
+  shippingClasses: Map<string, string>;
+  linkSkus: Map<string, string>;
+  weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
+  dimensionUnit: Awaited<ReturnType<typeof loadStoreDimensionUnit>>;
+}): { row: Record<string, string>; omissions: Array<CsvOmission> } {
+  const { product, doc, categories, tags, shippingClasses, linkSkus, weightUnit, dimensionUnit } =
+    input;
+  const isExternal = doc.productType === "external";
+  const fields = externalCsvFields.parse(isExternal ? doc : {});
+  const url = safeExternalUrl(fields.externalUrl);
+  if (isExternal && (fields.externalUrl || product.published) && !url) {
+    throw new TypeError("External destination must be an HTTP or HTTPS URL without credentials.");
+  }
+  const currency = catalogCurrencies.find((value) => value === fields.externalCurrency);
+  if (fields.externalPriceEnabled && !currency) {
+    throw new TypeError("External display price requires a supported currency.");
+  }
+  const sale = fields.externalSalePriceCents;
+  if (
+    fields.externalSalePriceEnabled &&
+    (!fields.externalPriceEnabled ||
+      !/^(?:0|[1-9]\d*)$/.test(sale) ||
+      !Number.isSafeInteger(Number(sale)) ||
+      Number(sale) >= fields.externalPriceCents ||
+      (fields.externalSaleStartsOn &&
+        !saleDateSchema.safeParse(fields.externalSaleStartsOn).success) ||
+      (fields.externalSaleEndsOn && !saleDateSchema.safeParse(fields.externalSaleEndsOn).success) ||
+      (fields.externalSaleStartsOn &&
+        fields.externalSaleEndsOn &&
+        fields.externalSaleStartsOn > fields.externalSaleEndsOn))
+  ) {
+    throw new TypeError("External sale price or dates are invalid for export.");
+  }
+  const shippingClass = doc.shippingClass ? shippingClasses.get(doc.shippingClass) : undefined;
+  if (doc.shippingClass && !shippingClass) {
+    throw new TypeError("A product shipping class reference is missing.");
+  }
+  const omissions: Array<CsvOmission> = [
+    {
+      productId: product.id,
+      title: doc.title,
+      field: "SKU",
+      reason: "This product type has no supported SKU in the TanCommerce product model.",
+    },
+  ];
+  if (doc.image) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Images",
+      reason: "Image references require a host media adapter.",
+    });
+  }
+  if (doc.brands.length) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Brands",
+      reason: "WooCommerce core product CSV has no brand column.",
+    });
+  }
+  if (doc.downloadFiles.length) {
+    omissions.push({
+      productId: product.id,
+      title: doc.title,
+      field: "Downloads",
+      reason: "Private asset IDs cannot be exported as WooCommerce download URLs.",
+    });
+  }
+  const links = exportLinkedSkus(product.id, doc, linkSkus, omissions);
+  const dimensions = resolveProductDimensions(doc, {});
+  const row: Record<string, string> = {
+    Type: isExternal ? "external" : "grouped",
+    SKU: "",
+    MPN: doc.mpn,
+    Name: doc.title,
+    "TanCommerce slug": doc.slug,
+    Published: product.published ? "1" : "-1",
+    "Visibility in catalog": doc.catalogVisibility,
+    Description: encodeWooCsvDescription(doc.description),
+    "Tax status": doc.taxStatus,
+    "Tax class": doc.taxClass,
+    ...(isExternal ? { "In stock?": "1", "Backorders allowed?": "0" } : null),
+    "Sold individually?": doc.soldIndividually ? "1" : "0",
+    "Allow customer reviews?": doc.reviewsEnabled ? "1" : "0",
+    Categories: valuesFor(
+      doc.categories,
+      new Map([...categories].map(([id]) => [id, taxonomyPath(id, categories)])),
+    ).join(", "),
+    Tags: valuesFor(doc.tags, tags).join(", "),
+    "Shipping class": shippingClass ?? "",
+    Upsells: links.upsells,
+    "Cross-sells": links.crossSells,
+    ...(isExternal
+      ? { "External URL": url ?? "", "Button text": fields.externalButtonText }
+      : null),
+    Position: String(doc.menuOrder),
+  };
+  if (!isExternal) {
+    const children = z.array(z.string()).default([]).parse(doc.groupedProducts);
+    const skus = children.map((id) => linkSkus.get(id));
+    if (
+      children.includes(product.id) ||
+      new Set(children).size !== children.length ||
+      skus.some((sku) => !sku)
+    ) {
+      omissions.push({
+        productId: product.id,
+        title: doc.title,
+        field: "Grouped products",
+        reason:
+          "A grouped child lacks a unique, representable simple-product SKU. The entire field was omitted.",
+      });
+    } else {
+      row["Grouped products"] = skus.join(", ");
+    }
+  }
+  if (fields.externalPriceEnabled && currency) {
+    row["Regular price"] = formatProductCsvPrice(fields.externalPriceCents, currency);
+    row["TanCommerce currency"] = currency;
+    if (fields.externalSalePriceEnabled) {
+      row["Sale price"] = formatProductCsvPrice(Number(sale), currency);
+      row["Date sale price starts"] = fields.externalSaleStartsOn;
+      row["Date sale price ends"] = fields.externalSaleEndsOn;
+    }
+  }
+  if (doc.weight) {
+    row[`Weight (${weightUnit})`] = doc.weight;
+  }
+  for (const [axis, label] of [
+    ["length", "Length"],
+    ["width", "Width"],
+    ["height", "Height"],
+  ] as const) {
+    if (dimensions[axis] !== undefined) {
+      row[`${label} (${dimensionUnit})`] = doc[axis];
+    }
+  }
+  return { row, omissions };
+}
+
 function productRow(input: {
   product: { id: string; published: boolean };
   doc: z.infer<typeof productSchema>;
@@ -315,27 +503,13 @@ function productRow(input: {
       reason: "Private TanCommerce asset IDs cannot be exported as WooCommerce download URLs.",
     });
   }
-  function linkedSkus(ids: ReadonlyArray<string>, field: string) {
-    const skus = ids.map((id) => linkSkus.get(id));
-    if (skus.some((sku) => !sku) || new Set(ids).size !== ids.length || ids.includes(product.id)) {
-      omissions.push({
-        productId: product.id,
-        title: doc.title,
-        field,
-        reason:
-          "A linked product lacks a unique, representable simple-product SKU. The entire field was omitted.",
-      });
-      return "";
-    }
-    return skus.join(", ");
-  }
-  const upsells = linkedSkus(doc.upsells, "Upsells");
-  const crossSells = linkedSkus(doc.crossSells, "Cross-sells");
+  const { upsells, crossSells } = exportLinkedSkus(product.id, doc, linkSkus, omissions);
   const type = ["simple", ...(doc.virtual || variantDoc.virtual ? ["virtual"] : [])].join(", ");
   return {
     row: {
       Type: type,
       SKU: variantDoc.sku,
+      "GTIN, UPC, EAN, or ISBN": variantDoc.gtin,
       MPN: doc.mpn,
       Name: doc.title,
       "TanCommerce slug": doc.slug,
@@ -482,7 +656,8 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
       name: "tancommerceExportProductsCsv",
       method: "GET",
       access: "content.read",
-      description: "Export supported simple products in WooCommerce 11.4.1 CSV format.",
+      description:
+        "Export supported simple, external and grouped products in WooCommerce 11.4.1 CSV format.",
       input: exportInput,
       async run(input, context) {
         await requireStaff(context);
@@ -606,6 +781,34 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             reject("Product document does not match the supported export shape.");
             continue;
           }
+          if (productType === "external" || productType === "grouped") {
+            try {
+              if ((variantsByProduct.get(product.id) ?? []).length > 0) {
+                throw new TypeError(
+                  "External products with variants cannot be represented safely.",
+                );
+              }
+              const result = nonVariantProductRow({
+                product,
+                doc: parsed.data,
+                categories,
+                tags,
+                shippingClasses,
+                linkSkus,
+                weightUnit,
+                dimensionUnit,
+              });
+              rows.push({ productId: product.id, title, row: result.row });
+              omissions.push(...result.omissions);
+            } catch (error) {
+              reject(
+                error instanceof Error
+                  ? error.message
+                  : "External product could not be exported safely.",
+              );
+            }
+            continue;
+          }
           if (productType !== "simple") {
             reject(
               "This export slice only supports simple products. Other product types are reported without a row.",
@@ -689,8 +892,8 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             omissions,
             limitations: [
               "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
-              "Variable, grouped, subscription, digital, bundle, and external products are reported as unsupported.",
-              "Product and variation attributes, GTIN, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
+              "Variable, subscription, digital, and bundle products are reported as unsupported. External and grouped products have no supported SKU and cannot be imported by the simple-product importer.",
+              "Product and variation attributes, nonnumeric GTIN formats, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
             ],
           };

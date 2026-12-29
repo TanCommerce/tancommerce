@@ -33,19 +33,45 @@ it("imports ordered linked SKUs atomically, including forward references and exp
   const second = rows.find((row) => row.doc.title === "Second");
   expect(source?.doc).toMatchObject({ upsells: [second?.id, first?.id], crossSells: [first?.id] });
 
-  const invalid = await op("tancommerceImportProductsCsv", {
+  const warningCsv =
+    headers + 'simple,LINK-SOURCE,Source updated,1,10,USD,"LINK-A, MISSING",LINK-B\n';
+  const warning = expect.objectContaining({
+    row: 2,
+    field: "Upsells",
+    message: expect.stringContaining("MISSING"),
+  });
+  const warningPreview = await op("tancommercePreviewProductsCsvImport", {
     token: staff,
     method: "POST",
-    input: { csv: headers + "simple,LINK-NEW,Unwritten,1,10,USD,MISSING,\n" },
+    input: { csv: warningCsv, updateExisting: true },
   });
-  expect(await invalid.json()).toMatchObject({
-    result: {
-      status: "invalid",
-      imported: 0,
-      errors: [expect.objectContaining({ field: "Upsells" })],
-    },
+  expect(await warningPreview.json()).toMatchObject({
+    result: { status: "ready", errors: [], warnings: [warning] },
   });
-  expect((await products()).some((row) => row.doc.title === "Unwritten")).toBe(false);
+  expect((await products()).find((row) => row.id === source?.id)?.doc.title).toBe("Source");
+  const warnedImport = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv: warningCsv, updateExisting: true },
+  });
+  expect(await warnedImport.json()).toMatchObject({
+    result: { status: "imported", updated: 1, errors: [], warnings: [warning] },
+  });
+  expect((await products()).find((row) => row.id === source?.id)?.doc).toMatchObject({
+    title: "Source updated",
+    upsells: [second?.id, first?.id],
+    crossSells: [second?.id],
+  });
+
+  const newWarning = await op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv: headers + "simple,LINK-NEW,New product,1,10,USD,MISSING,\n" },
+  });
+  expect(await newWarning.json()).toMatchObject({
+    result: { status: "imported", imported: 1, warnings: [warning] },
+  });
+  expect((await products()).some((row) => row.doc.title === "New product")).toBe(true);
   await commitDocument("product", "link-variable-target", {
     title: "Variable target",
     productType: "variable",
@@ -61,11 +87,26 @@ it("imports ordered linked SKUs atomically, including forward references and exp
   const nonSimple = await op("tancommercePreviewProductsCsvImport", {
     token: staff,
     method: "POST",
-    input: { csv: headers + "simple,LINK-NEW,Unwritten,1,10,USD,,LINK-VARIABLE\n" },
+    input: { csv: headers + "simple,LINK-UNWRITTEN,Unwritten,1,10,USD,,LINK-VARIABLE\n" },
   });
   expect(await nonSimple.json()).toMatchObject({
     result: { status: "invalid", errors: [expect.objectContaining({ field: "Cross-sells" })] },
   });
+
+  await commitDocument("product", "duplicate-target", {
+    title: "Duplicate target",
+    productType: "simple",
+    published: true,
+  });
+  await expect(
+    commitDocument("product_variant", "duplicate-target-v", {
+      product: "duplicate-target",
+      sku: "LINK-A",
+      currency: "USD",
+      priceCents: 100,
+      published: true,
+    }),
+  ).rejects.toThrow(/SKU must be unique/);
 
   const clear = await op("tancommerceImportProductsCsv", {
     token: staff,
@@ -80,6 +121,6 @@ it("imports ordered linked SKUs atomically, including forward references and exp
   expect(clear.status, await clear.clone().text()).toBe(200);
   expect((await products()).find((row) => row.id === source?.id)?.doc).toMatchObject({
     upsells: [],
-    crossSells: [first?.id],
+    crossSells: [second?.id],
   });
 }, 30_000);
