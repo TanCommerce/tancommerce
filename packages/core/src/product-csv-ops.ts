@@ -50,6 +50,7 @@ const productSchema = z
   .object({
     title: z.string().trim().min(1),
     slug: z.string().default(""),
+    sku: z.string().default(""),
     mpn: z.string().default(""),
     productType: z
       .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
@@ -303,14 +304,15 @@ function nonVariantProductRow(input: {
   if (doc.shippingClass && !shippingClass) {
     throw new TypeError("A product shipping class reference is missing.");
   }
-  const omissions: Array<CsvOmission> = [
-    {
+  const omissions: Array<CsvOmission> = [];
+  if (!doc.sku) {
+    omissions.push({
       productId: product.id,
       title: doc.title,
       field: "SKU",
-      reason: "This product type has no supported SKU in the TanCommerce product model.",
-    },
-  ];
+      reason: "No stable product SKU is configured.",
+    });
+  }
   if (doc.image) {
     omissions.push({
       productId: product.id,
@@ -339,7 +341,7 @@ function nonVariantProductRow(input: {
   const dimensions = resolveProductDimensions(doc, {});
   const row: Record<string, string> = {
     Type: isExternal ? "external" : "grouped",
-    SKU: "",
+    SKU: doc.sku,
     MPN: doc.mpn,
     Name: doc.title,
     "TanCommerce slug": doc.slug,
@@ -708,6 +710,17 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               productIds.add(variant.doc.product);
             }
           }
+          for (const product of allProducts) {
+            const sku = typeof product.doc.sku === "string" ? product.doc.sku.trim() : "";
+            if (!requested.has(sku)) {
+              continue;
+            }
+            if (matched.has(sku)) {
+              throw new CmsError("A requested product SKU is ambiguous.", "CONFLICT");
+            }
+            matched.add(sku);
+            productIds.add(product.id);
+          }
           products = allProducts.filter((product) => productIds.has(product.id));
         }
         if (products.length > PRODUCT_CSV_MAX_ROWS) {
@@ -759,6 +772,12 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
           }
         }
+        for (const product of allProducts) {
+          const sku = typeof product.doc.sku === "string" ? product.doc.sku.trim() : "";
+          if (sku) {
+            skuCounts.set(sku, (skuCounts.get(sku) ?? 0) + 1);
+          }
+        }
         const linkSkus = new Map<string, string>();
         for (const product of allProducts) {
           const variantsForProduct = variantsByProduct.get(product.id) ?? [];
@@ -792,6 +811,13 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             continue;
           }
           if (productType === "external" || productType === "grouped") {
+            if (
+              parsed.data.sku &&
+              (parsed.data.sku !== parsed.data.sku.trim() || skuCounts.get(parsed.data.sku) !== 1)
+            ) {
+              reject("Product SKU is invalid or ambiguous.");
+              continue;
+            }
             try {
               if ((variantsByProduct.get(product.id) ?? []).length > 0) {
                 throw new TypeError(
@@ -902,7 +928,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             omissions,
             limitations: [
               "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
-              "Variable, subscription, digital, and bundle products are reported as unsupported. External and grouped products have no supported SKU and cannot be imported by the simple-product importer.",
+              "Variable, subscription, digital, and bundle products are reported as unsupported. External products require a stable SKU for import. Grouped-product import remains unsupported.",
               "Product and variation attributes, nonnumeric GTIN formats, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
             ],
