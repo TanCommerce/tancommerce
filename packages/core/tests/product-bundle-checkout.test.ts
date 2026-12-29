@@ -35,7 +35,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   if (dataDir) {
-    await rm(dataDir, { recursive: true, force: true });
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -860,6 +860,58 @@ it("validates and preserves wildcard selections through bundle checkout", async 
   expect((await confirm(fresh.version)).status).toBe(200);
   await commitDocument("product_attribute_term", "blue", {
     name: "blue",
+    attribute: "color",
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(409);
+}, 30_000);
+
+it("keeps fixed wildcard attributes private and validates them for hidden components", async () => {
+  await setup();
+  await commitDocument("product_attribute", "color", { name: "Color", published: true });
+  await commitDocument("product_attribute_term", "blue", {
+    name: "Blue",
+    attribute: "color",
+    published: true,
+  });
+  await commitDocument("product", "cup", {
+    title: "Cup",
+    productType: "variable",
+    attributeTerms: ["blue"],
+    published: true,
+  });
+  await commitDocument("product_variant", "cup-v", {
+    product: "cup",
+    sku: "cup",
+    currency: "USD",
+    priceCents: 1000,
+    inventory: 10,
+    published: true,
+    variationAttributeTerms: [],
+    variationAnyAttributes: ["color"],
+  });
+  const hidden = {
+    ...definition.components[0],
+    visible: false,
+    pricedIndividually: false,
+    discountBps: 0,
+    fixedAttributeTermIds: ["blue"],
+  };
+  const config = { ...definition, components: [hidden, definition.components[1]] };
+  await commitDocument("product_bundle", "gift-config", config);
+  const input = { productId: "gift", quantity: 2, selection: [selection[1]] };
+  const publicConfig = await op("tancommerceGetProductBundle", { productId: "gift" }, "GET");
+  expect(JSON.stringify(await publicConfig.json())).not.toContain("blue");
+  const publicQuote = await op("tancommerceQuoteProductBundle", input, "GET");
+  expect(JSON.stringify(await publicQuote.json())).not.toContain("blue");
+  expect((await op("tancommerceAddCartBundle", input, "POST")).status).toBe(200);
+  const cart = await (await op("tancommerceGetCart", {}, "GET")).json();
+  expect(JSON.stringify(cart)).not.toContain("blue");
+  expect(JSON.stringify(cart)).not.toContain("cup-v");
+  const current = await quote();
+  expect((await confirm(current.version)).status).toBe(200);
+  await commitDocument("product_attribute_term", "blue", {
+    name: "Blue",
     attribute: "color",
     published: false,
   });
