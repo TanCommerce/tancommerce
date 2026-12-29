@@ -1,3 +1,4 @@
+import { safeExternalUrl } from "./external-product.ts";
 import { currencyMinorUnitDigits } from "./currency-minor-units.ts";
 import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension-unit.ts";
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
@@ -19,6 +20,11 @@ export type ProductCsvImportIssue = Readonly<{
 export type ProductCsvImportRow = Readonly<{
   row: number;
   sku: string;
+  productType: "simple" | "external" | "grouped";
+  externalPriceEnabled?: boolean;
+  externalUrl?: string;
+  externalButtonText?: string;
+  groupedProducts?: ReadonlyArray<string>;
   name: string;
   slug?: string;
   mpn: string;
@@ -156,14 +162,14 @@ const SUPPORTED_FIELDS = new Set([
   "ID",
   "Upsells",
   "Cross-sells",
+  "External URL",
+  "Button text",
+  "Grouped products",
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
   "Images",
   "Parent",
-  "Grouped products",
-  "External URL",
-  "Button text",
   "Commodity code (HS code)",
   "Country of origin",
   "Customs description",
@@ -328,7 +334,9 @@ function parsePublished(value: string): boolean | undefined {
   }
 }
 
-function parseType(value: string): { virtual: boolean } | undefined {
+function parseType(
+  value: string,
+): { type: "simple" | "external" | "grouped"; virtual: boolean } | undefined {
   const values = value
     .split(",")
     .map((item) => item.trim().toLowerCase())
@@ -337,13 +345,27 @@ function parseType(value: string): { virtual: boolean } | undefined {
     return undefined;
   }
   const productTypes = values.filter((item) => item !== "virtual");
-  if (productTypes.length > 1 || (productTypes[0] && productTypes[0] !== "simple")) {
+  if (
+    productTypes.length > 1 ||
+    (productTypes[0] && !["simple", "external", "grouped"].includes(productTypes[0]))
+  ) {
     return undefined;
   }
-  if (values.some((item) => item !== "simple" && item !== "virtual")) {
+  if (
+    values.some((item) => !["simple", "external", "grouped", "virtual"].includes(item)) ||
+    (["external", "grouped"].includes(productTypes[0] ?? "") && values.includes("virtual"))
+  ) {
     return undefined;
   }
-  return { virtual: values.includes("virtual") };
+  return {
+    type:
+      productTypes[0] === "external"
+        ? "external"
+        : productTypes[0] === "grouped"
+          ? "grouped"
+          : "simple",
+    virtual: values.includes("virtual"),
+  };
 }
 
 function parseTaxonomyNames(value: string): Array<string> | undefined {
@@ -654,7 +676,13 @@ export function parseProductCsvImport(
       seenSlugs.add(slug);
     }
     const published = parsePublished(get("Published"));
-    const rowCurrency = get("TanCommerce currency").trim().toUpperCase() || fallback;
+    const external = parseType(get("Type"))?.type === "external";
+    const grouped = parseType(get("Type"))?.type === "grouped";
+    const hasExternalPrice = Boolean(get("Regular price").trim());
+    const rowCurrency =
+      get("TanCommerce currency").trim().toUpperCase() ||
+      fallback ||
+      ((external || grouped) && !hasExternalPrice ? "USD" : "");
     if (!rowCurrency || !CURRENCY_SET.has(rowCurrency)) {
       errors.push({
         row: record.row,
@@ -666,7 +694,8 @@ export function parseProductCsvImport(
 
     const digits =
       rowCurrency && isCatalogCurrency(rowCurrency) ? currencyMinorUnitDigits(rowCurrency) : 2;
-    const regularPriceCents = parseMoney(get("Regular price"), digits);
+    const regularPriceCents =
+      (external || grouped) && !hasExternalPrice ? 0 : parseMoney(get("Regular price"), digits);
     const costCell = get("Cost of goods").trim();
     const costCents = costCell ? parseMoney(costCell, digits) : undefined;
     const productType = parseType(get("Type"));
@@ -714,10 +743,60 @@ export function parseProductCsvImport(
       errors.push({
         row: record.row,
         field: "Type",
-        message: "Only simple products with an optional virtual flag are supported.",
+        message: "Choose simple, simple with virtual, external, or grouped.",
       });
     }
 
+    const externalUrlText = get("External URL").trim();
+    const externalUrl = safeExternalUrl(externalUrlText);
+    const externalButtonText = get("Button text").trim();
+    if (external && ((externalUrlText && !externalUrl) || (published && !externalUrl))) {
+      errors.push({
+        row: record.row,
+        field: "External URL",
+        message: "Enter an HTTP or HTTPS URL without credentials.",
+      });
+    }
+    if (!external && (externalUrlText || externalButtonText)) {
+      errors.push({
+        row: record.row,
+        field: "External URL",
+        message: "External fields require an external product.",
+      });
+    }
+    if (externalButtonText.length > 200) {
+      errors.push({
+        row: record.row,
+        field: "Button text",
+        message: "Use at most 200 characters.",
+      });
+    }
+    if (
+      external &&
+      (get("Stock").trim() ||
+        !["", "1", "true", "yes"].includes(get("In stock?").trim().toLowerCase()) ||
+        !["", "0", "false", "no", "none"].includes(get("Backorders allowed?").trim().toLowerCase()))
+    ) {
+      errors.push({
+        row: record.row,
+        field: "Stock",
+        message: "External products cannot manage stock or backorders.",
+      });
+    }
+    if (
+      grouped &&
+      (hasExternalPrice ||
+        get("Sale price").trim() ||
+        get("Stock").trim() ||
+        get("Date sale price starts").trim() ||
+        get("Date sale price ends").trim())
+    ) {
+      errors.push({
+        row: record.row,
+        field: "Type",
+        message: "Grouped products cannot have prices or stock.",
+      });
+    }
     const saleCell = get("Sale price").trim();
     const salePrice = saleCell ? parseMoney(saleCell, digits) : undefined;
     if (saleCell && salePrice === undefined) {
@@ -887,7 +966,7 @@ export function parseProductCsvImport(
       });
     }
 
-    function linkSkus(field: "Upsells" | "Cross-sells") {
+    function linkSkus(field: "Upsells" | "Cross-sells" | "Grouped products") {
       if (!values.has(field)) {
         return undefined;
       }
@@ -917,6 +996,14 @@ export function parseProductCsvImport(
         return undefined;
       }
       return links;
+    }
+    const groupedProducts = linkSkus("Grouped products");
+    if (groupedProducts?.length && !grouped) {
+      errors.push({
+        row: record.row,
+        field: "Grouped products",
+        message: "Grouped children require a grouped product.",
+      });
     }
     const upsells = linkSkus("Upsells");
     const crossSells = linkSkus("Cross-sells");
@@ -986,6 +1073,11 @@ export function parseProductCsvImport(
       rows.push({
         row: record.row,
         sku,
+        productType: productType.type,
+        ...(external ? { externalPriceEnabled: hasExternalPrice } : null),
+        ...(grouped && groupedProducts !== undefined ? { groupedProducts } : null),
+        ...(external && values.has("External URL") ? { externalUrl: externalUrl ?? "" } : null),
+        ...(external && values.has("Button text") ? { externalButtonText } : null),
         name,
         ...(slug ? { slug } : null),
         mpn: get("MPN"),
