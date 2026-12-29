@@ -329,3 +329,92 @@ it("exposes bundle catalog entries only to hosts that opt in", async () => {
     (await op("tancommerceSetCartItem", { variantId: "gift-v", quantity: 1 }, "POST")).status,
   ).toBe(404);
 }, 30_000);
+
+it("combines repeated variants without losing component prices or stock", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    minItems: 3,
+    maxItems: 3,
+    components: [
+      {
+        ...definition.components[0],
+        key: "cup",
+        pricedIndividually: true,
+        discountBps: 10_000,
+      },
+      { ...definition.components[0], key: "extra" },
+      { ...definition.components[0], key: "third", discountBps: 5000 },
+    ],
+  });
+  const response = await op(
+    "tancommerceAddCartBundle",
+    {
+      productId: "gift",
+      quantity: 2,
+      selection: [
+        selection[0],
+        { key: "extra", variantId: "cup-v", quantity: 1 },
+        { key: "third", variantId: "cup-v", quantity: 1 },
+      ],
+    },
+    "POST",
+  );
+  expect(response.status).toBe(200);
+  await response.json();
+  const current = await quote();
+  expect(current.subtotal).toBe(2800);
+  expect(current.items).toMatchObject([
+    { variantId: "gift-v", quantity: 2, lineSubtotal: 0 },
+    { variantId: "cup-v", quantity: 6, lineSubtotal: 2800 },
+  ]);
+  const confirmationResponse = await confirm(current.version);
+  expect(confirmationResponse.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("reserved") }) })
+    .parse(await confirmationResponse.json()).result;
+  const ctx = systemContext("Verify aggregated bundle inventory");
+  const attempt = await getAs(ctx, { collection: "checkout_attempt", id: result.id });
+  expect(attempt?.doc.stockReservations).toEqual(
+    expect.arrayContaining([expect.objectContaining({ variantId: "cup-v", reservedQuantity: 6 })]),
+  );
+}, 30_000);
+
+const resize = (quantity: number) =>
+  op("tancommerceSetCartBundleQuantity", { variantId: "cup-v", quantity }, "POST");
+
+it("resizes the complete bundle atomically and preserves the cart on failure", async () => {
+  await setup();
+  expect((await add()).status).toBe(200);
+  const initial = await quote();
+  expect((await resize(3)).status).toBe(200);
+  const updated = await quote();
+  expect(updated.subtotal).toBe(4200);
+  expect(updated.items.map(({ quantity }) => quantity)).toEqual([3, 3, 3]);
+  expect((await confirm(initial.version)).status).toBe(409);
+  expect((await resize(1000)).status).toBe(409);
+  expect(await quote()).toMatchObject(updated);
+}, 30_000);
+
+it("rejects a variant shared by hidden and visible bundle components", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [
+      ...definition.components,
+      {
+        ...definition.components[0],
+        key: "secret",
+        visible: false,
+        pricedIndividually: false,
+        discountBps: 0,
+      },
+    ],
+    minItems: 3,
+    maxItems: 3,
+  });
+  expect((await add()).status).toBe(409);
+  expect(await (await op("tancommerceGetCart", {}, "GET")).json()).toMatchObject({
+    result: { items: [] },
+  });
+}, 30_000);

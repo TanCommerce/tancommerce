@@ -130,6 +130,30 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceSetCartBundleQuantity",
+            method: "POST",
+            access: "public",
+            description: "Reprice and replace a complete bundle at a new quantity.",
+            input: z.strictObject({
+              variantId: z.string().min(1).max(200),
+              quantity: z.int().min(1).max(1000),
+            }),
+            async run({ variantId, quantity }, { request, actor, session }) {
+              const shopper = await requireOwner(request, actor, session);
+              const { setCartBundleQuantity } = await import("./cart-store.ts");
+              return setCartBundleQuantity(
+                name,
+                shopper.owner,
+                variantId,
+                quantity,
+                shopper.request,
+                options.cartBundles!,
+                options.validationExtensions,
+                options.itemPricingExtensions,
+              );
+            },
+          }),
+          defineOp({
             name: "tancommerceRemoveCartBundle",
             method: "POST",
             access: "public",

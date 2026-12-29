@@ -632,19 +632,49 @@ export async function addCartBundle(
   extensions?: Array<CommerceValidationExtension>,
   pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
-  const lines = await bundle.resolve(input);
-  if (
-    !lines.length ||
-    lines.length > 100 ||
-    new Set(lines.map((line) => line.variantId)).size !== lines.length ||
-    lines.some((line) => !Number.isSafeInteger(line.quantity) || line.quantity < 1)
-  ) {
-    throw new CmsError("Bundle components are invalid.", "CONFLICT");
-  }
+  return changeCartBundle(name, owner, input, request, bundle, extensions, pricingExtensions);
+}
+
+async function changeCartBundle(
+  name: string,
+  owner: string,
+  input: { productId: string; quantity: number; selection: JsonValue } | undefined,
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+  resize?: { variantId: string; quantity: number },
+) {
   const id = cartId(name, owner);
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
-    const items = [...current.items];
+    let items = [...current.items];
+    let resolvedInput = input;
+    if (resize) {
+      const configuration = items.find((item) => item.variantId === resize.variantId)
+        ?.configuration?.[bundle.id];
+      if (configuration === undefined) {
+        throw new CmsError("Bundle cart item not found.", "NOT_FOUND");
+      }
+      const key = bundle.groupKey(configuration);
+      items = items.filter((item) => {
+        const value = item.configuration?.[bundle.id];
+        return value === undefined || bundle.groupKey(value) !== key;
+      });
+      resolvedInput = bundle.resize(configuration, resize.quantity);
+    }
+    if (!resolvedInput) {
+      throw new CmsError("Bundle request is invalid.", "INTERNAL");
+    }
+    const lines = await bundle.resolve(resolvedInput);
+    if (
+      !lines.length ||
+      lines.length > 100 ||
+      new Set(lines.map((line) => line.variantId)).size !== lines.length ||
+      lines.some((line) => !Number.isSafeInteger(line.quantity) || line.quantity < 1)
+    ) {
+      throw new CmsError("Bundle components are invalid.", "CONFLICT");
+    }
     if (lines.some((line) => items.some((item) => item.variantId === line.variantId))) {
       throw new CmsError("A bundle component already appears in this cart.", "CONFLICT", {
         reason: "BUNDLE_VARIANT_CONFLICT",
@@ -654,9 +684,7 @@ export async function addCartBundle(
       const selection = await loadConfiguredCatalogSelection(
         line.variantId,
         line.quantity,
-        {
-          requestedCurrency: current.selectedCurrency,
-        },
+        { requestedCurrency: current.selectedCurrency },
         line.configuration,
         pricingExtensions,
       );
@@ -685,6 +713,23 @@ export async function addCartBundle(
     }
   }
   throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
+/** Replace a complete bundle at the requested quantity in one cart revision. */
+export function setCartBundleQuantity(
+  name: string,
+  owner: string,
+  variantId: string,
+  quantity: number,
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+) {
+  return changeCartBundle(name, owner, undefined, request, bundle, extensions, pricingExtensions, {
+    variantId,
+    quantity,
+  });
 }
 
 /** Remove the entire bundle using one of its cart variants as the handle. */

@@ -56,22 +56,59 @@ async function parentVariant(productId: string) {
   return ids[0];
 }
 
+/** Cart and stock accounting use one line per variant, even when several
+ * bundle components select that variant. Mixed visibility requires separate lines. */
+function groupComponents(quote: Awaited<ReturnType<typeof quoteProductBundle>>) {
+  const visible = new Set(quote.visibleComponents.map(({ key }) => key));
+  const groups = new Map<
+    string,
+    {
+      key: string;
+      variantId: string;
+      quantity: number;
+      amount: number;
+      visible: boolean;
+    }
+  >();
+  for (const line of quote.components) {
+    const previous = groups.get(line.variantId);
+    const isVisible = visible.has(line.key);
+    if (!previous) {
+      groups.set(line.variantId, { ...line, visible: isVisible });
+      continue;
+    }
+    if (previous.visible !== isVisible) {
+      throw new CmsError("A variant cannot be both visible and hidden in one bundle.", "CONFLICT", {
+        reason: "BUNDLE_MIXED_VISIBILITY",
+      });
+    }
+    const quantity = previous.quantity + line.quantity;
+    const amount = previous.amount + line.amount;
+    if (!Number.isSafeInteger(quantity) || !Number.isSafeInteger(amount)) {
+      throw new CmsError("Bundle component totals are too large.", "CONFLICT");
+    }
+    groups.set(line.variantId, {
+      key: previous.key,
+      variantId: line.variantId,
+      quantity,
+      amount,
+      visible: previous.visible || isVisible,
+    });
+  }
+  return [...groups.values()];
+}
+
 async function checkoutQuote(productId: string, selection: unknown, quantity: number) {
   const definition = await loadProductBundle(productId);
   const quote = await quoteProductBundle(productId, selection, quantity);
-  // The cart currently identifies lines by variant ID. Do not silently merge
-  // different components or expose hidden component IDs in shopper responses.
-  if (
-    new Set(quote.components.map((line) => line.variantId)).size !== quote.components.length ||
-    !quote.components.length ||
-    quote.components.length > 99
-  ) {
+  const components = groupComponents(quote);
+  if (!components.length || components.length > 99) {
     throw new CmsError("This bundle requires unsupported cart grouping.", "CONFLICT", {
       reason: "BUNDLE_GROUPING_UNSUPPORTED",
     });
   }
   const parent = await parentVariant(productId);
-  return { definition, quote, parent };
+  return { definition, quote, components, parent };
 }
 
 /** Opt in to bundle cart operations, repricing and checkout validation together. */
@@ -82,12 +119,16 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
     groupKey(value) {
       return groupIdentity(configurationSchema.parse(value));
     },
+    resize(value, quantity) {
+      const config = configurationSchema.parse(value);
+      return { productId: config.productId, quantity, selection: z.json().parse(config.selection) };
+    },
     async resolve({ productId, quantity, selection }) {
       const parsed = productBundleSelectionSchema.safeParse(selection);
       if (!parsed.success) {
         throw new CmsError("Bundle selections are invalid.", "CONFLICT");
       }
-      const { quote, parent } = await checkoutQuote(productId, parsed.data, quantity);
+      const { components, parent } = await checkoutQuote(productId, parsed.data, quantity);
       return [
         {
           variantId: parent,
@@ -98,7 +139,7 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
               .parse({ productId, quantity, selection: parsed.data, key: "$parent" }),
           },
         },
-        ...quote.components.map(({ key, variantId, quantity: units }) => ({
+        ...components.map(({ key, variantId, quantity: units }) => ({
           variantId,
           quantity: units,
           configuration: {
@@ -118,7 +159,7 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
         if (!parsed.success) {
           throw new CmsError("Bundle configuration is invalid.", "CONFLICT");
         }
-        const { definition, quote, parent } = await checkoutQuote(
+        const { definition, quote, components, parent } = await checkoutQuote(
           parsed.data.productId,
           parsed.data.selection,
           parsed.data.quantity,
@@ -131,7 +172,7 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
                 quantity: parsed.data.quantity,
                 amount: Number(BigInt(definition.baseAmount) * BigInt(parsed.data.quantity)),
               }
-            : quote.components.find(({ key }) => key === parsed.data.key);
+            : components.find(({ key }) => key === parsed.data.key);
         if (
           !line ||
           line.variantId !== item.variantId ||
@@ -153,7 +194,7 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
           configuration: z.json().parse(parsed.data),
           version: digest([definition, parsed.data, line]),
           ...(parsed.data.key !== "$parent" &&
-          !quote.visibleComponents.some(({ key }) => key === parsed.data.key)
+          !components.find(({ key }) => key === parsed.data.key)?.visible
             ? { shopperHidden: true as const }
             : null),
         };
@@ -188,19 +229,19 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
         for (const [identity, lines] of groups) {
           const value = lines[0]?.item.configuration?.[extensionId];
           const config = configurationSchema.parse(value);
-          const { definition, quote, parent } = await checkoutQuote(
+          const { definition, quote, components, parent } = await checkoutQuote(
             config.productId,
             config.selection,
             config.quantity,
           );
           if (
-            lines.length !== quote.components.length + 1 ||
+            lines.length !== components.length + 1 ||
             new Set(lines.map(({ key }) => key)).size !== lines.length ||
             !lines.some(
               ({ item, key }) =>
                 key === "$parent" && item.variantId === parent && item.quantity === config.quantity,
             ) ||
-            quote.components.some(
+            components.some(
               (expected) =>
                 !lines.some(
                   ({ item, key }) =>

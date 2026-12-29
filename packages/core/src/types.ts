@@ -76,6 +76,15 @@ export type CommerceCartBundleExtension = {
     Array<{ variantId: string; quantity: number; configuration: CommerceItemConfiguration }>
   >;
   groupKey(configuration: JsonValue): string;
+  /** Reconstruct a validated bundle request from a server-owned cart line. */
+  resize(
+    configuration: JsonValue,
+    quantity: number,
+  ): {
+    productId: string;
+    quantity: number;
+    selection: JsonValue;
+  };
 };
 
 export type CommerceItemPricingExtension = {
