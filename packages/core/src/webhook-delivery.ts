@@ -15,13 +15,16 @@ const commonIdentity = {
   occurredAt: z.iso.datetime(),
   subscriptionId: z.string().min(1).max(256),
 };
-export const catalogWebhookTopics = [
+export const commerceWebhookTopics = [
   "product.created",
   "product.updated",
   "product.deleted",
   "coupon.created",
   "coupon.updated",
   "coupon.deleted",
+  "customer.created",
+  "customer.updated",
+  "customer.deleted",
 ] as const;
 const identitySchema = z.union([
   z.strictObject({
@@ -32,7 +35,7 @@ const identitySchema = z.union([
   z.strictObject({
     ...commonIdentity,
     resourceId: z.string().min(1).max(256),
-    topic: z.enum(catalogWebhookTopics),
+    topic: z.enum(commerceWebhookTopics),
   }),
 ]);
 const checkpointSchema = z
