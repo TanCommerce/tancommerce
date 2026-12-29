@@ -26,6 +26,12 @@ const productSchema = z.object({
   sharedStockEnabled: z.boolean().default(false),
   sharedStockQuantity: z.int().nonnegative().default(0),
   backorders: z.enum(["no", "notify", "allow"]).default("no"),
+  lowStockAmountOverride: z
+    .object({
+      enabled: z.boolean(),
+      amount: z.int().nonnegative(),
+    })
+    .default({ enabled: false, amount: 0 }),
 });
 const variantSchema = z.object({
   product: z.string().min(1),
@@ -41,6 +47,8 @@ const variantSchema = z.object({
   salePriceCents: z.string().default(""),
   saleStartsOn: z.union([z.iso.date(), z.literal("")]).optional(),
   saleEndsOn: z.union([z.iso.date(), z.literal("")]).optional(),
+  lowStockAmountOverrideEnabled: z.boolean().default(false),
+  lowStockAmount: z.int().nonnegative().default(0),
 });
 const named = z.object({ name: z.string().min(1) });
 const termSchema = named.extend({ attribute: z.string().min(1) });
@@ -59,6 +67,7 @@ const columns = [
   "Tax class",
   "In stock?",
   "Stock",
+  "Low stock amount",
   "Backorders allowed?",
   "Sold individually?",
   "Allow customer reviews?",
@@ -113,15 +122,6 @@ function unsupportedFields(doc: Document["doc"]) {
     }
   }
   if (
-    doc.lowStockAmountOverrideEnabled === true ||
-    (typeof doc.lowStockAmountOverride === "object" &&
-      doc.lowStockAmountOverride !== null &&
-      "enabled" in doc.lowStockAmountOverride &&
-      doc.lowStockAmountOverride.enabled === true)
-  ) {
-    fail("Low stock overrides require a separate export adapter.");
-  }
-  if (
     doc.costOverrideEnabled === true ||
     (typeof doc.costCents === "number" && doc.costCents !== 0)
   ) {
@@ -138,6 +138,9 @@ export function variableProductCsvRows(input: {
   const { product, variants, attributes, terms } = input;
   unsupportedFields(product.doc);
   const p = productSchema.parse(product.doc);
+  if (p.lowStockAmountOverride.enabled && !p.sharedStockEnabled) {
+    fail("WooCommerce CSV requires managed parent stock for a parent low-stock override.");
+  }
   if (!safeSku(p.sku) || !variants.length) {
     fail("A unique parent SKU and at least one variation are required.");
   }
@@ -201,6 +204,9 @@ export function variableProductCsvRows(input: {
           : "backorder"
         : "1",
     Stock: p.sharedStockEnabled ? String(p.sharedStockQuantity) : "",
+    "Low stock amount": p.lowStockAmountOverride.enabled
+      ? String(p.lowStockAmountOverride.amount)
+      : "",
     "Backorders allowed?": policy(p.backorders),
     "Sold individually?": p.soldIndividually ? "1" : "0",
     "Allow customer reviews?": p.reviewsEnabled ? "1" : "0",
@@ -242,6 +248,9 @@ export function variableProductCsvRows(input: {
       !variant.published
     ) {
       fail("Only valid, published and active variations with unique SKUs can be exported.");
+    }
+    if (v.lowStockAmountOverrideEnabled && !parsed.trackInventory) {
+      fail("WooCommerce CSV requires managed variation stock for a variation low-stock override.");
     }
     currencies.add(parsed.currency);
     if (currencies.size !== 1 || (v.stockSource === "product" && !p.sharedStockEnabled)) {
@@ -292,6 +301,7 @@ export function variableProductCsvRows(input: {
       // Woo's CSV importer treats a blank variation stock cell as inheritance.
       Stock:
         v.stockSource === "product" ? "" : parsed.trackInventory ? String(parsed.inventory) : "",
+      "Low stock amount": v.lowStockAmountOverrideEnabled ? String(v.lowStockAmount) : "",
       "Backorders allowed?": policy(v.stockSource === "product" ? p.backorders : parsed.backorders),
       "Regular price": formatProductCsvPrice(parsed.regularAmount, parsed.currency),
       "Sale price": v.salePriceEnabled

@@ -392,10 +392,14 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
         reject("variation_name");
       }
       const stock = stockFields(data);
-      if (stock.manage_stock === "parent") {
+      if (
+        stock.manage_stock === "parent" ||
+        (parentStock.manage_stock === true && data.get("stock") === "")
+      ) {
         if (parentStock.manage_stock !== true) {
           reject("stock");
         }
+        stock.manage_stock = "parent";
         stock.stock_quantity = parentStock.stock_quantity;
         stock.stock_status = parentStock.stock_status;
         stock.backorders = parentStock.backorders;
