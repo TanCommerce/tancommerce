@@ -18,3 +18,19 @@ Review rate matching and checkout calculations before enabling the target store.
 The [integration test](../../packages/core/tests/tax-class-transfer.test.ts)
 covers authorization, changed previews, retries, conflicts and subsequent CSV
 validation. Independent host and released artifact verification remain open.
+
+For a WooCommerce 11.4.1 migration, prepare a snapshot containing
+`woocommerceVersion` and the REST tax class records in `taxClasses`. Supply a
+separate JSON array of `{ "slug": "reduced", "order": 2 }` mappings with the
+approved target shipping tax priority for every additional class. The standard
+class is excluded.
+
+```sh
+node scripts/woocommerce-parity/migration-tax-classes.mjs snapshot.json priorities.json
+node scripts/woocommerce-parity/migration-tax-classes.mjs snapshot.json priorities.json --bundle
+```
+
+The first command reports validation results. The second writes the import
+bundle to standard output when all classes and mappings are valid. Import the
+bundle through the staff operations before planning the rate CSV. The planner
+rejects duplicate, missing and unused mappings.
