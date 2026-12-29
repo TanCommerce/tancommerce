@@ -39,3 +39,15 @@ verifies the CMS-backed resolver with different base and billing rates and a
 trusted exemption. Production tax policies and licensed WooCommerce execution still require
 independent verification. A host resolver must be checked against the host's
 actual checkout tax calculation before claiming parity.
+
+## Isolated candidate consumer
+
+On 2026-12-29 the Min/Max candidate consumer passed with a locally packed
+extension and a disposable core archive whose manifest simulated the pending
+0.15.0 release from the current changeset plan. The script checks the actual peer range with npm and runs a
+tax-free host fixture. It records archive hashes in its output. The simulated
+manifest does not establish a published release or registry-only installation.
+
+Run `node scripts/woocommerce-parity/verify-minmax-published-consumer.mjs --candidate`
+after building the workspace. The script uses the prepared CMS revision
+recorded in its source.

@@ -78,14 +78,11 @@ still apply.
 
 Set `minOrderValue` and/or `maxOrderValue` to whole minor-unit amounts and set
 `orderValueCurrency` to the matching three-letter currency code. Zero disables
-each bound. TanCommerce adds the server-priced current unit amount times
-quantity for eligible cart lines. This merchandise basis uses the active
-catalog price and excludes coupon discounts, tax, shipping, and fees. The
-minimum is checked at checkout. The maximum is checked for cart changes and
-checkout. If the cart currency differs from `orderValueCurrency`, validation
-fails closed. No currency conversion is performed. This bounded basis is a
-TanCommerce contract and does not claim to reproduce every WooCommerce
-Min/Max Quantities order-value calculation.
+each bound. The server resolver supplies eligible tax-inclusive merchandise
+values before coupon discounts, excluding shipping and fees. The minimum is
+checked at checkout. The maximum is checked for cart changes and checkout.
+A missing resolver or mismatched currency fails closed. Configure the resolver
+as described below when enabling value limits.
 
 The public `tancommerceGetOrderQuantityRule` operation returns configured
 quantity and value limits, including the configured value currency. Server-side

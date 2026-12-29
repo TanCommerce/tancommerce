@@ -40,8 +40,9 @@ serialization cases. This verifies the local database behavior only.
 
 The cart drawer and checkout summary also show configured eligible item-count
 and merchandise-value limits from the public `tancommerceGetOrderQuantityRule`
-operation. Merchandise values use the configured currency and the TanCommerce
-pre-coupon, pre-tax, pre-shipping and pre-fee basis. A different cart currency
+operation. Merchandise values use the configured currency and the server-resolved
+tax-inclusive, pre-coupon basis, excluding shipping and fees. Configure the
+[CMS tax resolver](./m14-minmax-tax-basis.md) for order-value validation. A different cart currency
 shows the required currency. Excluded products may not count toward these limits.
 The display does not calculate eligibility or replace checkout validation.
 
