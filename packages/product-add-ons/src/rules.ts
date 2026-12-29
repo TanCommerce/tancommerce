@@ -385,3 +385,19 @@ export function resolveAddOns(
   }
   return { adjustment: Number(adjustment), lineTotal: Number(total), selections: result };
 }
+
+/** Describe only validated purchased selections, without consulting current merchant settings. */
+export function describeProductAddOnOrderLine(configuration: unknown) {
+  const envelope = z.object({ "product-add-ons": z.unknown().optional() }).safeParse(configuration);
+  if (!envelope.success || envelope.data["product-add-ons"] === undefined) {
+    return [];
+  }
+  const selections = addOnSelectionsSchema.safeParse(envelope.data["product-add-ons"]);
+  if (!selections.success) {
+    return [{ label: "Product add-ons", value: "Details unavailable" }];
+  }
+  return selections.data.map(({ fieldKey, value }) => ({
+    label: fieldKey,
+    value: Array.isArray(value) ? value.join(", ") : value,
+  }));
+}

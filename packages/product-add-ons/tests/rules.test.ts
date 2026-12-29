@@ -374,3 +374,19 @@ it("uses the currency minor-unit scale for customer contributions", () => {
     ).toBe(expected);
   }
 });
+
+it("describes only validated historical add-on selections", async () => {
+  const { describeProductAddOnOrderLine } = await import("../src/rules.ts");
+  expect(describeProductAddOnOrderLine({ secret: "private" })).toEqual([]);
+  expect(
+    describeProductAddOnOrderLine({
+      "product-add-ons": [{ groupId: "g", fieldKey: "extras", value: ["card", "sale"] }],
+      secret: "private",
+    }),
+  ).toEqual([{ label: "extras", value: "card, sale" }]);
+  expect(
+    describeProductAddOnOrderLine({
+      "product-add-ons": [{ groupId: "g", fieldKey: "x", value: { secret: true } }],
+    }),
+  ).toEqual([{ label: "Product add-ons", value: "Details unavailable" }]);
+});
