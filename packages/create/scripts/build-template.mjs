@@ -72,6 +72,7 @@ for (const name of [
             "api.private-download-files.ts",
             "private-download-files-input.tsx",
             "product-add-on-fields-input.tsx",
+            "product-add-on-structured-fields.tsx",
             "private-download.server.ts",
             "recovered-download.server.ts",
             "private-download-upload.server.ts",
@@ -273,6 +274,7 @@ for (const name of [
         "product-add-ons.test.tsx",
         "product-add-on-fields-input.test.tsx",
         "product-add-on-fields-input.tsx",
+        "product-add-on-structured-fields.tsx",
       ].includes(basename(source)),
   });
 }
