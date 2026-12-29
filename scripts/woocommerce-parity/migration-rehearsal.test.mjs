@@ -243,6 +243,30 @@ void test("does not pass an empty snapshot or unsupported refunded orders", () =
   assert.equal(rehearseWooMigration(refunded).checks.refunds.status, "blocked");
 });
 
+void test("rejects refund evidence bound to a different target order", () => {
+  const data = fixture();
+  data.source.orders[0].refunds = [{ id: 5 }];
+  data.source.refunds = [{ orderId: 3, data: { id: 5, amount: "1.00" } }];
+  data.mappings.refunds = [
+    {
+      sourceOrderId: 3,
+      targetOrderId: "other-order",
+      refunds: [{ sourceRefundId: 5, targetRequestId: "r1" }],
+    },
+  ];
+  data.targets.orders.push({
+    orderId: "other-order",
+    currency: "USD",
+    refundedAmount: 100,
+    refundHistory: [{ requestId: "r1", amount: 100 }],
+  });
+  assert.equal(rehearseWooMigration(data).checks.refunds.status, "blocked");
+  assert.equal(rehearseWooMigration(data).checks.refunds.reason, "refund_order_binding_mismatch");
+  data.mappings.refunds[0].targetOrderId = "o1";
+  data.mappings.orders.push({ ...data.mappings.orders[0] });
+  assert.equal(rehearseWooMigration(data).checks.refunds.reason, "invalid_order_binding");
+});
+
 void test("CLI distinguishes passing, blocked and invalid manifests", async () => {
   const dir = await mkdtemp(join(tmpdir(), "woo-rehearsal-"));
   try {
