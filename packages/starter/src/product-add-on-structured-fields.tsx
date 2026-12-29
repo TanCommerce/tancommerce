@@ -331,7 +331,7 @@ function FieldSettings({
       <TextSetting label="Field key" value={field.key} onChange={(value) => set("key", value)} />
       <TextSetting label="Title" value={field.label} onChange={(value) => set("label", value)} />
       <TextSetting
-        label="Description"
+        label="Description (HTML supported)"
         value={field.description}
         onChange={(value) => set("description", value)}
       />

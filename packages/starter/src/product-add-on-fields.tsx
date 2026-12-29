@@ -1,9 +1,43 @@
+import { createElement, Fragment } from "react";
 import { formatMoney } from "tancommerce/money";
 import { Field, FieldLabel } from "./components/ui/field.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { addOnFieldName } from "./product-add-ons.ts";
-import type { ProductAddOnGroups } from "./product-add-ons.ts";
+import type { AddOnDescriptionNode, ProductAddOnGroups } from "./product-add-ons.ts";
 import { ProductImage } from "./product-image.tsx";
+
+function descriptionLink(value: string | undefined) {
+  if (
+    !value ||
+    Array.from(value).some(
+      (char) => char.charCodeAt(0) <= 32 || char.charCodeAt(0) === 127 || char === "\\",
+    )
+  ) {
+    return undefined;
+  }
+  if (value.startsWith("/") && !value.startsWith("//")) {
+    return value;
+  }
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function descriptionNodes(nodes: ReadonlyArray<AddOnDescriptionNode>): React.ReactNode {
+  return nodes.map((node, index) => {
+    if (node.type === "text") {
+      return <Fragment key={index}>{node.text}</Fragment>;
+    }
+    const props =
+      node.tag === "a" ? { key: index, href: descriptionLink(node.href) } : { key: index };
+    return node.tag === "br"
+      ? createElement("br", props)
+      : createElement(node.tag, props, descriptionNodes(node.children));
+  });
+}
 
 function priceLabel(
   price: { mode: "flat" | "quantity" | "percentage"; amount: number; currency: string } | undefined,
@@ -252,9 +286,11 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
           <div key={field.key} className="flex flex-col gap-1">
             <AddOnControl field={field} groupId={group.id} descriptionId={descriptionId} />
             {descriptionId && (
-              <p id={descriptionId} className="text-sm text-muted-foreground">
-                {field.description}
-              </p>
+              <div id={descriptionId} className="text-sm text-muted-foreground">
+                {field.descriptionContent
+                  ? descriptionNodes(field.descriptionContent)
+                  : field.description}
+              </div>
             )}
           </div>
         );

@@ -16,11 +16,33 @@ const option = z.object({
     .optional(),
   price: price.optional(),
 });
+const descriptionTag = z.enum(["p", "br", "strong", "em", "b", "i", "ul", "ol", "li", "code", "a"]);
+export type AddOnDescriptionNode =
+  | { type: "text"; text: string }
+  | {
+      type: "element";
+      tag: z.infer<typeof descriptionTag>;
+      href?: string;
+      children: Array<AddOnDescriptionNode>;
+    };
+const descriptionNode: z.ZodType<AddOnDescriptionNode> = z.lazy(() =>
+  z.discriminatedUnion("type", [
+    z.object({ type: z.literal("text"), text: z.string().max(1000) }),
+    z.object({
+      type: z.literal("element"),
+      tag: descriptionTag,
+      href: z.string().max(1000).optional(),
+      children: z.array(descriptionNode).max(200),
+    }),
+  ]),
+);
+
 const base = {
   key,
   label: z.string().min(1).max(200),
   titleStyle: z.enum(["label", "heading", "hidden"]).default("label"),
   description: z.string().max(1000).optional(),
+  descriptionContent: z.array(descriptionNode).max(200).optional(),
   required: z.boolean(),
 };
 const field = z.discriminatedUnion("type", [
@@ -37,7 +59,13 @@ const field = z.discriminatedUnion("type", [
     options: z.array(option).max(100),
     defaultOptions: z.array(key).max(100).default([]),
   }),
-  z.object({ key, label: base.label, description: base.description, type: z.literal("heading") }),
+  z.object({
+    key,
+    label: base.label,
+    description: base.description,
+    descriptionContent: base.descriptionContent,
+    type: z.literal("heading"),
+  }),
   z.object({
     ...base,
     type: z.literal("customer-price"),
