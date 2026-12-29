@@ -277,5 +277,18 @@ it("preserves server adjustments and displays only valid saved selections", () =
     { key: '["wrap","box"]', text: "box · yes" },
     { key: '["extra","cards"]', text: "cards · one, two" },
   ]);
+  expect(
+    productAddOnSelectionLines({
+      "product-add-ons": [
+        {
+          groupId: "wrap",
+          fieldKey: "box",
+          value: "yes",
+          label: "Gift wrap",
+          displayValue: "Box",
+        },
+      ],
+    }),
+  ).toEqual([{ key: '["wrap","box"]', text: "Gift wrap · Box" }]);
   expect(productAddOnSelectionLines({ "product-add-ons": [{ unexpected: true }] })).toEqual([]);
 });

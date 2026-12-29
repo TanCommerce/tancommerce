@@ -5,7 +5,7 @@ import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { defineCms } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument, publicContext } from "@tanstack/cms-core/server";
+import { closeStore, commitDocument, getStorage, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { afterEach, expect, it } from "vite-plus/test";
@@ -17,6 +17,8 @@ import {
   productAddOnsPricing,
 } from "../../product-add-ons/src/index.ts";
 import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
+import { settleStripeCheckout } from "../src/checkout-settlement.ts";
+import { stripeEventIds } from "../src/payment-provider/stripe-event-identity.ts";
 import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { productAddOnsDefinition } from "../../product-add-ons/src/definition.ts";
 
@@ -269,7 +271,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
     product: "addon-order-mug",
     sku: "ADDON-ORDER-SAND",
     currency: "USD",
-    priceCents: 0,
+    priceCents: 100,
     inventory: 20,
     published: true,
   });
@@ -300,9 +302,70 @@ it("shows purchased add-ons only to authorized staff without reading current set
   const response = await confirm((await quote()).version);
   expect(response.status).toBe(200);
   const { result } = z
-    .object({ result: z.object({ orderId: z.string() }) })
+    .object({ result: z.object({ id: z.string(), status: z.literal("reserved") }) })
     .parse(await response.json());
-  await commitDocument("product_add_on_group", "gift", { ...group, enabled: false });
+  const account = "acct_addonfixture";
+  const sessionId = "cs_test_addonfixture";
+  const intentId = "pi_addonfixture";
+  const eventId = "evt_addonfixture";
+  const attempt = await (await getStorage()).getDocument("checkout_attempt", result.id);
+  if (!attempt) {
+    throw new Error("Checkout attempt missing");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    result.id,
+    {
+      ...attempt.doc,
+      stripeAccountId: account,
+      stripeSessionId: sessionId,
+      stripeSessionOptions: { livemode: false },
+    },
+    { expectedRevision: z.int().positive().parse(attempt.doc._revision) },
+  );
+  const notice = {
+    stripeEventId: eventId,
+    stripeAccountId: account,
+    checkoutAttemptId: result.id,
+    stripeSessionId: sessionId,
+    stripePaymentIntentId: intentId,
+    amount: 200,
+    currency: "USD",
+    livemode: false,
+    outcome: "paid" as const,
+  };
+  const durableId = stripeEventIds(account, eventId, false).scoped;
+  await commitDocument("payment_confirmation", durableId, {
+    ...notice,
+    processingState: "pending",
+    published: false,
+  });
+  const stripe = {
+    retrieveSession: async () => ({
+      id: sessionId,
+      mode: "payment",
+      status: "complete",
+      livemode: false,
+      amount_total: 200,
+      currency: "usd",
+      payment_status: "paid",
+      payment_intent: intentId,
+    }),
+    retrievePaymentIntent: async () => ({
+      id: intentId,
+      livemode: false,
+      status: "succeeded",
+      amount_received: 200,
+      currency: "usd",
+    }),
+  };
+  expect(await settleStripeCheckout(durableId, notice, stripe)).toBe("processed");
+  expect(await settleStripeCheckout(durableId, notice, stripe)).toBe("processed");
+  await commitDocument("product_add_on_group", "gift", {
+    ...group,
+    enabled: false,
+    fields: [{ key: "engraving", label: "Renamed after purchase", type: "text" }],
+  });
   const staff: CmsOpContext = {
     actor: "api" as const,
     request: new Request("https://shop.example"),
@@ -315,13 +378,13 @@ it("shows purchased add-ons only to authorized staff without reading current set
       permissions: ["content.read", "content.publish"],
     },
   };
-  const detail = await orderOperation(true).run({ orderId: result.orderId }, staff);
-  expect(detail.items[0].descriptions).toEqual([{ label: "engraving", value: "<Alice>" }]);
+  const detail = await orderOperation(true).run({ orderId: result.id }, staff);
+  expect(detail.items[0].descriptions).toEqual([{ label: "Engraving", value: "<Alice>" }]);
   expect(detail.items[0]).not.toHaveProperty("configuration");
   expect(JSON.stringify(detail)).not.toContain("Private group");
   await expect(
     readAuthorizedStoreOrder({
-      orderId: result.orderId,
+      orderId: result.id,
       authorize: () => true,
       describeOrderLine: () => [{ label: "", value: "invalid" }],
     }),
@@ -329,7 +392,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
   let projected = false;
   await expect(
     readAuthorizedStoreOrder({
-      orderId: result.orderId,
+      orderId: result.id,
       authorize: () => false,
       describeOrderLine: () => {
         projected = true;
@@ -339,16 +402,14 @@ it("shows purchased add-ons only to authorized staff without reading current set
   ).rejects.toMatchObject({ code: "NOT_FOUND" });
   expect(projected).toBe(false);
   expect(
-    (await orderOperation(true, false).run({ orderId: result.orderId }, staff)).items[0],
+    (await orderOperation(true, false).run({ orderId: result.id }, staff)).items[0],
   ).not.toHaveProperty("descriptions");
-  await expect(orderOperation(false).run({ orderId: result.orderId }, staff)).rejects.toMatchObject(
-    {
-      code: "NOT_FOUND",
-    },
-  );
+  await expect(orderOperation(false).run({ orderId: result.id }, staff)).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
   await expect(
     orderOperation(true).run(
-      { orderId: result.orderId },
+      { orderId: result.id },
       {
         ...staff,
         session: { ...staff.session, permissions: ["content.publish"] },

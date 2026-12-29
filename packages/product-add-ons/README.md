@@ -107,3 +107,12 @@ Hosts can import `exportAddOnFields`, `importAddOnFields` and
 the same workflow. The versioned TanCommerce format is not the WooCommerce
 clipboard or CSV format. WooCommerce migration requires a separately verified
 conversion.
+
+## Historical order details
+
+Server pricing stores field and option labels with validated selections.
+Repricing discards any submitted display labels and derives them from the
+current merchant configuration. Order administration can register
+`describeProductAddOnOrderLine` as its `describeOrderLine` callback to show
+the purchased labels even after a group is renamed or disabled. Older orders
+without label snapshots display their stored keys and values.

@@ -5,6 +5,12 @@ import type { StripeCheckoutNotice } from "./stripe-webhook.ts";
 
 export type StripeCheckoutClient = ReturnType<typeof createStripeCheckoutClient>;
 
+/** Capture evidence is validated at the provider boundary before use. */
+export type StripeCaptureReader = {
+  retrieveSession: (id: string) => Promise<object>;
+  retrievePaymentIntent: (id: string) => Promise<object>;
+};
+
 const sessionEvidence = z.object({
   id: z.string(),
   mode: z.literal("payment"),
@@ -27,7 +33,7 @@ const intentEvidence = z.object({
 });
 
 export async function verifyCheckoutCapture(
-  stripe: StripeCheckoutClient,
+  stripe: StripeCaptureReader,
   notice: StripeCheckoutNotice,
   amount: number,
   currency: string,

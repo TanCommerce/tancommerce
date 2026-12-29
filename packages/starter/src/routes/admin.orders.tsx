@@ -188,7 +188,7 @@ const orderDetail = orderSummary.extend({
       descriptions: z
         .array(
           z.object({
-            label: z.string().min(1).max(120),
+            label: z.string().min(1).max(200),
             value: z.string().max(10_000),
           }),
         )
