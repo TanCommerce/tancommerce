@@ -55,6 +55,7 @@ export const productBundleCollection = defineCollection({
       name: "components",
       label: "Bundled products",
       type: "json",
+      input: "productBundleComponents",
       required: true,
       description:
         "Component definitions with stable keys, product and variant IDs, quantity limits and pricing.",

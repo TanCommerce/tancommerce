@@ -14,7 +14,7 @@ digest have not been independently verified. No extension parity claim is made.
 
 The private `@tancommerce/product-bundles` workspace package owns configuration,
 public configuration projection and server-side quote calculation. TanStack CMS
-owns collection access, revision storage and operations. Core rejects direct
+owns collection access, revision storage and operations. The starter provides a structured CMS component editor. Core rejects direct
 purchase and catalog listing of unintegrated bundle parents. The package remains
 private until checkout and release gates are satisfied.
 
@@ -38,8 +38,8 @@ Checkout needs a durable bundle identity and a transactional expansion of
 component stock, shared stock pools, prices, tax classes and shipping. It must
 revalidate configuration under locks and account for standalone cart items and
 other bundles sharing stock. Order snapshots, partial refunds and restocking
-must preserve component allocation. Storefront and merchant editing require
-accessible controls. Subscription components, quantity-based discount tiers,
+must preserve component allocation. Storefront purchase controls and catalog-assisted component selection remain
+unimplemented. The CMS editor accepts explicit product and variant IDs. Subscription components, quantity-based discount tiers,
 multiple layouts and shipping modes remain unsupported. Wildcard variation
 selection requires an explicit attribute-selection contract. Test the complete
 host checkout and failure paths before making the package public or claiming
