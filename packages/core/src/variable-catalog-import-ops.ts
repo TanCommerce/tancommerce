@@ -1,3 +1,9 @@
+import {
+  normalizeProductCustoms,
+  normalizeProductCustomsField,
+  validateProductCustomsField,
+} from "./product-customs.ts";
+import type { ProductCustomsField } from "./product-customs.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -24,8 +30,21 @@ const id = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/);
 const quantity = z.int().nonnegative().safe();
 const text = z.string().max(20_000);
+function customsValue(field: ProductCustomsField) {
+  return z
+    .string()
+    .refine((value) => !validateProductCustomsField(field, value), "Invalid customs value.")
+    .transform((value) => normalizeProductCustomsField(field, value))
+    .optional();
+}
+const customsInput = {
+  customsCommodityCode: customsValue("customsCommodityCode"),
+  customsCountryOfOrigin: customsValue("customsCountryOfOrigin"),
+  customsDescription: customsValue("customsDescription"),
+};
 const variantInput = z
   .strictObject({
+    ...customsInput,
     sourceId: z.int().positive().safe(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
@@ -61,6 +80,7 @@ const variantInput = z
   );
 const productInput = z
   .strictObject({
+    ...customsInput,
     sourceId: z.int().positive().safe(),
     title: z.string().trim().min(1).max(200),
     slug: z
@@ -204,6 +224,7 @@ async function readCollection(storage: StorageOps, collection: string) {
 
 export function variableCatalogProductDocument(product: ProductInput) {
   return {
+    ...normalizeProductCustoms(product),
     title: product.title,
     slug: product.slug,
     description: product.description,
@@ -246,6 +267,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
 
 export function variableCatalogVariantDocument(variant: VariantInput, productId: string) {
   return {
+    ...normalizeProductCustoms(variant),
     product: productId,
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
@@ -317,7 +339,8 @@ function matches(
     Object.entries(expected).every(([key, value]) =>
       isDeepStrictEqual(
         document.doc[key] ??
-          (key === "shortDescription" || key === "purchaseNote"
+          (key === "shortDescription" || key === "purchaseNote" ||
+          key === "customsCommodityCode" || key === "customsCountryOfOrigin" || key === "customsDescription"
             ? ""
             : key === "featured"
               ? false

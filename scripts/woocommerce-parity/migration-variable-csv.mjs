@@ -1,3 +1,4 @@
+import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import {
@@ -37,11 +38,11 @@ const optional = new Set([
   "is featured?",
   "short description",
   "purchase note",
+  "commodity code (hs code)",
+  "country of origin",
+  "customs description",
 ]);
 const neutral = new Map([
-  ["commodity code (hs code)", new Set([""])],
-  ["country of origin", new Set([""])],
-  ["customs description", new Set([""])],
   ["images", new Set([""])],
   ["categories", new Set([""])],
   ["tags", new Set([""])],
@@ -132,6 +133,19 @@ function booleanCell(value) {
     return false;
   }
   return reject("invalid_boolean");
+}
+
+function customsFields(row) {
+  const values = wooProductCustoms({
+    customs_commodity_code: row.get("commodity code (hs code)"),
+    customs_country_of_origin: row.get("country of origin"),
+    customs_description: row.get("customs description"),
+  });
+  return {
+    customs_commodity_code: values.customsCommodityCode,
+    customs_country_of_origin: values.customsCountryOfOrigin,
+    customs_description: values.customsDescription,
+  };
 }
 
 function stockFields(row) {
@@ -364,6 +378,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       description: decodeWooCsvDescription(row.get("description")),
       short_description: decodeWooCsvDescription(row.get("short description") ?? ""),
       purchase_note: decodeWooCsvDescription(row.get("purchase note") ?? ""),
+      ...customsFields(row),
       featured: row.get("is featured?") ? booleanCell(row.get("is featured?")) : false,
       tax_status: row.get("tax status"),
       tax_class: row.get("tax class"),
@@ -457,6 +472,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           mpn: data.get("mpn"),
           purchase_note: decodeWooCsvDescription(data.get("purchase note") ?? ""),
           global_unique_id: data.get("gtin, upc, ean, or isbn") ?? "",
+          ...customsFields(data),
           status: new Map([
             ["1", "publish"],
             ["0", "private"],
