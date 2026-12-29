@@ -48,6 +48,7 @@ The [description tests](../../packages/product-bundles/tests/order-description.t
 and [checkout integration test](../../packages/core/tests/product-bundle-checkout.test.ts)
 cover historical data, malformed snapshots and denied staff access. Generated
 registry starters omit the private extension registrations.
+
 ## Catalog-assisted editing
 
 The workspace CMS editor searches published simple and variable products
