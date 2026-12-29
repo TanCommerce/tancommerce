@@ -52,3 +52,11 @@ export function normalizeProductCustomsField(field: ProductCustomsField, value: 
   }
   throw new TypeError("Enter up to 35 plain text characters without emoji or special symbols.");
 }
+
+export function validateProductCustomsField(field: ProductCustomsField, value: unknown) {
+  try {
+    normalizeProductCustomsField(field, value);
+  } catch (error) {
+    return error instanceof TypeError ? error.message : "Enter a valid customs value.";
+  }
+}
