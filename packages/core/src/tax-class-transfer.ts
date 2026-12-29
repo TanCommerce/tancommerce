@@ -2,26 +2,12 @@ import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { commitDocument } from "@tanstack/cms-core/server";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
-import { z } from "zod";
+import type { z } from "zod";
 import { taxClassCollection } from "./collections/index.ts";
-import { isAdditionalTaxClassSlug } from "./tax-class.ts";
+import { taxClassBundleSchema, taxClassSchema } from "./tax-class-transfer-schema.ts";
+export { taxClassBundleSchema } from "./tax-class-transfer-schema.ts";
 
 type Transaction = Parameters<Parameters<StorageAdapter["transaction"]>[0]>[0];
-const taxClass = z.strictObject({
-  name: z.string().trim().min(1).max(256),
-  slug: z.string().refine(isAdditionalTaxClassSlug),
-  order: z.int().nonnegative().safe(),
-});
-export const taxClassBundleSchema = z.strictObject({
-  formatVersion: z.literal(1),
-  classes: z
-    .array(taxClass)
-    .max(500)
-    .refine(
-      (classes) => new Set(classes.map(({ slug }) => slug)).size === classes.length,
-      "Tax class slugs must be unique.",
-    ),
-});
 type Bundle = z.infer<typeof taxClassBundleSchema>;
 
 async function readClasses(tx: Transaction) {
@@ -52,7 +38,7 @@ export async function exportTaxClasses(tx: Transaction) {
     if (!row.published || row.deletedAt) {
       continue;
     }
-    const parsed = taxClass.safeParse({
+    const parsed = taxClassSchema.safeParse({
       name: row.doc.name,
       slug: row.doc.slug,
       order: row.doc.order ?? 0,

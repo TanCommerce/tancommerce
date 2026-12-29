@@ -28,3 +28,27 @@ void test("requires explicit priorities and produces the target class bundle", (
   );
   assert.throws(() => planWooTaxClasses({ ...snapshot, woocommerceVersion: "11.3.2" }, []));
 });
+
+void test("reconciles the target class export including extra and changed classes", async () => {
+  const { reconcileTaxClasses } = await import("./reconcile-tax-classes.mjs");
+  const source = {
+    woocommerceVersion: "11.4.1",
+    taxClasses: [{ slug: "reduced", name: "Reduced" }],
+  };
+  const priorities = [{ slug: "reduced", order: 2 }];
+  const target = { formatVersion: 1, classes: [{ slug: "reduced", name: "Reduced", order: 2 }] };
+  assert.equal(reconcileTaxClasses(source, priorities, target).matched, true);
+  assert.deepEqual(
+    reconcileTaxClasses(source, priorities, {
+      ...target,
+      classes: [
+        { slug: "reduced", name: "Changed", order: 2 },
+        { slug: "extra", name: "Extra", order: 0 },
+      ],
+    }).issues,
+    [
+      { slug: "reduced", error: "different" },
+      { slug: "extra", error: "unexpected" },
+    ],
+  );
+});
