@@ -13,7 +13,7 @@ The `@tancommerce/product-add-ons` extension owns its private CMS
 configuration, public field projection and server-side selection and price
 resolution. TanStack CMS supplies authoring and authorization. Core owns cart,
 checkout, tax and order persistence. The current implementation supports
-choice, checkbox, text, date, quantity and heading fields and rejects invalid, duplicate, hidden or
+choice, checkbox, text, date, quantity, customer price and heading fields and rejects invalid, duplicate, hidden or
 missing required selections. Prices use safe integer arithmetic, with percentage
 rounding once per merchandise line. Currency mismatches and negative totals
 fail closed.
@@ -25,9 +25,8 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Uploads, customer-defined prices, quantity and date fields, headings, option
-defaults, presentation modes, imports and extension-specific edge cases remain
-open. Order administration presentation and provider-backed refund verification
+Uploads, option defaults, presentation modes, imports and extension-specific
+edge cases remain open. Order administration presentation and provider-backed refund verification
 also remain open.
 The percentage basis and rounding are TanCommerce contracts pending executable
 reference comparison. No extension parity claim is supported yet.
@@ -47,3 +46,10 @@ a TanCommerce contract pending licensed reference comparison.
 Quantity fields validate whole-number selections against merchant bounds. Their
 price modes use the purchased product quantity. The exact quantity pricing
 interaction remains subject to licensed reference comparison.
+
+Customer-defined prices are bounded contributions in the product currency.
+The server validates decimal precision and merchant-configured minor-unit
+limits before adding the contribution once per line. Currency mismatches and
+out-of-range values are rejected. The [official field guide](https://woocommerce.com/document/product-add-ons/#customer-defined-price)
+describes the feature, while exact rounding and edge cases await licensed
+reference verification.

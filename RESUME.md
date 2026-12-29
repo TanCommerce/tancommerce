@@ -34,6 +34,18 @@ for remaining core gaps.
 - Full surface from day one (phased delivery, not a deferred MVP)
 - Tooling: **latest Vite+ (`vp`) + latest pnpm** — no Bun, no Biome, no GitTech
 
+## Parity delivery goal
+
+Finish the approved WooCommerce core baseline and selected extension targets with
+traceable acceptance evidence. Use worktrees under `.worktrees` based on
+`origin/main`. Prefer several focused, verified commits per coherent PR. Keep at
+most one parity PR awaiting merge where practical, and continue independent work
+locally while it runs. Merge ready batches into `origin/main` through required
+checks and reviews. Record implementation, local verification, provider or host
+verification, merge and release separately. Keep unsupported configurations and
+external evidence gaps explicit. The goal is complete only when all required
+milestones and selected extensions satisfy their acceptance and claim gates.
+
 ## Working with TanStack CMS
 
 - **Reuse.** Check upstream `main`, its [ecommerce starter](https://github.com/TanStack/cms/tree/main/starters/ecommerce-storefront), and its [architecture](https://github.com/TanStack/cms/blob/main/docs/architecture/seams.md) before designing a feature. Use the CMS's public collection, operation, storage, media, and admin APIs. Use its route integration and public UI primitives for custom screens. Keep CMS staff and host-app shoppers as separate actors.

@@ -44,7 +44,7 @@ The `fields` JSON contains stable field keys, labels and optional required flags
 ]
 ```
 
-Supported field types are `choice`, `checkbox`, `text`, `date`, `quantity` and `heading`.
+Supported field types are `choice`, `checkbox`, `text`, `date`, `quantity`, `customer-price` and `heading`.
 A date accepts an ISO calendar date and optional `minDate` and `maxDate`
 bounds. A heading groups fields and cannot be selected. Date selections can
 carry a price using the same modes as text. Checkbox values are
