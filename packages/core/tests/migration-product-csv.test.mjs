@@ -181,7 +181,28 @@ it("maps featured products and short descriptions from Woo REST snapshots", () =
   assert.equal(parsed.rows[0].featured, true);
   assert.equal(parsed.rows[0].shortDescription, "Brief\nSecond");
   input.products[0].featured = "yes";
-  assert.equal(planWooProductCsv(input, options).csv, null);
+  const invalid = planWooProductCsv(input, options);
+  assert.equal(invalid.planned, 0);
+  assert.ok(invalid.diagnostics.length);
+});
+
+it("maps customs fields from Woo snapshots and rejects invalid values", () => {
+  const input = snapshot();
+  Object.assign(input.products[0], {
+    customs_commodity_code: "0012.34",
+    customs_country_of_origin: "ng",
+    customs_description: "Ceramic mug",
+  });
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const [row] = parseProductCsvImport(report.csv, undefined, "kg").rows;
+  assert.equal(row.customsCommodityCode, "001234");
+  assert.equal(row.customsCountryOfOrigin, "NG");
+  assert.equal(row.customsDescription, "Ceramic mug");
+  input.products[0].customs_description = "<invalid>";
+  const invalid = planWooProductCsv(input, options);
+  assert.equal(invalid.planned, 0);
+  assert.ok(invalid.diagnostics.length);
 });
 
 it("maps purchase notes from Woo REST and rejects oversized notes", () => {

@@ -298,7 +298,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       customs = wooProductCustoms(product ?? {});
     } catch {
       errors.push("invalid_customs_fields");
-      continue;
+      customs = { customsCommodityCode: "", customsCountryOfOrigin: "", customsDescription: "" };
     }
     const cells = [
       product?.virtual ? "simple, virtual" : "simple",
