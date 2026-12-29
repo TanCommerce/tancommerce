@@ -92,7 +92,7 @@ export function AdminBulkDownloadRegeneration({
           {result.orderId} · {result.status.replaceAll("_", " ")}
         </p>
       ))}
-      <p role="status">{message}</p>
+      {message && <p role="status">{message}</p>}
     </details>
   );
 }
