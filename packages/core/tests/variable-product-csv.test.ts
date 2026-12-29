@@ -175,7 +175,7 @@ it("preserves scheduled sale and shared stock and rejects duplicate SKU identiti
   expect(result.csv).toContain("2026-12-01");
   expect(result.csv).toContain("2026-12-31");
   expect(result.csv).toContain("15.00");
-  expect(result.csv).toContain(",parent,notify,");
+  expect(result.csv).toContain(",,notify,");
   await commitDocument("product_variant", "collision", {
     product: "shared",
     sku: "shared-l",

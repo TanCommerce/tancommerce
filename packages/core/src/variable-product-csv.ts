@@ -277,13 +277,21 @@ export function variableProductCsvRows(input: {
       "Visibility in catalog": "visible",
       "Tax status": p.taxStatus,
       "Tax class": p.taxClass,
-      "In stock?": parsed.onBackorder ? "backorder" : parsed.inStock ? "1" : "0",
-      Stock:
+      "In stock?":
         v.stockSource === "product"
-          ? "parent"
-          : parsed.trackInventory
-            ? String(parsed.inventory)
-            : "",
+          ? p.sharedStockQuantity > 0
+            ? "1"
+            : p.backorders === "no"
+              ? "0"
+              : "backorder"
+          : parsed.onBackorder
+            ? "backorder"
+            : parsed.inStock
+              ? "1"
+              : "0",
+      // Woo's CSV importer treats a blank variation stock cell as inheritance.
+      Stock:
+        v.stockSource === "product" ? "" : parsed.trackInventory ? String(parsed.inventory) : "",
       "Backorders allowed?": policy(v.stockSource === "product" ? p.backorders : parsed.backorders),
       "Regular price": formatProductCsvPrice(parsed.regularAmount, parsed.currency),
       "Sale price": v.salePriceEnabled
