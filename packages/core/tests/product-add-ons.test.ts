@@ -302,7 +302,11 @@ it("shows purchased add-ons only to authorized staff without reading current set
   const { result } = z
     .object({ result: z.object({ orderId: z.string() }) })
     .parse(await response.json());
-  await commitDocument("product_add_on_group", "gift", { ...group, enabled: false });
+  await commitDocument("product_add_on_group", "gift", {
+    ...group,
+    enabled: false,
+    fields: [{ key: "engraving", label: "Renamed after purchase", type: "text" }],
+  });
   const staff: CmsOpContext = {
     actor: "api" as const,
     request: new Request("https://shop.example"),
@@ -316,7 +320,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
     },
   };
   const detail = await orderOperation(true).run({ orderId: result.orderId }, staff);
-  expect(detail.items[0].descriptions).toEqual([{ label: "engraving", value: "<Alice>" }]);
+  expect(detail.items[0].descriptions).toEqual([{ label: "Engraving", value: "<Alice>" }]);
   expect(detail.items[0]).not.toHaveProperty("configuration");
   expect(JSON.stringify(detail)).not.toContain("Private group");
   await expect(

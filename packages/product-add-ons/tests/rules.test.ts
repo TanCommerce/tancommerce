@@ -390,3 +390,31 @@ it("describes only validated historical add-on selections", async () => {
     }),
   ).toEqual([{ label: "Product add-ons", value: "Details unavailable" }]);
 });
+
+it("snapshots merchant labels and discards caller-supplied labels during repricing", async () => {
+  const { describeProductAddOnOrderLine, readAddOnPricingSelections, snapshotAddOnSelections } =
+    await import("../src/rules.ts");
+  const priced = resolveAddOns(
+    [global],
+    [
+      wrap,
+      {
+        groupId: "global",
+        fieldKey: "extras",
+        value: ["card", "sale"],
+      },
+    ],
+    line,
+  );
+  const snapshot = snapshotAddOnSelections([global], priced.selections);
+  expect(describeProductAddOnOrderLine({ "product-add-ons": snapshot })).toEqual([
+    { label: "Wrap", value: "Box" },
+    { label: "Extras", value: "Card, Discount" },
+  ]);
+  const forged = snapshot.map((entry) => ({ ...entry, label: "Forged", displayValue: "Free" }));
+  const repriced = resolveAddOns([global], readAddOnPricingSelections(forged), line);
+  expect(snapshotAddOnSelections([global], repriced.selections)).toEqual(snapshot);
+  expect(describeProductAddOnOrderLine({ "product-add-ons": [wrap] })).toEqual([
+    { label: "wrap", value: "box" },
+  ]);
+});
