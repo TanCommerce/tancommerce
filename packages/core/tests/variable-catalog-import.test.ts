@@ -385,6 +385,51 @@ it("imports variation MPN text independently of the parent", async () => {
   ).toBe(409);
 });
 
+it("imports numeric variation GTINs and rejects duplicate or malformed identifiers", async () => {
+  await attributes();
+  const input = fixture();
+  const product = input.products[0];
+  const request = {
+    ...input,
+    apply: true,
+    products: [
+      {
+        ...product,
+        variants: [{ ...product.variants[0], gtin: "00012345678905" }, product.variants[1]],
+      },
+    ],
+  };
+  const response = await importCatalog(request);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const storage = await getStorage();
+  expect(
+    (await storage.getDocument("product_variant", result.mappings[0].variants[0].variantId))?.doc
+      .gtin,
+  ).toBe("00012345678905");
+  expect((await importCatalog(request)).status).toBe(200);
+  const duplicate = {
+    ...request,
+    products: [
+      {
+        ...product,
+        variants: [
+          { ...product.variants[0], gtin: "00012345678905" },
+          { ...product.variants[1], gtin: "00012345678905" },
+        ],
+      },
+    ],
+  };
+  expect((await importCatalog(duplicate)).status).toBe(409);
+  const malformed = {
+    ...request,
+    products: [
+      { ...product, variants: [{ ...product.variants[0], gtin: "ABC123" }, product.variants[1]] },
+    ],
+  };
+  expect((await importCatalog(malformed)).status).not.toBe(200);
+});
+
 it("imports and reconciles parent-managed stock alongside independent variations", async () => {
   await attributes();
   const fixturePath = fileURLToPath(

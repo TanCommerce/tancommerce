@@ -310,3 +310,24 @@ void test("maps blank variation stock to shared parent stock when enabled", asyn
   assert.equal(plan.request.products[0].variants[0].stockSource, "product");
   assert.equal(plan.request.products[0].sharedStock.quantity, 7);
 });
+
+void test("maps variation GTIN columns and rejects parent or invalid identifiers", async () => {
+  const input = await fixture();
+  const original = input.csv;
+  function withGtins(parent, child) {
+    return tokenizeProductCsv(original)
+      .records.map(({ cells }, index) =>
+        encode([
+          ...cells,
+          index === 0 ? "GTIN, UPC, EAN, or ISBN" : index === 1 ? parent : index === 2 ? child : "",
+        ]),
+      )
+      .join("\n");
+  }
+  input.csv = withGtins("", "00012345678905");
+  assert.equal(planWooVariableCsv(input).request.products[0].variants[0].gtin, "00012345678905");
+  input.csv = withGtins("12345678", "");
+  assert.throws(() => planWooVariableCsv(input), /unsupported_parent_gtin/);
+  input.csv = withGtins("", "ABC123");
+  assert.equal(planWooVariableCsv(input).request, null);
+});
