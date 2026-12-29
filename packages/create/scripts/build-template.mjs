@@ -290,16 +290,21 @@ if (checkoutRenderersSource.includes("ProductAddOnFieldsInput")) {
 writeFileSync(checkoutRenderers, checkoutRenderersSource);
 const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
   .replace(
-    'import { productAddOnsCms, productAddOnsPricing } from "@tancommerce/product-add-ons";\n',
+    'import {\n  describeProductAddOnOrderLine,\n  productAddOnsCms,\n  productAddOnsPricing,\n} from "@tancommerce/product-add-ons";\n',
     "",
   )
   .replace(
     '  ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"\n    ? { commercePlugins: [productAddOnsCms()], itemPricingExtensions: [productAddOnsPricing()] }\n    : null),\n',
     "",
+  )
+  .replace(
+    "    // Historical orders remain readable when new add-on sales are disabled.\n    describeOrderLine: describeProductAddOnOrderLine,\n",
+    "",
   );
 if (
   checkoutCmsSource.includes("@tancommerce/product-add-ons") ||
-  checkoutCmsSource.includes("productAddOnsPricing")
+  checkoutCmsSource.includes("productAddOnsPricing") ||
+  checkoutCmsSource.includes("describeProductAddOnOrderLine")
 ) {
   throw new Error(
     "Could not remove the workspace-only add-on registration from the checkout template.",

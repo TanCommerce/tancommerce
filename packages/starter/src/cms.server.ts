@@ -1,4 +1,8 @@
-import { productAddOnsCms, productAddOnsPricing } from "@tancommerce/product-add-ons";
+import {
+  describeProductAddOnOrderLine,
+  productAddOnsCms,
+  productAddOnsPricing,
+} from "@tancommerce/product-add-ons";
 import { createMockAuthConfig } from "@tanstack/cms-core";
 import { closeStore } from "@tanstack/cms-core/server";
 import { authorizeStarterOfflinePayments, createStorefrontCms } from "./checkout-server.ts";
@@ -21,7 +25,11 @@ export const cms = createStorefrontCms({
   saveForLater: process.env.TANCOMMERCE_SAVE_FOR_LATER === "true",
   auth: dev ? createMockAuthConfig() : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
-  orderAdministration: starterOrderAdministration,
+  orderAdministration: {
+    ...starterOrderAdministration,
+    // Historical orders remain readable when new add-on sales are disabled.
+    describeOrderLine: describeProductAddOnOrderLine,
+  },
   orderRefunds: starterOrderRefunds,
   paymentException: starterPaymentExceptions,
 });

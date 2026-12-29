@@ -800,6 +800,7 @@ export type {
   MarketplaceSellerOrderEmailOptions,
   MarketplaceSellerViewConfig,
   OrderAdministrationConfig,
+  OrderLineDescription,
   HistoricalPaidMigrationGrant,
   HistoricalPaidDiscount,
   HistoricalPaidRefund,

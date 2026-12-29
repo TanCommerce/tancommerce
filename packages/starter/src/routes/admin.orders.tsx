@@ -8,6 +8,7 @@ import type { FormEvent } from "react";
 import { z } from "zod";
 import { formatMoney } from "tancommerce/money";
 import { AdminDataTable } from "../admin-data-table.tsx";
+import { AdminOrderLineDescriptions } from "../admin-order-line-descriptions.tsx";
 import { AdminOrderFulfillment } from "../admin-order-fulfillment.tsx";
 import { AdminOrderReference } from "../admin-order-reference.tsx";
 import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
@@ -184,6 +185,15 @@ const orderDetail = orderSummary.extend({
       backorderedQuantity: z.int().positive().optional(),
       unitAmount: z.int().nonnegative(),
       unitCostAmount: z.int().nonnegative().nullable().optional(),
+      descriptions: z
+        .array(
+          z.object({
+            label: z.string().min(1).max(120),
+            value: z.string().max(10_000),
+          }),
+        )
+        .max(100)
+        .optional(),
       refundedQuantity: z.int().nonnegative().default(0),
       costAmount: z.int().nonnegative().nullable().default(null),
       refundedCostAmount: z.int().nonnegative().nullable().default(null),
@@ -1733,6 +1743,7 @@ function AdminOrders() {
                     {typeof item.refundedCostAmount === "number" && item.refundedCostAmount > 0
                       ? ` · Refunded cost ${formatMoney({ amount: item.refundedCostAmount, currency: result.detail.currency })}`
                       : null}
+                    <AdminOrderLineDescriptions descriptions={item.descriptions ?? []} />
                   </li>
                 ))}
               </ul>

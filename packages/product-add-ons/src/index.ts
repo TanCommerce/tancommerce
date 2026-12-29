@@ -149,3 +149,5 @@ export {
   resolveAddOns,
 } from "./rules.ts";
 export type { AddOnGroup } from "./rules.ts";
+
+export { describeProductAddOnOrderLine } from "./rules.ts";

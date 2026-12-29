@@ -1831,7 +1831,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m06-order-reference-edit.md"],
-      "remainingGaps": "Only supported reference edits are covered. Verify extension-owned structured line details. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Reference, fulfillment, void and mocked Stripe refund writes preserve structured line data locally. Extension-specific writes, independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

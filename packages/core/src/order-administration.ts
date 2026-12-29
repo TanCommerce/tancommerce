@@ -1,3 +1,4 @@
+import type { OrderLineDescription } from "./types.ts";
 import {
   readLostStripeDisputeTotal,
   readMarketplaceStripeDisputeScope,
@@ -164,6 +165,7 @@ export type StoreOrderDetail = StoreOrderSummary & {
   refundedCostTotal: number | null;
   items: Array<
     z.infer<typeof orderLineSchema> & {
+      descriptions?: Array<OrderLineDescription>;
       refundedQuantity: number;
       costAmount: number | null;
       refundedCostAmount: number | null;
@@ -241,6 +243,7 @@ function readOrderFields(
   value: unknown,
   refundMethod: z.infer<typeof refundMethodSchema>,
   refundComponents?: StoreOrderDetail["refundComponents"],
+  describeOrderLine?: (configuration: unknown) => Array<OrderLineDescription>,
 ): StoreOrderDetail {
   const parsed = z
     .object({
@@ -258,7 +261,7 @@ function readOrderFields(
       amount: z.int().nonnegative().safe(),
       refundedAmount: z.int().nonnegative().safe().default(0),
       currency: z.string().regex(/^[A-Z]{3}$/),
-      items: z.array(orderLineSchema).max(500),
+      items: z.array(orderLineSchema.extend({ configuration: z.unknown().optional() })).max(500),
       refundLedger: z.unknown().optional(),
       pricingSnapshot: z.unknown().optional(),
       carrierShipments: z.unknown().optional(),
@@ -306,6 +309,25 @@ function readOrderFields(
     ...(parsed.data.customerNote ? { customerNote: parsed.data.customerNote } : null),
     ...(refundComponents ? { refundComponents } : null),
     items: parsed.data.items.map((item) => ({
+      ...(() => {
+        if (!describeOrderLine || item.configuration === undefined) {
+          return {};
+        }
+        try {
+          const descriptions = z
+            .array(
+              z.strictObject({
+                label: z.string().min(1).max(120),
+                value: z.string().max(10_000),
+              }),
+            )
+            .max(100)
+            .parse(describeOrderLine(item.configuration));
+          return descriptions.length ? { descriptions } : {};
+        } catch {
+          throw new CmsError("Order line descriptions are unavailable.", "INTERNAL");
+        }
+      })(),
       variantId: item.variantId,
       ...(item.attributeTermIds ? { attributeTermIds: item.attributeTermIds } : null),
       quantity: item.quantity,
@@ -323,6 +345,7 @@ function readOrderFields(
 
 async function readAuthorizedStoreOrderRecord(value: {
   orderId: string;
+  describeOrderLine?: (configuration: unknown) => Array<OrderLineDescription>;
   includeDisputeBalance?: boolean;
   includeShippingDestination?: boolean;
   filters?: StaffOrderFilters;
@@ -413,7 +436,13 @@ async function readAuthorizedStoreOrderRecord(value: {
             entries: ledger.data.entries,
           }) ?? undefined)
         : undefined;
-    const detail = readOrderFields(orderId, order.doc, refundMethod, refundComponents);
+    const detail = readOrderFields(
+      orderId,
+      order.doc,
+      refundMethod,
+      refundComponents,
+      value.describeOrderLine,
+    );
     const marketplaceScope =
       refundMethod === "marketplace" ? readMarketplaceStripeDisputeScope(attempt?.doc) : null;
     const mode = z.object({ livemode: z.boolean() }).safeParse(attempt?.doc.stripeSessionOptions);
@@ -523,6 +552,7 @@ async function readAuthorizedStoreOrderRecord(value: {
 }
 
 export async function readAuthorizedStoreOrder(value: {
+  describeOrderLine?: (configuration: unknown) => Array<OrderLineDescription>;
   orderId: string;
   includeShippingDestination?: boolean;
   filters?: StaffOrderFilters;

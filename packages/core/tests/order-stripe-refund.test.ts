@@ -61,6 +61,7 @@ async function writePaidStripeOrder(
     stripeAccountId?: string;
     stripeSessionOptions?: { livemode: boolean };
     stripeTax?: boolean;
+    extensionDetails?: unknown;
   } = {},
 ) {
   const identity = providerIdentity(id);
@@ -116,7 +117,16 @@ async function writePaidStripeOrder(
       customerEmail: `${id}@example.test`,
       amount: overrides.amount ?? 4600,
       currency: "USD",
-      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      items: [
+        {
+          variantId: "mug-blue",
+          quantity: 2,
+          unitAmount: 2300,
+          ...(overrides.extensionDetails !== undefined
+            ? { extensionDetails: overrides.extensionDetails }
+            : null),
+        },
+      ],
       stripePaymentIntentId: identity.paymentIntentId,
       status: "processing",
       paymentStatus: overrides.paymentStatus ?? "paid",
@@ -351,6 +361,30 @@ it("records a Stripe partial refund and replays it without submitting twice", as
   expect(JSON.stringify(await run.run({ orderId: id, requestId, amount }, staff))).not.toContain(
     "re_refund123",
   );
+  expect(
+    stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
+  ).toHaveLength(1);
+});
+
+it("preserves structured extension line details through a Stripe refund and replay", async () => {
+  const id = "stripe-refund-structured-lines";
+  const extensionDetails = {
+    bundle: { components: [{ sku: "lid", quantity: 2 }], optional: false },
+    options: [0, null, { label: "Blue", value: ["matte"] }],
+  };
+  await writePaidStripeOrder(id, { extensionDetails });
+  const before = await getAs(context, { collection: "order", id });
+  const stripe = mockStripe({ orderId: id });
+  const run = operation();
+  await expect(run.run({ orderId: id, requestId, amount }, staff)).resolves.toMatchObject({
+    status: "recorded",
+  });
+  await expect(run.run({ orderId: id, requestId, amount }, staff)).resolves.toMatchObject({
+    status: "recorded",
+  });
+  const after = await getAs(context, { collection: "order", id });
+  expect(after?.doc.items).toEqual(before?.doc.items);
+  expect(after?.doc.items).toMatchObject([{ extensionDetails }]);
   expect(
     stripe.calls.filter(({ path, method }) => path === "/v1/refunds" && method === "POST"),
   ).toHaveLength(1);

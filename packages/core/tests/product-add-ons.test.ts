@@ -3,14 +3,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { defineCms } from "@tanstack/cms-core";
+import type { CmsOpContext } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore, commitDocument } from "@tanstack/cms-core/server";
+import { closeStore, commitDocument, publicContext } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { createPostgresStorage } from "@tanstack/cms-store-postgres";
 import { afterEach, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
-import { productAddOnsCms, productAddOnsPricing } from "../../product-add-ons/src/index.ts";
+import {
+  describeProductAddOnOrderLine,
+  productAddOnsCms,
+  productAddOnsPricing,
+} from "../../product-add-ons/src/index.ts";
+import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
+import { orderAdministrationOps } from "../src/order-administration-ops.ts";
 import { productAddOnsDefinition } from "../../product-add-ons/src/definition.ts";
 
 let dataDir: string | undefined;
@@ -218,5 +225,134 @@ it("keeps merchant configuration private and returns only applicable public fiel
   const fresh = await quote();
   expect(fresh).toMatchObject({ subtotal: 1425, payableAmount: 1425 });
   expect((await confirm(fresh.version)).status).toBe(200);
-});
+}, 30_000);
 import { randomUUID } from "node:crypto";
+
+const orderOperation = (allowed: boolean, describe = true) => {
+  const op = orderAdministrationOps({
+    listAuthorizedOrders: async () => ({ orderIds: [], nextCursor: null }),
+    authorize: async () => allowed,
+    ...(describe ? { describeOrderLine: describeProductAddOnOrderLine } : null),
+  }).find(({ name }) => name === "tancommerceGetAdminOrder");
+  if (!op || op.name !== "tancommerceGetAdminOrder") {
+    throw new Error("Missing order operation");
+  }
+  return op;
+};
+
+it("shows purchased add-ons only to authorized staff without reading current settings", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "product-add-ons-order-"));
+  const postgresUrl = process.env.TANCOMMERCE_TEST_POSTGRES_URL;
+  const commerce = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [commerce, productAddOnsDefinition] }),
+    {
+      blockTypes: [],
+      events: { dispatch: "manual" },
+      plugins: [
+        tancommerce({
+          definition: commerce,
+          resolveCartOwner: () => "addon-order-shopper",
+          itemPricingExtensions: [productAddOnsPricing()],
+        }),
+        productAddOnsCms(),
+      ],
+      storage: postgresUrl
+        ? () => createPostgresStorage({ connectionString: postgresUrl })
+        : createPgliteStorage,
+      dataDir,
+      auth: { getUser: () => null },
+    },
+  );
+  await commitDocument("product", "addon-order-mug", { title: "Mug", published: true });
+  await commitDocument("product_variant", "addon-order-sand", {
+    product: "addon-order-mug",
+    sku: "ADDON-ORDER-SAND",
+    currency: "USD",
+    priceCents: 0,
+    inventory: 20,
+    published: true,
+  });
+  const group = {
+    name: "Private group",
+    scope: "product",
+    productId: "addon-order-mug",
+    enabled: true,
+    fields: [{ key: "engraving", label: "Engraving", type: "text" }],
+    published: false,
+  };
+  await commitDocument("product_add_on_group", "gift", group);
+  expect(
+    (
+      await commerceOp(
+        "tancommerceSetCartItem",
+        {
+          variantId: "addon-order-sand",
+          quantity: 2,
+          configuration: {
+            "product-add-ons": [{ groupId: "gift", fieldKey: "engraving", value: "<Alice>" }],
+          },
+        },
+        "POST",
+      )
+    ).status,
+  ).toBe(200);
+  const response = await confirm((await quote()).version);
+  expect(response.status).toBe(200);
+  const { result } = z
+    .object({ result: z.object({ orderId: z.string() }) })
+    .parse(await response.json());
+  await commitDocument("product_add_on_group", "gift", { ...group, enabled: false });
+  const staff: CmsOpContext = {
+    actor: "api" as const,
+    request: new Request("https://shop.example"),
+    access: publicContext(),
+    session: {
+      isAuthenticated: true,
+      isAdmin: true,
+      role: "admin",
+      user: { id: "staff" },
+      permissions: ["content.read", "content.publish"],
+    },
+  };
+  const detail = await orderOperation(true).run({ orderId: result.orderId }, staff);
+  expect(detail.items[0].descriptions).toEqual([{ label: "engraving", value: "<Alice>" }]);
+  expect(detail.items[0]).not.toHaveProperty("configuration");
+  expect(JSON.stringify(detail)).not.toContain("Private group");
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: result.orderId,
+      authorize: () => true,
+      describeOrderLine: () => [{ label: "", value: "invalid" }],
+    }),
+  ).rejects.toMatchObject({ code: "INTERNAL" });
+  let projected = false;
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: result.orderId,
+      authorize: () => false,
+      describeOrderLine: () => {
+        projected = true;
+        return [];
+      },
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(projected).toBe(false);
+  expect(
+    (await orderOperation(true, false).run({ orderId: result.orderId }, staff)).items[0],
+  ).not.toHaveProperty("descriptions");
+  await expect(orderOperation(false).run({ orderId: result.orderId }, staff)).rejects.toMatchObject(
+    {
+      code: "NOT_FOUND",
+    },
+  );
+  await expect(
+    orderOperation(true).run(
+      { orderId: result.orderId },
+      {
+        ...staff,
+        session: { ...staff.session, permissions: ["content.publish"] },
+      },
+    ),
+  ).rejects.toThrow();
+}, 30_000);

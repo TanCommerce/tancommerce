@@ -17,9 +17,18 @@ const staff = (): CmsOpContext => ({
     permissions: ["content.read", "content.publish"],
   },
 });
+const structuredLineDetails = {
+  bundle: { components: [{ sku: "lid", quantity: 2 }], optional: false },
+  options: [0, null, { label: "Blue", value: ["matte"] }],
+};
 async function seed(
   id: string,
-  options: { marketplace?: boolean; payment?: string; orderQuantity?: number } = {},
+  options: {
+    marketplace?: boolean;
+    payment?: string;
+    orderQuantity?: number;
+    extensionDetails?: boolean;
+  } = {},
 ) {
   const payment = options.payment ?? "paid";
   await commitDocument(
@@ -30,7 +39,14 @@ async function seed(
       checkoutAttemptId: id,
       amount: 4600,
       currency: "USD",
-      items: [{ variantId: "mug-blue", quantity: options.orderQuantity ?? 2, unitAmount: 2300 }],
+      items: [
+        {
+          variantId: "mug-blue",
+          quantity: options.orderQuantity ?? 2,
+          unitAmount: 2300,
+          ...(options.extensionDetails ? { extensionDetails: structuredLineDetails } : null),
+        },
+      ],
       status: "processing",
       paymentStatus: payment,
       fulfillmentStatus: "ready",
@@ -231,4 +247,31 @@ it("denies voids without the order grant and rejects reused request identities",
   const viewer = staff();
   viewer.session.permissions = ["content.read"];
   await expect(findVoid(true).run(request, viewer)).rejects.toThrow("publish permission");
+});
+
+it("preserves structured extension line details through fulfillment and void", async () => {
+  const orderId = "structured-fulfillment";
+  await seed(orderId, { extensionDetails: true });
+  const storage = await getStorage();
+  const before = await storage.getDocument("order", orderId);
+  const input = { orderId, requestId: first, lines: [{ variantId: "mug-blue", quantity: 1 }] };
+  await expect(record().run(input, staff())).resolves.toMatchObject({ complete: false });
+  expect((await storage.getDocument("order", orderId))?.doc.items).toEqual(before?.doc.items);
+  await expect(record().run({ ...input, requestId: second }, staff())).resolves.toMatchObject({
+    complete: true,
+  });
+  expect((await storage.getDocument("order", orderId))?.doc.items).toEqual(before?.doc.items);
+  await expect(
+    findVoid(true).run(
+      {
+        orderId,
+        fulfillmentId: first,
+        requestId: "00000000-0000-4000-8000-000000000003",
+      },
+      staff(),
+    ),
+  ).resolves.toMatchObject({ status: "voided" });
+  const after = await storage.getDocument("order", orderId);
+  expect(after?.doc.items).toEqual(before?.doc.items);
+  expect(after?.doc).toMatchObject({ amount: 4600, currency: "USD", status: "processing" });
 });

@@ -989,7 +989,12 @@ export type HistoricalPaidMigrationGrant = {
   };
 };
 
+/** Safe, plain-text descriptions explicitly selected by a commerce extension. */
+export type OrderLineDescription = { label: string; value: string };
+
 export type OrderAdministrationConfig = {
+  /** Project stored extension configuration for authorized staff order detail views only. */
+  describeOrderLine?: (configuration: unknown) => Array<OrderLineDescription>;
   /** Return only order IDs in the current staff member's authorized tenant and filter scope. */
   listAuthorizedOrders: (input: {
     session: CmsSession;
