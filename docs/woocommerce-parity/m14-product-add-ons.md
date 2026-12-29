@@ -25,7 +25,7 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Uploads, image choices, title and description presentation, imports and
+Shopper file uploads, title and description presentation, WooCommerce import and
 extension-specific edge cases remain open. Order administration presentation and provider-backed refund verification
 also remain open.
 The percentage basis and rounding are TanCommerce contracts pending executable
@@ -58,10 +58,29 @@ Choice and checkbox defaults are validated against visible merchant options.
 The starter supports dropdown and radio choices and preselects configured
 defaults. The server still requires submitted selections for required fields
 and never adds a default charge for an omitted optional field. Image choices
-remain unsupported. See the official [choice and checkbox guide](https://woocommerce.com/document/product-add-ons/#multiple-choice).
+are available through CMS media references. The starter uses the CMS image
+picker for merchant selection and renders labelled radio choices. Visible image
+options require a canonical local media URL. Asset availability and permissions
+remain governed by the host CMS. See the official [choice and checkbox guide](https://woocommerce.com/document/product-add-ons/#multiple-choice).
 
 Text fields support single-line and multiline input, placeholders, length limits
 and server-validated letter, number, alphanumeric and email restrictions.
 Letter and number restrictions use Unicode character categories. These precise
 validation rules remain subject to licensed reference comparison. See the
 [official text field guide](https://woocommerce.com/document/product-add-ons/#short-text).
+
+## Field transfer
+
+The [official guide](https://woocommerce.com/document/product-add-ons/#importing-and-exporting-add-ons)
+describes copying fields between products and groups and between stores.
+TanCommerce provides a versioned field-only JSON transfer format and a CMS
+editor with explicit append and replace actions. Import validates definitions
+and rejects duplicate keys on append. Group identity and targeting stay local
+to the destination. Prices retain their original currency and require review.
+Media references are copied as IDs and must be remapped or verified in the
+destination store.
+This format does not read WooCommerce clipboard or CSV data. Licensed format
+verification and migration conversion remain open.
+
+The [interchange tests](../../packages/product-add-ons/tests/interchange.test.ts)
+cover round trips, invalid versions, size limits, duplicate keys and replacement.

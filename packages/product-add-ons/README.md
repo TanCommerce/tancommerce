@@ -54,6 +54,11 @@ per line, quantity multiplies by the line quantity, and percentage uses the
 server's base merchandise line amount. Negative adjustments are supported while
 the resulting line total remains nonnegative.
 
+Choice fields support `display: "select"`, `"radio"` or `"images"`.
+Image choices require a CMS media reference such as `/api/media/asset-id` on
+each visible option. The starter uses the CMS media picker to select images.
+Use option labels to identify the choice for shoppers using assistive technology.
+
 The public `tancommerceGetProductAddOns` operation returns applicable fields for
 a published product. On the server, `loadProductAddOnGroups` loads the same
 configuration and `resolveAddOns` validates selections against a trusted
@@ -81,3 +86,19 @@ Marketplace, point-of-sale and UCP handoffs with configured lines are currently
 unsupported and fail closed.
 
 See the [comparison and limitations](../../docs/woocommerce-parity/m14-product-add-ons.md).
+
+## Transfer fields between groups
+
+The starter's CMS field editor offers an export text and explicit append or
+replace actions. Copy the exported text into the destination group's editor,
+review the result and save the group. Appending rejects duplicate field keys.
+Exported data contains field definitions and prices, and excludes group identity
+and product or category targeting. Review currency and prices before enabling
+the destination group. Media references must be remapped or verified in the
+destination store.
+
+Hosts can import `exportAddOnFields`, `importAddOnFields` and
+`mergeAddOnFields` from `@tancommerce/product-add-ons/definition` to implement
+the same workflow. The versioned TanCommerce format is not the WooCommerce
+clipboard or CSV format. WooCommerce migration requires a separately verified
+conversion.
