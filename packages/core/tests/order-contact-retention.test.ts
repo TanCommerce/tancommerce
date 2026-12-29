@@ -174,3 +174,38 @@ it("serializes competing redactions and retains orders with unsettled payments",
   );
   await expect(previewOrderContactRetention(subject, authorize)).rejects.toThrow("not eligible");
 });
+
+it("requires a new preview after a policy change and rejects marketplace orders", async () => {
+  const subject = await setupOrder();
+  const preview = await previewOrderContactRetention(subject, authorize);
+  const policy = await op("tancommerceSaveOrderRetentionSettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      expectedVersion: "1",
+      policy: { ...defaultOrderRetentionPolicy, fulfilled: { amount: 2, unit: "days" } },
+    },
+  });
+  expect(policy.status).toBe(200);
+  await expect(
+    redactOrderContactForRetention({ ...subject, previewToken: preview.previewToken }, authorize),
+  ).rejects.toThrow("changed");
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: subject.orderId });
+  if (!attempt) {
+    throw new Error("Missing checkout attempt.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    subject.orderId,
+    {
+      ...attempt.doc,
+      marketplaceEnabled: true,
+    },
+    {
+      ctx: context,
+      expectedRevision: Number(attempt.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  await expect(previewOrderContactRetention(subject, authorize)).rejects.toThrow("unsupported");
+});
