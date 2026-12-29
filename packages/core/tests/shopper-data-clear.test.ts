@@ -127,3 +127,33 @@ it("clears data created through the shopper storage functions", async () => {
   expect(await exportSavedProductLists(subject.store, subject.owner)).toEqual([]);
   expect(await readShippingAddressBook(book)).toEqual({ addresses: [], defaultId: null });
 });
+
+it("rejects malformed data without clearing other records or stores", async () => {
+  const subject = { store: "clear-store", owner: "shopper-invalid", requestId: randomUUID() };
+  const lists = shopperListsKey(subject.store, subject.owner);
+  const otherStore = shopperListsKey("other-store", subject.owner);
+  await commitDocument("shopper_product_lists", lists, {
+    ownerKey: lists,
+    lists: [{ name: "Keep until valid" }],
+    published: false,
+  });
+  await commitDocument("shopper_product_lists", otherStore, {
+    ownerKey: otherStore,
+    lists: [{ name: "Other store" }],
+    published: false,
+  });
+  const saved = savedCartItemsId(subject.store, subject.owner);
+  await commitDocument("saved_cart_items", saved, {
+    ownerKey: saved,
+    saved: { entries: "invalid" },
+    published: false,
+  });
+  await expect(previewShopperSavedDataClear(subject, allow)).rejects.toThrow();
+  const storage = await getStorage();
+  expect((await storage.getDocument("shopper_product_lists", lists))?.doc.lists).toEqual([
+    { name: "Keep until valid" },
+  ]);
+  expect((await storage.getDocument("shopper_product_lists", otherStore))?.doc.lists).toEqual([
+    { name: "Other store" },
+  ]);
+});
