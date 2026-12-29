@@ -96,3 +96,34 @@ export function parseAddOnForm(form: FormData): Array<{
         ],
   );
 }
+
+const selections = z
+  .array(
+    z.object({
+      groupId: id,
+      fieldKey: key,
+      value: z.union([z.string().max(2000), z.array(key).max(100)]),
+    }),
+  )
+  .max(100);
+
+/** Read only this extension's validated selections from a private cart or quote. */
+export function productAddOnSelectionLines(
+  configuration: unknown,
+): Array<{ key: string; text: string }> {
+  if (
+    !configuration ||
+    typeof configuration !== "object" ||
+    !("product-add-ons" in configuration)
+  ) {
+    return [];
+  }
+  const parsed = selections.safeParse(configuration["product-add-ons"]);
+  if (!parsed.success) {
+    return [];
+  }
+  return parsed.data.map(({ groupId, fieldKey, value }) => ({
+    key: JSON.stringify([groupId, fieldKey]),
+    text: fieldKey + " · " + (Array.isArray(value) ? value.join(", ") : value),
+  }));
+}

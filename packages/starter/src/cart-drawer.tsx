@@ -1,3 +1,4 @@
+import { productAddOnSelectionLines } from "./product-add-ons.ts";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { ShoppingBagIcon } from "@phosphor-icons/react";
@@ -314,6 +315,11 @@ export function CartDrawer({
                   )}
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <strong>{product?.title ?? item.variantId}</strong>
+                    {productAddOnSelectionLines(item.configuration).map(({ key, text }) => (
+                      <p key={key} className="m-0 text-sm text-muted-foreground">
+                        {text}
+                      </p>
+                    ))}
                     {quantityGuidanceLines(
                       guidance?.ids === variantIds && Object.hasOwn(guidance.rules, item.variantId)
                         ? guidance.rules[item.variantId]

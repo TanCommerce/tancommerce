@@ -7,11 +7,16 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { cartSchema } from "../src/cart-collection.ts";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
 import { ProductAddOnFields } from "../src/product-add-on-fields.tsx";
 import { configureProductAddOns, loadProductAddOns } from "../src/product-add-ons.server.ts";
-import { addOnFieldName, parseAddOnForm } from "../src/product-add-ons.ts";
+import {
+  addOnFieldName,
+  parseAddOnForm,
+  productAddOnSelectionLines,
+} from "../src/product-add-ons.ts";
 
 const origin = "https://store.example.test";
 let dataDir: string | undefined;
@@ -129,3 +134,32 @@ it("renders and submits server-priced product options through the storefront", a
   );
   expect(rejected.status).toBe(409);
 }, 30_000);
+
+it("preserves server adjustments and displays only valid saved selections", () => {
+  const configuration = {
+    "product-add-ons": [
+      { groupId: "wrap", fieldKey: "box", value: "yes" },
+      { groupId: "extra", fieldKey: "cards", value: ["one", "two"] },
+    ],
+  };
+  const cart = cartSchema.parse({
+    currency: "USD",
+    items: [
+      {
+        variantId: "sand",
+        productId: "mug",
+        quantity: 2,
+        unitAmount: 1000,
+        currency: "USD",
+        lineAdjustment: 500,
+        configuration,
+      },
+    ],
+  });
+  expect(cart.items[0].lineAdjustment).toBe(500);
+  expect(productAddOnSelectionLines(cart.items[0].configuration)).toEqual([
+    { key: '["wrap","box"]', text: "box · yes" },
+    { key: '["extra","cards"]', text: "cards · one, two" },
+  ]);
+  expect(productAddOnSelectionLines({ "product-add-ons": [{ unexpected: true }] })).toEqual([]);
+});

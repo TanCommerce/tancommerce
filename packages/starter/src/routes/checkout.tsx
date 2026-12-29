@@ -1,3 +1,4 @@
+import { productAddOnSelectionLines } from "../product-add-ons.ts";
 import { readSavedShippingAddresses } from "../saved-shipping-addresses.server.ts";
 import { savedAddressLabel } from "../saved-shipping-addresses.ts";
 import type { SavedShippingAddresses } from "../saved-shipping-addresses.ts";
@@ -145,6 +146,7 @@ const quote = z.object({
       quantity: amount,
       unitAmount: amount,
       lineAdjustment: z.int().safe().optional(),
+      configuration: z.record(z.string(), z.json()).optional(),
       lineSubtotal: amount,
       backorderNotice: z.literal(true).optional(),
     }),
@@ -1507,7 +1509,9 @@ function Checkout() {
                                 regularPrice={
                                   typeof item.regularUnitAmount === "number"
                                     ? {
-                                        amount: item.regularUnitAmount * item.quantity,
+                                        amount:
+                                          item.regularUnitAmount * item.quantity +
+                                          (item.lineAdjustment ?? 0),
                                         currency: review.currency,
                                       }
                                     : undefined
@@ -1517,6 +1521,11 @@ function Checkout() {
                             )}
                           </strong>
                         </div>
+                        {productAddOnSelectionLines(item.configuration).map(({ key, text }) => (
+                          <p key={key} className="text-sm text-muted-foreground">
+                            {text}
+                          </p>
+                        ))}
                         {Boolean(item.attributeLabels?.length) && (
                           <p className="text-sm text-muted-foreground">
                             {item.attributeLabels.join(" · ")}
