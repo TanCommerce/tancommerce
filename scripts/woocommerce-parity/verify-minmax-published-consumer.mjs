@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -24,11 +24,24 @@ const candidate = process.argv.includes("--candidate");
 if (process.argv.slice(2).some((arg) => arg !== "--candidate")) {
   throw new Error("Only --candidate is supported.");
 }
+const consumerDirectory = mkdtempSync(join(tmpdir(), "tancommerce-minmax-published-"));
+const coreVersion = JSON.parse(
+  readFileSync(join(worktreeRoot, "packages/core/package.json"), "utf8"),
+).version;
+let candidateCoreVersion = coreVersion;
+if (candidate) {
+  const planPath = join(consumerDirectory, "release-plan.json");
+  execFileSync("pnpm", ["exec", "changeset", "status", "--output", planPath], {
+    cwd: worktreeRoot,
+    stdio: "pipe",
+  });
+  const plan = JSON.parse(readFileSync(planPath, "utf8"));
+  candidateCoreVersion =
+    plan.releases.find((release) => release.name === "tancommerce")?.newVersion ?? coreVersion;
+}
 const candidateVersions = candidate
   ? {
-      tancommerce: JSON.parse(
-        readFileSync(join(worktreeRoot, "packages/core/package.json"), "utf8"),
-      ).version,
+      tancommerce: candidateCoreVersion,
       minMax: JSON.parse(
         readFileSync(join(worktreeRoot, "packages/min-max-quantity/package.json"), "utf8"),
       ).version,
@@ -36,7 +49,6 @@ const candidateVersions = candidate
     }
   : undefined;
 
-const consumerDirectory = mkdtempSync(join(tmpdir(), "tancommerce-minmax-published-"));
 const cmsCorePath = join(cmsDirectory, "core");
 const cmsApiPath = join(cmsDirectory, "api");
 const cmsStorePath = join(cmsDirectory, "store-postgres");
@@ -63,6 +75,18 @@ try {
       [join(worktreeRoot, "packages/min-max-quantity"), extensionArchive],
     ]) {
       execFileSync("pnpm", ["pack", "--out", archive], { cwd: directory, stdio: "pipe" });
+    }
+    if (candidateCoreVersion !== coreVersion) {
+      // Simulate the pending core release in the disposable consumer archive so
+      // npm checks the extension's real peer range against the release version.
+      const unpacked = join(consumerDirectory, "core-release-candidate");
+      mkdirSync(unpacked);
+      execFileSync("tar", ["-xzf", coreArchive, "-C", unpacked]);
+      const manifestPath = join(unpacked, "package", "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.version = candidateCoreVersion;
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+      execFileSync("tar", ["-czf", coreArchive, "-C", unpacked, "package"]);
     }
   }
   const artifactSha256 = candidate
