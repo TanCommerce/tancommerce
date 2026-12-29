@@ -23,15 +23,20 @@ completion emails use the same authorized source. Notes are escaped as text.
 - [Shopper history tests](../../packages/core/tests/shopper-order-history.test.ts)
   cover ownership and private note isolation.
 - [Variable migration tests](../../scripts/woocommerce-parity/migration-variable-csv.test.mjs)
-  cover parent notes and rejection of variation-level notes.
+  cover parent and variation notes.
 - A disposable WooCommerce 11.4.1 installation imported the TanCommerce
-  variable CSV and returned the expected purchase note. The Woo archive
+  variable CSV and returned the expected parent purchase note. A second run
+  imported a variation note but WooCommerce returned an empty stored variation
+  note. TanCommerce preserves that field in its own mapped workflows and flags
+  the Woo import limitation in export results. The Woo archive
   SHA-256 was `6070f03b539574e8f74e1fecbe46f310f8319bdc5b75e67f2c080c1f0834b478`.
   The isolated containers and network were removed.
 
 ## Limits
 
-Variation-specific notes, shortcode execution, rich HTML rendering, migrated
+Variation notes override the parent when set. Obtain variation notes from an
+authorized source that exposes them. WooCommerce 11.4.1 CSV import did not
+persist the variation note in the reference run. Shortcode execution, rich HTML rendering, migrated
 orders and guest recovery views remain outside this increment. Current product
 notes can change after purchase. Independent host and released-artifact
 verification remain open.

@@ -351,7 +351,7 @@ void test("maps parent merchandising fields and rejects variation-level values",
   );
 });
 
-void test("maps parent purchase notes and rejects variation notes", async () => {
+void test("maps parent and variation purchase notes", async () => {
   const input = await fixture();
   const { records } = tokenizeProductCsv(input.csv);
   records[0].cells.push("Purchase note");
@@ -365,7 +365,12 @@ void test("maps parent purchase notes and rejects variation notes", async () => 
     "Instructions",
   );
   records[2].cells[records[2].cells.length - 1] = "Variation instructions";
-  assert.throws(() =>
-    planWooVariableCsv({ ...input, csv: records.map(({ cells }) => encode(cells)).join("\n") }),
+  const withVariation = planWooVariableCsv({
+    ...input,
+    csv: records.map(({ cells }) => encode(cells)).join("\n"),
+  });
+  assert.equal(
+    withVariation.request.products[0].variants[0].purchaseNote,
+    "Variation instructions",
   );
 });
