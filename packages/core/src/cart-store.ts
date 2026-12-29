@@ -684,7 +684,7 @@ async function changeCartBundle(
       const selection = await loadConfiguredCatalogSelection(
         line.variantId,
         line.quantity,
-        { requestedCurrency: current.selectedCurrency },
+        { requestedCurrency: current.selectedCurrency, attributeTermIds: line.attributeTermIds },
         line.configuration,
         pricingExtensions,
       );

@@ -65,10 +65,28 @@ cover selection, restrictions, product changes and failed searches.
 ## Remaining gates
 
 Standalone and other bundle lines sharing a variant currently conflict. Mixed
-visibility for the same variant, wildcard attribute selections, subscription
+visibility for the same variant, subscription
 components, tiered discounts and alternate shipping modes remain unsupported.
 The workspace starter has purchase and whole-bundle editing controls. Generated
 registry starters omit this private integration. Paid settlement and refund
 execution above use a local Stripe fixture. Verify the integrated host against
 Stripe sandbox before publishing this package. Confirm the licensed reference inventory
 before any full extension parity claim.
+
+## Wildcard variation selections
+
+Visible components now accept published attribute term IDs for wildcard
+variations. The server validates the terms against the product and variant,
+normalizes their order, and carries them through cart revisions, repricing,
+checkout and order snapshots. The workspace starter resolves the selected
+attributes against the catalog before adding the bundle.
+
+The [core integration tests](../../packages/core/tests/product-bundle-checkout.test.ts)
+exercise missing, forged and conflicting selections, successful checkout,
+quantity changes and unpublished terms. The
+[starter tests](../../packages/starter/tests/product-bundles.test.tsx) cover
+rendering, form parsing and a host checkout request. These are local checks
+with PGlite. A single variant cannot carry different selections in the same
+bundle because cart lines are currently keyed by variant. Hidden wildcard
+components also remain unsupported because their merchant configuration
+does not specify attribute terms. The other remaining gates above still apply.

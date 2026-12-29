@@ -1,5 +1,5 @@
 import { loadProductBundle } from "@tancommerce/product-bundles";
-import { readCatalogProduct } from "tancommerce/catalog";
+import { readCatalogProduct, readCatalogVariationOptions } from "tancommerce/catalog";
 import type { StorefrontBundle } from "./bundle-storefront.ts";
 
 export function storefrontBundlesEnabled() {
@@ -27,6 +27,8 @@ export async function loadStorefrontBundle(productId: string): Promise<Storefron
       if (!variants.length) {
         return null;
       }
+      const attributes =
+        product.productType === "variable" ? await readCatalogVariationOptions(product.id) : [];
       components.push({
         key: component.key,
         title: product.title,
@@ -34,6 +36,7 @@ export async function loadStorefrontBundle(productId: string): Promise<Storefron
         max: component.max,
         defaultQuantity: component.defaultQuantity,
         variants,
+        ...(attributes.length ? { variable: { productId: product.id, attributes } } : null),
       });
     }
     return { productId, components };

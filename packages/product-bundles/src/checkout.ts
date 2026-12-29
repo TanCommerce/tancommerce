@@ -59,6 +59,7 @@ function groupComponents(quote: Awaited<ReturnType<typeof quoteProductBundle>>) 
       key: string;
       variantId: string;
       quantity: number;
+      attributeTermIds?: Array<string>;
       amount: number;
       visible: boolean;
     }
@@ -83,6 +84,7 @@ function groupComponents(quote: Awaited<ReturnType<typeof quoteProductBundle>>) 
     groups.set(line.variantId, {
       key: previous.key,
       variantId: line.variantId,
+      ...(line.attributeTermIds ? { attributeTermIds: line.attributeTermIds } : null),
       quantity,
       amount,
       visible: previous.visible || isVisible,
@@ -132,9 +134,10 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
               .parse({ productId, quantity, selection: parsed.data, key: "$parent" }),
           },
         },
-        ...components.map(({ key, variantId, quantity: units }) => ({
+        ...components.map(({ key, variantId, quantity: units, attributeTermIds }) => ({
           variantId,
           quantity: units,
+          ...(attributeTermIds ? { attributeTermIds } : null),
           configuration: {
             [extensionId]: z.json().parse({ productId, quantity, selection: parsed.data, key }),
           },
@@ -170,6 +173,8 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
           !line ||
           line.variantId !== item.variantId ||
           (parsed.data.key === "$parent" && item.productId !== parsed.data.productId) ||
+          JSON.stringify(("attributeTermIds" in line ? line.attributeTermIds : undefined) ?? []) !==
+            JSON.stringify(item.attributeTermIds ?? []) ||
           line.quantity !== item.quantity ||
           quote.currency !== item.currency
         ) {
@@ -240,6 +245,8 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
                   ({ item, key }) =>
                     key === expected.key &&
                     item.variantId === expected.variantId &&
+                    JSON.stringify(item.attributeTermIds ?? []) ===
+                      JSON.stringify(expected.attributeTermIds ?? []) &&
                     item.quantity === expected.quantity,
                 ),
             )

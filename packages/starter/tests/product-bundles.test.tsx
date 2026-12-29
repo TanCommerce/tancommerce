@@ -155,7 +155,88 @@ it("renders, adds, resizes and removes a bundle through the storefront", async (
   expect((await submit(remove, cookie)).status).toBe(303);
   const cart = await cmsCheckoutRequest(request(), "tancommerceGetCart", {});
   expect(await cart.json()).toMatchObject({ result: { items: [] } });
+  await commitDocument("product_attribute", "color", { name: "Color", published: true });
+  await commitDocument("product_attribute_term", "blue", {
+    name: "Blue",
+    attribute: "color",
+    published: true,
+  });
+  await commitDocument("product", "cup", {
+    title: "Cup",
+    productType: "variable",
+    attributeTerms: ["blue"],
+    published: true,
+  });
+  await commitDocument("product_variant", "cup-v", {
+    product: "cup",
+    sku: "cup",
+    currency: "USD",
+    priceCents: 1000,
+    inventory: 10,
+    published: true,
+    variationAttributeTerms: [],
+    variationAnyAttributes: ["color"],
+  });
+  const variableBundle = await loadStorefrontBundle("gift");
+  expect(variableBundle?.components[0].variable?.attributes[0].terms[0].id).toBe("blue");
+  const variableForm = new FormData();
+  variableForm.set("bundleMode", "add");
+  variableForm.set("bundleProductId", "gift");
+  variableForm.set("quantity", "1");
+  variableForm.set("bundleVariableProduct:cup", "cup");
+  variableForm.set("bundleQuantity:cup", "1");
+  variableForm.set("bundleTerm:cup", "not-published");
+  expect((await submit(variableForm, cookie)).status).toBe(409);
+  variableForm.set("bundleTerm:cup", "blue");
+  expect((await submit(variableForm, cookie)).status).toBe(303);
+  expect((await quote()).result).toMatchObject({
+    subtotal: 900,
+    items: [{ variantId: "gift-v" }, { variantId: "cup-v" }],
+  });
   vi.stubEnv("TANCOMMERCE_PRODUCT_BUNDLES", "false");
   expect(await loadStorefrontBundle("gift")).toBeNull();
   expect((await submit(form, cookie)).status).toBe(404);
 }, 30_000);
+
+it("parses and renders variable bundle choices without accepting orphaned terms", () => {
+  const form = new FormData();
+  form.set("bundleMode", "add");
+  form.set("bundleProductId", "gift");
+  form.set("quantity", "1");
+  form.set("bundleVariableProduct:shirt", "shirt-product");
+  form.set("bundleQuantity:shirt", "2");
+  form.append("bundleTerm:shirt", "blue");
+  expect(parseBundleForm(form)).toEqual({
+    mode: "add",
+    productId: "gift",
+    quantity: 1,
+    selection: [
+      { key: "shirt", productId: "shirt-product", attributeTermIds: ["blue"], quantity: 2 },
+    ],
+  });
+  form.append("bundleTerm:other", "red");
+  expect(parseBundleForm(form)).toBeNull();
+  const markup = renderToStaticMarkup(
+    <ProductBundleAction
+      bundle={{
+        productId: "gift",
+        components: [
+          {
+            key: "shirt",
+            title: "Shirt",
+            min: 1,
+            max: 2,
+            defaultQuantity: 1,
+            variants: [{ id: "any", sku: "any" }],
+            variable: {
+              productId: "shirt-product",
+              attributes: [{ id: "color", name: "Color", terms: [{ id: "blue", name: "Blue" }] }],
+            },
+          },
+        ],
+      }}
+    />,
+  );
+  expect(markup).toContain('name="bundleTerm:shirt"');
+  expect(markup).toContain('value="blue"');
+});

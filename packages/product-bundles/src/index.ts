@@ -118,7 +118,7 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
     throw new CmsError("Bundle selections are invalid.", "CONFLICT");
   }
   const components = new Map(bundle.components.map((component) => [component.key, component]));
-  const ids = new Set<string>();
+  const termsByVariant = new Map<string, Array<string> | undefined>();
   for (const entry of parsed.data) {
     const component = components.get(entry.key);
     if (
@@ -127,17 +127,36 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
     ) {
       throw new CmsError("Bundle selections are invalid.", "CONFLICT");
     }
-    ids.add(entry.variantId);
+    const previous = termsByVariant.get(entry.variantId);
+    if (
+      termsByVariant.has(entry.variantId) &&
+      JSON.stringify(previous ?? []) !== JSON.stringify(entry.attributeTermIds ?? [])
+    ) {
+      throw new CmsError("A bundle variant has conflicting selections.", "CONFLICT");
+    }
+    termsByVariant.set(entry.variantId, entry.attributeTermIds);
   }
   for (const component of bundle.components) {
     if (!component.visible && component.variantIds?.[0]) {
-      ids.add(component.variantIds[0]);
+      if (
+        termsByVariant.has(component.variantIds[0]) &&
+        termsByVariant.get(component.variantIds[0])
+      ) {
+        throw new CmsError("A hidden component cannot share a wildcard selection.", "CONFLICT");
+      }
+      termsByVariant.set(component.variantIds[0], undefined);
     }
   }
   const variants: Array<BundleVariant> = [];
-  for (const id of ids) {
+  for (const [id, attributeTermIds] of termsByVariant) {
     try {
-      const { item } = await loadCatalogSelection(id, 1, { requestedCurrency: bundle.currency });
+      const { item } = await loadCatalogSelection(id, 1, {
+        requestedCurrency: bundle.currency,
+        attributeTermIds,
+      });
+      if (attributeTermIds && !item.attributeTermIds) {
+        throw new Error("Unexpected attribute selection.");
+      }
       const product = await getAs(live, {
         collection: "product",
         id: item.productId,
@@ -168,6 +187,7 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
     try {
       const current = await loadCatalogSelection(stock.variantId, stock.quantity, {
         requestedCurrency: bundle.currency,
+        attributeTermIds: termsByVariant.get(stock.variantId),
       });
       if (current.inventory !== null && current.backorders === "no") {
         const pool = current.stockProductId
@@ -192,7 +212,16 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
   );
   return {
     ...resolved,
-    visibleComponents: resolved.components.filter((component) => visibleKeys.has(component.key)),
+    components: resolved.components.map((component) => {
+      const attributeTermIds = termsByVariant.get(component.variantId);
+      return { ...component, ...(attributeTermIds ? { attributeTermIds } : null) };
+    }),
+    visibleComponents: resolved.components
+      .filter((component) => visibleKeys.has(component.key))
+      .map((component) => {
+        const attributeTermIds = termsByVariant.get(component.variantId);
+        return { ...component, ...(attributeTermIds ? { attributeTermIds } : null) };
+      }),
   };
 }
 

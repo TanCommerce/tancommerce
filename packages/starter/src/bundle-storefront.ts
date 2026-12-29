@@ -9,6 +9,10 @@ export type StorefrontBundle = {
     max: number;
     defaultQuantity: number;
     variants: Array<{ id: string; sku: string }>;
+    variable?: {
+      productId: string;
+      attributes: Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>;
+    };
   }>;
 };
 
@@ -32,7 +36,10 @@ export type BundleForm =
       mode: "add";
       productId: string;
       quantity: number;
-      selection: Array<{ key: string; variantId: string; quantity: number }>;
+      selection: Array<
+        | { key: string; variantId: string; quantity: number }
+        | { key: string; productId: string; attributeTermIds: Array<string>; quantity: number }
+      >;
     }
   | { mode: "resize"; variantId: string; quantity: number }
   | { mode: "remove"; variantId: string };
@@ -65,15 +72,20 @@ export function parseBundleForm(form: FormData): BundleForm | null | undefined {
   if (mode !== "add" || !productId) {
     return null;
   }
-  const entries = [...form.entries()].filter(([key]) => key.startsWith("bundleVariant:"));
+  const entries = [...form.entries()].filter(
+    ([key]) => key.startsWith("bundleVariant:") || key.startsWith("bundleVariableProduct:"),
+  );
   const counts = [...form.entries()].filter(([key]) => key.startsWith("bundleQuantity:"));
-  if (entries.length > 100 || counts.length !== entries.length) {
+  const termFields = [...form.entries()].filter(([key]) => key.startsWith("bundleTerm:"));
+  if (entries.length > 100 || counts.length !== entries.length || termFields.length > 1000) {
     return null;
   }
   const selection: Extract<BundleForm, { mode: "add" }>["selection"] = [];
   const seen = new Set<string>();
+  const consumedTerms = new Set<string>();
   for (const [field, value] of entries) {
-    const key = field.slice("bundleVariant:".length);
+    const variable = field.startsWith("bundleVariableProduct:");
+    const key = field.slice((variable ? "bundleVariableProduct:" : "bundleVariant:").length);
     const count = form.getAll("bundleQuantity:" + key);
     const variant = formId(value);
     if (
@@ -91,7 +103,23 @@ export function parseBundleForm(form: FormData): BundleForm | null | undefined {
       return null;
     }
     seen.add(key);
-    selection.push({ key, variantId: variant, quantity: units });
+    if (variable) {
+      const terms = form.getAll("bundleTerm:" + key);
+      if (
+        !terms.length ||
+        terms.length > 100 ||
+        !terms.every((term): term is string => !!formId(term))
+      ) {
+        return null;
+      }
+      consumedTerms.add(key);
+      selection.push({ key, productId: variant, attributeTermIds: terms, quantity: units });
+    } else {
+      selection.push({ key, variantId: variant, quantity: units });
+    }
+  }
+  if (termFields.some(([field]) => !consumedTerms.has(field.slice("bundleTerm:".length)))) {
+    return null;
   }
   return { mode, productId, quantity, selection };
 }

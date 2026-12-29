@@ -789,3 +789,79 @@ it("settles a paid bundle once and restores only the refunded component stock", 
     idempotency: refundRequests[0]?.key,
   });
 }, 30_000);
+
+it("validates and preserves wildcard selections through bundle checkout", async () => {
+  await setup();
+  await commitDocument("product_attribute", "color", { name: "Color", published: true });
+  for (const id of ["blue", "red"]) {
+    await commitDocument("product_attribute_term", id, {
+      name: id,
+      attribute: "color",
+      published: true,
+    });
+  }
+  await commitDocument("product", "cup", {
+    title: "Cup",
+    productType: "variable",
+    attributeTerms: ["blue", "red"],
+    published: true,
+  });
+  await commitDocument("product_variant", "cup-v", {
+    product: "cup",
+    sku: "cup",
+    currency: "USD",
+    priceCents: 1000,
+    inventory: 10,
+    published: true,
+    variationAttributeTerms: [],
+    variationAnyAttributes: ["color"],
+  });
+  const wildcard = { ...selection[0], attributeTermIds: ["blue"] };
+  const submit = (entries: Array<object>) =>
+    op("tancommerceAddCartBundle", { productId: "gift", quantity: 2, selection: entries }, "POST");
+  expect((await submit(selection)).status).toBe(409);
+  expect(
+    (await submit([{ ...wildcard, attributeTermIds: ["unassigned"] }, selection[1]])).status,
+  ).toBe(409);
+  expect((await submit([{ ...wildcard, price: 1 }, selection[1]])).status).toBe(409);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    minItems: 3,
+    maxItems: 3,
+    components: [...definition.components, { ...definition.components[0], key: "extra" }],
+  });
+  expect(
+    (
+      await submit([
+        wildcard,
+        selection[1],
+        { ...wildcard, key: "extra", attributeTermIds: ["red"] },
+      ])
+    ).status,
+  ).toBe(409);
+  expect((await submit([wildcard, selection[1], { ...wildcard, key: "extra" }])).status).toBe(200);
+  const cart = await (await op("tancommerceGetCart", {}, "GET")).json();
+  expect(cart).toMatchObject({
+    result: {
+      items: [
+        { variantId: "gift-v" },
+        { variantId: "cup-v", quantity: 4, attributeTermIds: ["blue"] },
+        { variantId: "plate-v" },
+      ],
+    },
+  });
+  const initial = await quote();
+  expect(
+    (await op("tancommerceSetCartBundleQuantity", { variantId: "cup-v", quantity: 3 }, "POST"))
+      .status,
+  ).toBe(200);
+  expect((await confirm(initial.version)).status).toBe(409);
+  const fresh = await quote();
+  expect((await confirm(fresh.version)).status).toBe(200);
+  await commitDocument("product_attribute_term", "blue", {
+    name: "blue",
+    attribute: "color",
+    published: false,
+  });
+  expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(409);
+}, 30_000);
