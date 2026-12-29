@@ -59,3 +59,9 @@ The starter supports dropdown and radio choices and preselects configured
 defaults. The server still requires submitted selections for required fields
 and never adds a default charge for an omitted optional field. Image choices
 remain unsupported. See the official [choice and checkbox guide](https://woocommerce.com/document/product-add-ons/#multiple-choice).
+
+Text fields support single-line and multiline input, placeholders, length limits
+and server-validated letter, number, alphanumeric and email restrictions.
+Letter and number restrictions use Unicode character categories. These precise
+validation rules remain subject to licensed reference comparison. See the
+[official text field guide](https://woocommerce.com/document/product-add-ons/#short-text).
