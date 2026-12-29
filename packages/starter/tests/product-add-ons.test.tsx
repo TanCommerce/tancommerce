@@ -77,11 +77,23 @@ it("renders and submits server-priced product options through the storefront", a
         label: "Gift wrap",
         type: "choice",
         required: true,
+        display: "radio",
+        defaultOption: "yes",
         options: [
           { key: "yes", label: "Box", price: { mode: "flat", amount: 500, currency: "USD" } },
         ],
       },
       { key: "message", label: "Message", type: "text", maxLength: 100 },
+      {
+        key: "extras",
+        label: "Extras",
+        type: "checkbox",
+        defaultOptions: ["card"],
+        options: [
+          { key: "card", label: "Card" },
+          { key: "old", label: "Old", hidden: true },
+        ],
+      },
       { key: "section", label: "Delivery", type: "heading" },
       { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
       {
@@ -108,6 +120,10 @@ it("renders and submits server-priced product options through the storefront", a
   const html = renderToStaticMarkup(createElement(ProductAddOnFields, { groups: groups ?? [] }));
   expect(html).toContain("Gift wrap");
   expect(html).toContain("Gift date");
+  expect(html).toContain('type="radio"');
+  expect(html).toContain('checked="" value="yes"');
+  expect(html).toContain('checked="" value="card"');
+  expect(html).not.toContain(">Old<");
   expect(html).toContain('type="date"');
   expect(html).toContain('type="number"');
   expect(html).toContain(">Delivery</h3>");

@@ -49,7 +49,12 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
               </legend>
               {field.options.map((option) => (
                 <label key={option.key} className="flex items-center gap-2">
-                  <input type="checkbox" name={name} value={option.key} />
+                  <input
+                    type="checkbox"
+                    name={name}
+                    value={option.key}
+                    defaultChecked={field.defaultOptions.includes(option.key)}
+                  />
                   {option.label}
                   {priceLabel(option.price)}
                 </label>
@@ -113,6 +118,40 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
           );
         }
         if (field.type === "choice") {
+          if (field.display === "radio") {
+            return (
+              <fieldset key={field.key} className="flex flex-col gap-2">
+                <legend>
+                  {field.label}
+                  {field.required ? " (required)" : ""}
+                </legend>
+                {!field.required && (
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={name}
+                      value=""
+                      defaultChecked={!field.defaultOption}
+                    />
+                    None
+                  </label>
+                )}
+                {field.options.map((option) => (
+                  <label key={option.key} className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={name}
+                      value={option.key}
+                      required={field.required}
+                      defaultChecked={field.defaultOption === option.key}
+                    />
+                    {option.label}
+                    {priceLabel(option.price)}
+                  </label>
+                ))}
+              </fieldset>
+            );
+          }
           return (
             <Field key={field.key}>
               <FieldLabel htmlFor={id}>{field.label}</FieldLabel>
@@ -120,7 +159,7 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
                 id={id}
                 name={name}
                 required={field.required}
-                defaultValue=""
+                defaultValue={field.defaultOption ?? ""}
                 className="rounded-md border border-input bg-background p-2 text-foreground"
               >
                 <option value="">Choose an option</option>

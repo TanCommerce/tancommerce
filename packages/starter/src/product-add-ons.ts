@@ -10,8 +10,19 @@ const price = z.object({
 const option = z.object({ key, label: z.string().min(1).max(200), price: price.optional() });
 const base = { key, label: z.string().min(1).max(200), required: z.boolean() };
 const field = z.discriminatedUnion("type", [
-  z.object({ ...base, type: z.literal("choice"), options: z.array(option).max(100) }),
-  z.object({ ...base, type: z.literal("checkbox"), options: z.array(option).max(100) }),
+  z.object({
+    ...base,
+    type: z.literal("choice"),
+    options: z.array(option).max(100),
+    defaultOption: key.optional(),
+    display: z.enum(["select", "radio"]).default("select"),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("checkbox"),
+    options: z.array(option).max(100),
+    defaultOptions: z.array(key).max(100).default([]),
+  }),
   z.object({ key, label: base.label, type: z.literal("heading") }),
   z.object({
     ...base,
