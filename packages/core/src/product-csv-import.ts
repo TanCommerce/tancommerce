@@ -3,7 +3,11 @@ import { defaultStoreDimensionUnit, storeDimensionUnitSchema } from "./dimension
 import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import { catalogCurrencies } from "./collections/index.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
-import { PRODUCT_CSV_MAX_BYTES, PRODUCT_CSV_MAX_ROWS } from "./product-csv.ts";
+import {
+  decodeWooCsvDescription,
+  PRODUCT_CSV_MAX_BYTES,
+  PRODUCT_CSV_MAX_ROWS,
+} from "./product-csv.ts";
 
 export type ProductCsvImportIssue = Readonly<{
   row: number;
@@ -971,7 +975,7 @@ export function parseProductCsvImport(
         ...(saleEndsOn ? { saleEndsOn } : null),
         ...(catalogVisibility ? { catalogVisibility } : null),
         ...(values.has("Description")
-          ? { description: get("Description").replaceAll(String.raw`\n`, "\n") }
+          ? { description: decodeWooCsvDescription(get("Description")) }
           : null),
         ...(taxStatus ? { taxStatus } : null),
         ...(values.has("Tax class") ? { taxClass } : null),

@@ -4,6 +4,8 @@ import type { CmsOpContext } from "@tanstack/cms-core";
 import type { IndexedDocumentRecord, StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
 import {
+  productAttributeCollection,
+  productAttributeTermCollection,
   productCategoryCollection,
   productCollection,
   productTagCollection,
@@ -14,8 +16,18 @@ import {
 import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { loadStoreWeightUnit } from "./shipping-weight.ts";
-import { formatProductCsvPrice, PRODUCT_CSV_MAX_ROWS, serializeProductCsv } from "./product-csv.ts";
+import {
+  encodeWooCsvDescription,
+  formatProductCsvPrice,
+  PRODUCT_CSV_MAX_ROWS,
+  serializeProductCsv,
+} from "./product-csv.ts";
 import type { CommerceProductCsvExtension } from "./types.ts";
+import {
+  serializeVariableProductCsv,
+  variableProductCsvHeaders,
+  variableProductCsvRows,
+} from "./variable-product-csv.ts";
 
 const exportInput = z.strictObject({
   skus: z
@@ -329,9 +341,7 @@ function productRow(input: {
       "TanCommerce slug": doc.slug,
       Published: product.published ? "1" : "-1",
       "Visibility in catalog": doc.catalogVisibility,
-      Description: doc.description
-        .replaceAll(String.raw`\n`, String.raw`\\n`)
-        .replaceAll("\n", String.raw`\n`),
+      Description: encodeWooCsvDescription(doc.description),
       "Date sale price starts": variantDoc.saleStartsOn ?? "",
       "Date sale price ends": variantDoc.saleEndsOn ?? "",
       "Tax status": doc.taxStatus,
@@ -382,6 +392,92 @@ function productRow(input: {
 
 export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtension> = []) {
   return [
+    defineOp({
+      name: "tancommerceExportVariableProductsCsv",
+      method: "GET",
+      access: "content.read",
+      description: "Export a bounded set of variable products as WooCommerce CSV.",
+      input: z.strictObject({
+        productIds: z
+          .array(z.string().min(1).max(200))
+          .min(1)
+          .max(100)
+          .refine((ids) => new Set(ids).size === ids.length),
+      }),
+      async run(input, context) {
+        const session = await requireStaff(context);
+        const { assertCollectionAccess, getStorage } = await import("@tanstack/cms-core/server");
+        assertCollectionAccess(session, productAttributeCollection.name, "read");
+        assertCollectionAccess(session, productAttributeTermCollection.name, "read");
+        const storage = await getStorage();
+        const [products, variants, attributes, terms] = await Promise.all([
+          readAll(storage, productCollection.name),
+          readAll(storage, productVariantCollection.name),
+          readAll(storage, productAttributeCollection.name),
+          readAll(storage, productAttributeTermCollection.name),
+        ]);
+        const counts = new Map<string, number>();
+        for (const row of [...products, ...variants]) {
+          const sku = typeof row.doc.sku === "string" ? row.doc.sku.trim().toLowerCase() : "";
+          if (sku) {
+            counts.set(sku, (counts.get(sku) ?? 0) + 1);
+          }
+        }
+        const rows: Array<Record<string, string>> = [];
+        const headers = new Set<string>(variableProductCsvHeaders());
+        const unsupported: Array<{ productId: string; reason: string }> = [];
+        for (const productId of input.productIds) {
+          const product = products.find((row) => row.id === productId);
+          try {
+            if (!product || product.doc.productType !== "variable") {
+              throw new TypeError("A variable product was not found.");
+            }
+            const children = variants.filter((row) => row.doc.product === productId);
+            if (
+              [product, ...children].some(
+                (row) =>
+                  typeof row.doc.sku !== "string" ||
+                  counts.get(row.doc.sku.trim().toLowerCase()) !== 1,
+              )
+            ) {
+              throw new TypeError("Parent and variation SKUs must be unique across the catalog.");
+            }
+            const result = variableProductCsvRows({
+              product,
+              variants: children,
+              attributes,
+              terms,
+            });
+            for (const header of result.headers) {
+              headers.add(header);
+            }
+            rows.push(...result.rows);
+          } catch (error) {
+            unsupported.push({
+              productId,
+              reason: error instanceof Error ? error.message : "Product cannot be exported.",
+            });
+          }
+        }
+        try {
+          return {
+            csv: serializeVariableProductCsv([...headers], rows),
+            count: rows.filter((row) => row.Type === "variable").length,
+            unsupported,
+            limitations: [
+              "Exports create new products in WooCommerce using local attributes and SKU parent links.",
+              "Only published active variations and supported catalog fields are included. Review unsupported products before importing.",
+              "The host must verify currency, taxonomy and store settings before importing.",
+            ],
+          };
+        } catch (error) {
+          throw new CmsError(
+            error instanceof Error ? error.message : "CSV export failed.",
+            "CONFLICT",
+          );
+        }
+      },
+    }),
     defineOp({
       name: "tancommerceExportProductsCsv",
       method: "GET",

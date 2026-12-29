@@ -66,6 +66,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceGetCatalogReadiness",
     "tancommerceGetTaxSettings",
     "tancommerceSaveTaxSettings",
+    "tancommerceExportVariableProductsCsv",
     "tancommerceExportProductsCsv",
     "tancommercePreviewProductsCsvImport",
     "tancommerceImportProductsCsv",

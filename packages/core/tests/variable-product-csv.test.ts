@@ -1,0 +1,219 @@
+import { commitDocument } from "@tanstack/cms-core/server";
+import { expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { op, staff, viewer } from "./checkout-fixture.ts";
+
+const resultSchema = z.object({
+  result: z.object({
+    csv: z.string(),
+    count: z.number(),
+    unsupported: z.array(z.object({ productId: z.string(), reason: z.string() })),
+    limitations: z.array(z.string()),
+  }),
+});
+
+async function seed() {
+  await commitDocument("product_attribute", "csv-color", { name: "Color", published: true });
+  await commitDocument("product_attribute_term", "csv-red", {
+    name: "Red",
+    attribute: "csv-color",
+    published: true,
+  });
+  await commitDocument("product_attribute_term", "csv-blue", {
+    name: "Blue",
+    attribute: "csv-color",
+    published: true,
+  });
+  await commitDocument("product", "csv-shirt", {
+    title: "Shirt",
+    sku: "SHIRT",
+    mpn: "000123",
+    productType: "variable",
+    published: true,
+    attributeTerms: ["csv-red", "csv-blue"],
+    defaultVariationTerms: ["csv-red"],
+  });
+  for (const [id, sku, terms, any] of [
+    ["csv-red-v", "SHIRT-RED", ["csv-red"], []],
+    ["csv-any-v", "SHIRT-ANY", [], ["csv-color"]],
+  ] as const) {
+    await commitDocument("product_variant", id, {
+      product: "csv-shirt",
+      sku,
+      mpn: "0000123",
+      currency: "USD",
+      priceCents: 1200,
+      inventory: 3,
+      trackInventory: true,
+      isActive: true,
+      published: true,
+      variationAttributeTerms: [...terms],
+      variationAnyAttributes: [...any],
+    });
+  }
+}
+
+it("exports a variable product with defaults, fixed and wildcard variations", async () => {
+  await seed();
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["csv-shirt"] },
+  });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = resultSchema.parse(await response.json()).result;
+  expect(result.unsupported).toEqual([]);
+  expect(result.count).toBe(1);
+  const [header, ...rows] = result.csv
+    .trimEnd()
+    .split("\n")
+    .map((line) =>
+      [...("," + line).matchAll(/,(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((match) =>
+        (match[1] ?? match[2]).replaceAll('""', '"'),
+      ),
+    );
+  const cells = rows.map((values) =>
+    Object.fromEntries(header.map((name, index) => [name, values[index]])),
+  );
+  expect(cells[0]).toMatchObject({
+    Type: "variable",
+    SKU: "SHIRT",
+    MPN: "000123",
+    "Attribute 1 name": "Color",
+    "Attribute 1 value(s)": "Red, Blue",
+    "Attribute 1 default": "Red",
+  });
+  expect(cells).toContainEqual(
+    expect.objectContaining({
+      Type: "variation",
+      SKU: "SHIRT-RED",
+      MPN: "0000123",
+      Parent: "SHIRT",
+      "Visibility in catalog": "visible",
+      "Tax status": "taxable",
+      "Attribute 1 value(s)": "Red",
+      "Regular price": "12.00",
+    }),
+  );
+  expect(cells).toContainEqual(
+    expect.objectContaining({
+      SKU: "SHIRT-ANY",
+      Parent: "SHIRT",
+      "Attribute 1 name": "Color",
+      "Attribute 1 value(s)": "",
+    }),
+  );
+});
+
+it("requires staff and reports unsupported products without partial rows", async () => {
+  await seed();
+  await commitDocument("product", "csv-unsupported", {
+    title: "Has image",
+    sku: "IMAGE",
+    productType: "variable",
+    image: "private-asset",
+    published: true,
+    attributeTerms: ["csv-red"],
+  });
+  const forbidden = await op("tancommerceExportVariableProductsCsv", {
+    token: viewer,
+    input: { productIds: ["csv-shirt"] },
+  });
+  expect(forbidden.status).toBe(403);
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["csv-unsupported", "missing"] },
+  });
+  expect(response.status).toBe(200);
+  const result = resultSchema.parse(await response.json()).result;
+  expect(result.count).toBe(0);
+  expect(result.unsupported.map(({ productId }) => productId)).toEqual([
+    "csv-unsupported",
+    "missing",
+  ]);
+  expect(result.csv).not.toContain("private-asset");
+});
+
+it("preserves scheduled sale and shared stock and rejects duplicate SKU identities", async () => {
+  await commitDocument("product_attribute", "size", { name: "Size", published: true });
+  await commitDocument("product_attribute_term", "large", {
+    name: "Large",
+    attribute: "size",
+    published: true,
+  });
+  await commitDocument("product", "shared", {
+    title: "Shared",
+    sku: "SHARED",
+    productType: "variable",
+    published: true,
+    attributeTerms: ["large"],
+    sharedStockEnabled: true,
+    sharedStockQuantity: 7,
+    backorders: "notify",
+  });
+  await commitDocument("product_variant", "shared-v", {
+    product: "shared",
+    sku: "SHARED-L",
+    currency: "USD",
+    priceCents: 2000,
+    salePriceEnabled: true,
+    salePriceCents: "1500",
+    saleStartsOn: "2026-12-01",
+    saleEndsOn: "2026-12-31",
+    stockSource: "product",
+    trackInventory: false,
+    inventory: 0,
+    isActive: true,
+    published: true,
+    variationAttributeTerms: ["large"],
+  });
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["shared"] },
+  });
+  const result = resultSchema.parse(await response.json()).result;
+  expect(result.unsupported).toEqual([]);
+  expect(result.csv).toContain("2026-12-01");
+  expect(result.csv).toContain("2026-12-31");
+  expect(result.csv).toContain("15.00");
+  expect(result.csv).toContain(",parent,notify,");
+  await commitDocument("product_variant", "collision", {
+    product: "shared",
+    sku: "shared-l",
+    currency: "USD",
+    priceCents: 100,
+    inventory: 1,
+    isActive: true,
+    published: true,
+  });
+  const collision = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["shared"] },
+  });
+  const blocked = resultSchema.parse(await collision.json()).result;
+  expect(blocked.count).toBe(0);
+  expect(blocked.unsupported).toEqual([
+    expect.objectContaining({
+      productId: "shared",
+      reason: expect.stringContaining("unique"),
+    }),
+  ]);
+});
+
+it("blocks spreadsheet formulas without returning unsafe CSV", async () => {
+  await seed();
+  await commitDocument("product", "csv-shirt", {
+    title: "Shirt",
+    sku: "SHIRT",
+    productType: "variable",
+    published: true,
+    description: '=HYPERLINK("https://example.test")',
+    attributeTerms: ["csv-red", "csv-blue"],
+    defaultVariationTerms: ["csv-red"],
+  });
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["csv-shirt"] },
+  });
+  expect(response.status).toBe(409);
+  expect(await response.text()).not.toContain("HYPERLINK");
+});
