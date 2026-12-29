@@ -57,6 +57,7 @@ export function createCartOps(
     | "nativeShippingAddressBook"
     | "authorizeCheckoutRecovery"
     | "authorizeGlobalMarketplaceRecovery"
+    | "cartBundles"
     | "validationExtensions"
     | "itemPricingExtensions"
     | "marketplace"
@@ -102,6 +103,52 @@ export function createCartOps(
         return getCart(name, owner);
       },
     }),
+    ...(options.cartBundles
+      ? [
+          defineOp({
+            name: "tancommerceAddCartBundle",
+            method: "POST",
+            access: "public",
+            description: "Add a validated bundle and its components to the current cart.",
+            input: z.strictObject({
+              productId: z.string().min(1).max(200),
+              quantity: z.int().min(1).max(1000),
+              selection: z.json(),
+            }),
+            async run(input, { request, actor, session }) {
+              const shopper = await requireOwner(request, actor, session);
+              const { addCartBundle } = await import("./cart-store.ts");
+              return addCartBundle(
+                name,
+                shopper.owner,
+                input,
+                shopper.request,
+                options.cartBundles!,
+                options.validationExtensions,
+                options.itemPricingExtensions,
+              );
+            },
+          }),
+          defineOp({
+            name: "tancommerceRemoveCartBundle",
+            method: "POST",
+            access: "public",
+            description: "Remove all components of a bundle from the current cart.",
+            input: z.strictObject({ variantId: z.string().min(1).max(200) }),
+            async run({ variantId }, { request, actor, session }) {
+              const shopper = await requireOwner(request, actor, session);
+              const { removeCartBundle } = await import("./cart-store.ts");
+              return removeCartBundle(
+                name,
+                shopper.owner,
+                variantId,
+                shopper.request,
+                options.cartBundles!,
+              );
+            },
+          }),
+        ]
+      : []),
     defineOp({
       name: "tancommerceAddGroupedCartItems",
       method: "POST",
@@ -180,6 +227,7 @@ export function createCartOps(
           attributeTermIds,
           options.itemPricingExtensions,
           configuration,
+          options.cartBundles,
         );
       },
     }),

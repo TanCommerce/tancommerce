@@ -61,6 +61,21 @@ export type CartItem = {
   pricingVersions?: Array<[string, string]>;
 };
 
+/** An opt-in bundle integration. Its pricing and validation are always installed together. */
+export type CommerceCartBundleExtension = {
+  id: string;
+  pricing: CommerceItemPricingExtension;
+  validation: CommerceValidationExtension;
+  resolve(input: {
+    productId: string;
+    quantity: number;
+    selection: JsonValue;
+  }): Promise<
+    Array<{ variantId: string; quantity: number; configuration: CommerceItemConfiguration }>
+  >;
+  groupKey(configuration: JsonValue): string;
+};
+
 export type CommerceItemPricingExtension = {
   id: string;
   lockForCheckout?: (transaction: StorageOps) => Promise<void>;
@@ -1235,6 +1250,7 @@ export type TanCommerceOptions = {
   operatorStatus?: CommerceOperatorStatusOptions;
   orderShipping?: OrderShippingConfig;
   abandonedCart?: AbandonedCartOptions;
+  cartBundles?: CommerceCartBundleExtension;
   validationExtensions?: Array<CommerceValidationExtension>;
   itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;
