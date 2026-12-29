@@ -1,3 +1,5 @@
+import { managedWebhookOps } from "../managed-webhook-ops.ts";
+import { managedWebhookAdapters } from "../managed-webhooks.ts";
 import { stripeDisputeAlertHandler } from "../stripe-dispute-alert.ts";
 import { marketplaceSellerApplicationEmailHandler } from "../marketplace-seller-applications.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
@@ -84,6 +86,7 @@ export function createTancommerceRuntime(
     orderAdministration?: TanCommerceOptions["orderAdministration"];
     orderWebhooks?: TanCommerceOptions["orderWebhooks"];
     commerceWebhooks?: TanCommerceOptions["commerceWebhooks"];
+    managedWebhooks?: TanCommerceOptions["managedWebhooks"];
     orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
@@ -103,12 +106,16 @@ export function createTancommerceRuntime(
 ): CmsPluginRuntime {
   const recovery = cart?.guestOrderRecovery;
   const payoutEmail = cart?.stripePayoutEmail;
+  const managed = cart?.managedWebhooks
+    ? managedWebhookAdapters(cart.name, cart.managedWebhooks)
+    : undefined;
   const customerOrderNotesEnabled = Boolean(cart?.orderAdministration);
   const productCsvExtensions = (cart?.validationExtensions ?? []).flatMap((extension) =>
     extension.productCsv ? [extension.productCsv] : [],
   );
   return {
     ops: [
+      ...(cart?.managedWebhooks ? managedWebhookOps(cart.name, cart.managedWebhooks) : []),
       ...(cart
         ? createCartOps(cart.name, cart.resolveOwner, cart.checkout, cart.stripeCheckout, cart)
         : []),
@@ -219,9 +226,11 @@ export function createTancommerceRuntime(
             }),
           ]
         : []),
-      ...(cart?.orderWebhooks ? orderWebhookEventHandlers(cart.name, cart.orderWebhooks) : []),
-      ...(cart?.commerceWebhooks
-        ? commerceWebhookEventHandlers(cart.name, cart.commerceWebhooks)
+      ...(cart && (managed?.order ?? cart.orderWebhooks)
+        ? orderWebhookEventHandlers(cart.name, (managed?.order ?? cart.orderWebhooks)!)
+        : []),
+      ...(cart && (managed?.commerce ?? cart.commerceWebhooks)
+        ? commerceWebhookEventHandlers(cart.name, (managed?.commerce ?? cart.commerceWebhooks)!)
         : []),
       ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),
       ...(recovery
