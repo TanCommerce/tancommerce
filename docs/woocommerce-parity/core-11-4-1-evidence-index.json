@@ -1239,10 +1239,11 @@
       "acceptance": "Supported maintenance action reports affected records and failures; rerun is safe and operator authorization is checked. Exact tool coverage requires tag review.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-integration-boundaries.md"],
-      "remainingGaps": "Product and tax import validation is locally tested. Cleanup, regeneration and privacy tools remain open.",
+      "evidenceFiles": ["m15-integration-boundaries.md", "m15-catalog-integrity.md"],
+      "remainingGaps": "Local tests cover catalog diagnostics and guarded unpublishing of selected orphan variants. Index regeneration, broader cleanup, privacy execution and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "4bb61f6836f1aba246b3c4367f68077d0c91f4d3"
     },
     {
       "id": "INT-13",

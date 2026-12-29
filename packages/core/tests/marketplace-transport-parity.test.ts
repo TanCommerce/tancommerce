@@ -237,6 +237,9 @@ const inputByName = {
   },
   tancommerceGetStoreVisibilitySettings: {},
   tancommerceGetCatalogReadiness: {},
+  tancommerceGetCatalogIntegrity: {},
+  tancommercePreviewOrphanVariantUnpublish: { variantIds: ["missing"] },
+  tancommerceUnpublishOrphanVariants: { variantIds: ["missing"], previewToken: "0".repeat(64) },
   tancommerceSaveStoreVisibilitySettings: {
     policy: { mode: "public", scope: "commerce" },
     expectedVersion: "0",

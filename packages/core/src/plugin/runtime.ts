@@ -7,6 +7,8 @@ import { stripeDisputeAlertHandler } from "../stripe-dispute-alert.ts";
 import { marketplaceSellerApplicationEmailHandler } from "../marketplace-seller-applications.ts";
 import { marketplaceSellerOrderEmailHandlers } from "../marketplace-seller-order-email.ts";
 import { stripeSellerActivationEmailHandler } from "../marketplace-onboarding.ts";
+import { catalogIntegrityRepairOps } from "../catalog-integrity-repair.ts";
+import { catalogIntegrityOps } from "../catalog-integrity.ts";
 import { catalogReadinessOps } from "../catalog-readiness.ts";
 import { posQuoteOps } from "../pos-quote.ts";
 import { posHistoryOps } from "../pos-history-ops.ts";
@@ -172,6 +174,8 @@ export function createTancommerceRuntime(
       ...weightUnitSettingsOps(),
       ...storeVisibilityOps(),
       ...catalogReadinessOps(),
+      ...catalogIntegrityOps(),
+      ...catalogIntegrityRepairOps(),
       ...(cart
         ? [
             ...sellingCountriesOps(),
