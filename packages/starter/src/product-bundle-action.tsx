@@ -14,20 +14,51 @@ export function ProductBundleAction({ bundle }: { bundle: StorefrontBundle }) {
           className="flex flex-col gap-2 rounded-md border border-border p-3"
         >
           <legend>{component.title}</legend>
-          <Field>
-            <FieldLabel htmlFor={"bundle-variant-" + component.key}>Variant</FieldLabel>
-            <select
-              id={"bundle-variant-" + component.key}
-              name={"bundleVariant:" + component.key}
-              className="rounded-md border border-input bg-background p-2 text-foreground"
-            >
-              {component.variants.map((variant) => (
-                <option key={variant.id} value={variant.id}>
-                  {variant.sku}
-                </option>
+          {component.variable ? (
+            <>
+              <input
+                type="hidden"
+                name={"bundleVariableProduct:" + component.key}
+                value={component.variable.productId}
+              />
+              {component.variable.attributes.map((attribute) => (
+                <Field key={attribute.id}>
+                  <FieldLabel htmlFor={`bundle-${component.key}-${attribute.id}`}>
+                    {attribute.name}
+                  </FieldLabel>
+                  <select
+                    id={`bundle-${component.key}-${attribute.id}`}
+                    name={"bundleTerm:" + component.key}
+                    required
+                    defaultValue=""
+                    className="rounded-md border border-input bg-background p-2 text-foreground"
+                  >
+                    <option value="">Choose {attribute.name}</option>
+                    {attribute.terms.map((term) => (
+                      <option key={term.id} value={term.id}>
+                        {term.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               ))}
-            </select>
-          </Field>
+            </>
+          ) : (
+            <Field>
+              <FieldLabel htmlFor={"bundle-variant-" + component.key}>Variant</FieldLabel>
+              <select
+                id={"bundle-variant-" + component.key}
+                name={"bundleVariant:" + component.key}
+                className="rounded-md border border-input bg-background p-2 text-foreground"
+              >
+                {component.variants.map((variant) => (
+                  <option key={variant.id} value={variant.id}>
+                    {variant.sku}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field>
             <FieldLabel htmlFor={"bundle-quantity-" + component.key}>Quantity</FieldLabel>
             <Input

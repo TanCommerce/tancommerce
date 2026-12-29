@@ -280,6 +280,31 @@ export async function addToCart(request: Request) {
   if ((bundle || groupId !== null) && addOns.length) {
     return new Response("Combined product options are unavailable.", { status: 400 });
   }
+  let bundleSelection:
+    | Array<{ key: string; variantId: string; quantity: number; attributeTermIds?: Array<string> }>
+    | undefined;
+  if (bundle?.mode === "add") {
+    bundleSelection = [];
+    const api: CompatibleCatalogApi = await import("tancommerce/catalog");
+    for (const entry of bundle.selection) {
+      if ("variantId" in entry) {
+        bundleSelection.push(entry);
+        continue;
+      }
+      const resolved = await api.resolveCatalogVariation?.(entry.productId, entry.attributeTermIds);
+      if (!resolved) {
+        return new Response("This bundle variation is unavailable. Please choose again.", {
+          status: 409,
+        });
+      }
+      bundleSelection.push({
+        key: entry.key,
+        variantId: resolved.id,
+        quantity: entry.quantity,
+        ...(resolved.requiresSelection ? { attributeTermIds: entry.attributeTermIds } : null),
+      });
+    }
+  }
   const response = await cmsCheckoutRequest(
     request,
     bundle
@@ -293,7 +318,7 @@ export async function addToCart(request: Request) {
         : "tancommerceSetCartItem",
     bundle
       ? bundle.mode === "add"
-        ? { productId: bundle.productId, quantity: bundle.quantity, selection: bundle.selection }
+        ? { productId: bundle.productId, quantity: bundle.quantity, selection: bundleSelection }
         : bundle.mode === "resize"
           ? { variantId: bundle.variantId, quantity: bundle.quantity }
           : { variantId: bundle.variantId }
