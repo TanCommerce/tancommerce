@@ -13,8 +13,111 @@ function number(value: JsonValue | undefined) {
   return typeof value === "number" ? value : 0;
 }
 
+export type BundleCatalogOptions = {
+  search: (query: string) => Promise<Array<{ id: string; title: string }>>;
+  variants: (productId: string) => Promise<Array<{ id: string; sku: string }>>;
+};
+
+function BundleCatalogPicker({
+  catalog,
+  productId,
+  allowed,
+  selectProduct,
+  selectVariants,
+}: {
+  catalog: BundleCatalogOptions;
+  productId: string;
+  allowed: Array<string>;
+  selectProduct: (id: string) => void;
+  selectVariants: (ids: Array<string>) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
+  const [variants, setVariants] = useState<Array<{ id: string; sku: string }>>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function search() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const results = await catalog.search(query.trim());
+      setProducts(results);
+      setMessage(results.length ? "Select a product." : "No matching products.");
+    } catch {
+      setMessage("Product search is unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadVariants() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const results = await catalog.variants(productId);
+      setVariants(results);
+      setMessage(results.length ? "Select allowed variants." : "No public variants available.");
+    } catch {
+      setMessage("Variants are unavailable.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-2">
+      <label className="grid gap-1">
+        Search catalog products
+        <input
+          className={inputClass}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      </label>
+      <button type="button" disabled={busy} onClick={() => void search()}>
+        Search products
+      </button>
+      {products.map((product) => (
+        <button
+          key={product.id}
+          type="button"
+          disabled={busy}
+          onClick={() => selectProduct(product.id)}
+        >
+          {product.title} ({product.id})
+        </button>
+      ))}
+      {productId ? (
+        <button type="button" disabled={busy} onClick={() => void loadVariants()}>
+          Load variants
+        </button>
+      ) : null}
+      {variants.map((variant) => (
+        <label key={variant.id}>
+          <input
+            type="checkbox"
+            checked={allowed.includes(variant.id)}
+            onChange={(event) =>
+              selectVariants(
+                event.currentTarget.checked
+                  ? [...allowed, variant.id]
+                  : allowed.filter((id) => id !== variant.id),
+              )
+            }
+          />
+          {variant.sku || variant.id} ({variant.id})
+        </label>
+      ))}
+      {message ? <p role="status">{message}</p> : null}
+    </div>
+  );
+}
+
 /** Native CMS field renderer for the bundle component list. */
-export function ProductBundleComponentsInput({ value, onChange, disabled }: FieldInputProps) {
+export function ProductBundleComponentsInput({
+  value,
+  onChange,
+  disabled,
+  catalog,
+}: FieldInputProps & { catalog?: BundleCatalogOptions }) {
   const [revision, setRevision] = useState(0);
   const parsed = componentsSchema.safeParse(value ?? []);
   if (!parsed.success) {
@@ -31,6 +134,17 @@ export function ProductBundleComponentsInput({ value, onChange, disabled }: Fiel
   function update(index: number, changes: Record<string, JsonValue>) {
     onChange(
       components.map((component, i) => (i === index ? { ...component, ...changes } : component)),
+    );
+  }
+  function changeProduct(index: number, productId: string) {
+    onChange(
+      components.map((component, i) => {
+        if (i !== index || component.productId === productId) {
+          return component;
+        }
+        const { variantIds: _variants, ...rest } = component;
+        return { ...rest, productId };
+      }),
     );
   }
   function variants(index: number, raw: string) {
@@ -93,12 +207,27 @@ export function ProductBundleComponentsInput({ value, onChange, disabled }: Fiel
             <input
               className={inputClass}
               value={text(component.productId)}
-              onChange={(event) => update(index, { productId: event.currentTarget.value })}
+              onChange={(event) => changeProduct(index, event.currentTarget.value)}
             />
           </label>
+          {catalog ? (
+            <BundleCatalogPicker
+              key={text(component.productId)}
+              catalog={catalog}
+              productId={text(component.productId)}
+              allowed={
+                Array.isArray(component.variantIds)
+                  ? component.variantIds.filter((id) => typeof id === "string")
+                  : []
+              }
+              selectProduct={(id) => changeProduct(index, id)}
+              selectVariants={(ids) => variants(index, ids.join(","))}
+            />
+          ) : null}
           <label className="grid gap-1">
             Allowed variant IDs
             <textarea
+              key={JSON.stringify(component.variantIds ?? [])}
               className={inputClass}
               defaultValue={
                 Array.isArray(component.variantIds)

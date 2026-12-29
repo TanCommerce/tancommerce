@@ -29,8 +29,9 @@ export const loadCartProducts = createServerFn({ method: "POST" })
               id: product.id,
               title: product.title,
               image: productDisplayImage(product),
-              variants: product.variants.map(({ id, price, regularPrice }) => ({
+              variants: product.variants.map(({ id, sku, price, regularPrice }) => ({
                 id,
+                sku,
                 price,
                 regularPrice,
               })),

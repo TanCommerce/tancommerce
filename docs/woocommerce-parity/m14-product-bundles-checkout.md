@@ -49,6 +49,19 @@ and [checkout integration test](../../packages/core/tests/product-bundle-checkou
 cover historical data, malformed snapshots and denied staff access. Generated
 registry starters omit the private extension registrations.
 
+## Catalog-assisted editing
+
+The workspace CMS editor searches published simple and variable products
+and loads public catalog variants for the selected product. Changing the
+product clears its old variant restrictions. Empty restrictions permit any
+eligible variant. Hidden products or variants unavailable through the public
+catalog can still be entered by ID. The server validates configuration
+structure on save and checks catalog references when quoting the bundle. Search returns up to 50 published results per
+query, so refine the search to find other products.
+
+The [editor tests](../../packages/starter/tests/product-bundle-components-input.test.tsx)
+cover selection, restrictions, product changes and failed searches.
+
 ## Remaining gates
 
 Standalone and other bundle lines sharing a variant currently conflict. Mixed
