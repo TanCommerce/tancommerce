@@ -47,3 +47,8 @@ the pinned images if they are absent locally.
 The check passed locally on 2026-12-29. It uses explicit CSV column mappings
 and a bounded fixture. A merchant must still verify destination settings
 and the actual catalog before cutover.
+
+Parent low-stock overrides require managed parent stock in the Woo CSV
+export. Variation overrides require managed variation stock. Unsupported
+combinations are reported without exporting the product. Explicit zero
+thresholds are preserved and verified against the disposable Woo runtime.

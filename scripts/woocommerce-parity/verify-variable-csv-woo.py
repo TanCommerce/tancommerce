@@ -180,10 +180,10 @@ echo 'Woo '.WC_VERSION;
         node = """import {variableProductCsvRows,serializeVariableProductCsv} from './packages/core/src/variable-product-csv.ts';
 const doc=(id,doc,published=true)=>({id,doc,published});
 const result=variableProductCsvRows({
- product:doc('p',{title:'Shirt',sku:'TC-SHIRT',mpn:'000123',description:'First\\nSecond',attributeTerms:['red','blue'],defaultVariationTerms:['red'],sharedStockEnabled:true,sharedStockQuantity:7,backorders:'notify'}),
+ product:doc('p',{title:'Shirt',sku:'TC-SHIRT',mpn:'000123',description:'First\\nSecond',attributeTerms:['red','blue'],defaultVariationTerms:['red'],sharedStockEnabled:true,sharedStockQuantity:7,backorders:'notify',lowStockAmountOverride:{enabled:true,amount:4}}),
  variants:[
  doc('v1',{product:'p',sku:'TC-RED',currency:'USD',priceCents:1200,inventory:0,trackInventory:false,stockSource:'product',backorders:'no',isActive:true,variationAttributeTerms:['red']}),
- doc('v2',{product:'p',sku:'TC-ANY',currency:'USD',priceCents:1500,inventory:2,trackInventory:true,isActive:true,variationAttributeTerms:[],variationAnyAttributes:['color']})],
+ doc('v2',{product:'p',sku:'TC-ANY',currency:'USD',priceCents:1500,inventory:2,trackInventory:true,isActive:true,lowStockAmountOverrideEnabled:true,lowStockAmount:0,variationAttributeTerms:[],variationAnyAttributes:['color']})],
  attributes:[doc('color',{name:'Color'})],
  terms:[doc('red',{name:'Red',attribute:'color'}),doc('blue',{name:'Blue',attribute:'color'})]
 });
@@ -208,7 +208,7 @@ require_once WC_ABSPATH . 'includes/import/class-wc-product-csv-importer.php';
 $mapping=['ID'=>'id','Type'=>'type','SKU'=>'sku','MPN'=>'mpn','Name'=>'name','Published'=>'published',
 'Visibility in catalog'=>'catalog_visibility','Description'=>'description','Date sale price starts'=>'date_on_sale_from',
 'Date sale price ends'=>'date_on_sale_to','Tax status'=>'tax_status','Tax class'=>'tax_class','In stock?'=>'stock_status',
-'Stock'=>'stock_quantity','Backorders allowed?'=>'backorders','Sold individually?'=>'sold_individually',
+'Stock'=>'stock_quantity','Low stock amount'=>'low_stock_amount','Backorders allowed?'=>'backorders','Sold individually?'=>'sold_individually',
 'Allow customer reviews?'=>'reviews_allowed','Sale price'=>'sale_price','Regular price'=>'regular_price',
 'Parent'=>'parent_id','Position'=>'menu_order','TanCommerce currency'=>''];
 for($i=1;$i<=100;$i++){foreach(['name'=>'name','value(s)'=>'value','visible'=>'visible','global'=>'taxonomy','default'=>'default'] as $label=>$key){$mapping["Attribute $i $label"]="attributes:$key$i";}}
@@ -222,7 +222,7 @@ $out=['version'=>WC_VERSION,'result'=>$result,'parent'=>$parent_id,'type'=>$p?$p
  'description'=>$p?$p->get_description():null,'defaults'=>$p?$p->get_default_attributes():null,
  'red_parent'=>$red?$red->get_parent_id():null,'red_attributes'=>$red?$red->get_attributes():null,
  'any_parent'=>$any?$any->get_parent_id():null,'any_attributes'=>$any?$any->get_attributes():null,
- 'price'=>$red?$red->get_regular_price():null,'red_stock_source'=>$red?$red->get_manage_stock():null,'red_stock'=>$red?$red->get_stock_quantity():null];
+ 'price'=>$red?$red->get_regular_price():null,'red_stock_source'=>$red?$red->get_manage_stock():null,'red_stock'=>$red?$red->get_stock_quantity():null,'low_parent'=>$p?$p->get_low_stock_amount():null,'low_any'=>$any?$any->get_low_stock_amount():null];
 echo json_encode($out);
 """
         )
@@ -242,6 +242,8 @@ echo json_encode($out);
         assert observed["price"] == "12.00", observed
         assert observed["red_stock_source"] == "parent", observed
         assert observed["red_stock"] == 7, observed
+        assert observed["low_parent"] == 4, observed
+        assert observed["low_any"] == 0, observed
         print(
             "WooCommerce 11.4.1 imported the parent and both variations successfully.",
             flush=True,

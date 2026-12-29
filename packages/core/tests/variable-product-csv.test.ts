@@ -45,6 +45,8 @@ async function seed() {
       priceCents: 1200,
       inventory: 3,
       trackInventory: true,
+      lowStockAmountOverrideEnabled: true,
+      lowStockAmount: 0,
       isActive: true,
       published: true,
       variationAttributeTerms: [...terms],
@@ -92,6 +94,7 @@ it("exports a variable product with defaults, fixed and wildcard variations", as
       "Tax status": "taxable",
       "Attribute 1 value(s)": "Red",
       "Regular price": "12.00",
+      "Low stock amount": "0",
     }),
   );
   expect(cells).toContainEqual(
@@ -148,6 +151,7 @@ it("preserves scheduled sale and shared stock and rejects duplicate SKU identiti
     attributeTerms: ["large"],
     sharedStockEnabled: true,
     sharedStockQuantity: 7,
+    lowStockAmountOverride: { enabled: true, amount: 4 },
     backorders: "notify",
   });
   await commitDocument("product_variant", "shared-v", {
@@ -175,6 +179,7 @@ it("preserves scheduled sale and shared stock and rejects duplicate SKU identiti
   expect(result.csv).toContain("2026-12-01");
   expect(result.csv).toContain("2026-12-31");
   expect(result.csv).toContain("15.00");
+  expect(result.csv).toContain(",7,4,notify,");
   expect(result.csv).toContain(",,notify,");
   await commitDocument("product_variant", "collision", {
     product: "shared",

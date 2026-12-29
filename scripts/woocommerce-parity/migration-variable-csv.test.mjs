@@ -238,3 +238,24 @@ void test("maps explicit low-stock CSV values including zero", async () => {
   assert.equal(plan.request.products[0].lowStockAmount, 4);
   assert.equal(plan.request.products[0].variants[0].lowStockAmount, 0);
 });
+
+void test("maps blank variation stock to shared parent stock when enabled", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  const stock = records[0].cells.indexOf("Stock");
+  const status = records[0].cells.indexOf("In stock?");
+  const backorders = records[0].cells.indexOf("Backorders allowed?");
+  records[1].cells[stock] = "7";
+  records[1].cells[status] = "1";
+  records[1].cells[backorders] = "0";
+  records[2].cells[stock] = "";
+  records[2].cells[status] = "1";
+  records[2].cells[backorders] = "0";
+  const plan = planWooVariableCsv({
+    ...input,
+    csv: records.map(({ cells }) => encode(cells)).join("\n"),
+  });
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].variants[0].stockSource, "product");
+  assert.equal(plan.request.products[0].sharedStock.quantity, 7);
+});
