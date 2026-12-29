@@ -10,7 +10,7 @@ commerce data for a host-verified signed-in shopper. It accepts a cursor and a
 limit of 1–25. Continue with `nextCursor` until it is null. The first page
 also includes the host's saved billing and shipping addresses when the address
 adapter is configured. Each order includes the shopper-visible order details,
-recorded email and available checkout destinations. The operation checks
+recorded email, available checkout destinations and shipping street lines. The operation checks
 ownership again for each order and excludes orders without a recorded account
 identity. The `unsupportedOrders` count identifies those exclusions.
 
