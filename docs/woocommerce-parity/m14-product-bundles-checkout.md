@@ -106,3 +106,29 @@ and [editor tests](../../packages/starter/tests/product-bundle-components-input.
 cover configuration restrictions, private projection, unpublished terms and
 editing. The editor accepts term IDs entered by staff. A catalog-assisted
 term picker for hidden components remains unavailable.
+
+## Physical shipping representation
+
+The [WooCommerce bundle configuration guide](https://woocommerce.com/document/bundles/bundles-configuration/#shipping)
+describes assembled, unassembled and partially assembled bundles. It was
+reviewed on 2026-12-29. Configure the private bundle's `shipping` field with
+`{"mode":"unassembled"}` to ship components, or
+`{"mode":"assembled","weight":"preserve"}` to ship a physical container.
+Use `weight: "container"` for a fixed container weight. In assembled mode,
+mark a component `shippedIndividually` to keep its own shipping properties.
+Set the container's weight, dimensions and shipping class on the bundle
+product or variant. A virtual container cannot contain assembled physical items.
+Unconfigured bundles retain their existing shipping behavior.
+
+The checkout projection uses the container's class and dimensions, adds the
+weight of assembled physical components when requested, and aggregates their
+merchandise value for shipping calculations. Individually shipped components
+retain their own shipping properties. Product pricing, tax lines and inventory
+remain separate. Repeated uses of one variant must agree on shipping mode.
+
+The [checkout integration test](../../packages/core/tests/product-bundle-checkout.test.ts)
+checks actual weight-rate quotes for assembled, partially assembled and
+unassembled bundles, fixed versus preserved weight, a changed quote version
+and rejection of a virtual container. The host receives the projected shipping
+fields through the trusted adjustment callback. This does not verify external
+carrier packages or a fulfillment service's representation of an assembly.
