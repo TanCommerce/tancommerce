@@ -23,6 +23,7 @@ const variationFields = new Set([
   "id",
   "sku",
   "mpn",
+  "global_unique_id",
   "status",
   "attributes",
   "regular_price",
@@ -209,6 +210,10 @@ function planVariation(row, attributes, parent, currency, timeZone) {
       (typeof variation.mpn !== "string" ||
         variation.mpn.length > 200 ||
         variation.mpn !== variation.mpn.trim())) ||
+    (variation.global_unique_id !== undefined &&
+      (typeof variation.global_unique_id !== "string" ||
+        (variation.global_unique_id !== "" &&
+          !/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(variation.global_unique_id)))) ||
     !Array.isArray(variation.attributes) ||
     variation.attributes.length !== attributes.size ||
     (shared ? parent.manage_stock !== true : typeof variation.manage_stock !== "boolean") ||
@@ -295,6 +300,7 @@ function planVariation(row, attributes, parent, currency, timeZone) {
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
+    ...(variation.global_unique_id ? { gtin: variation.global_unique_id } : null),
     termIds: termIds.sort((left, right) => left.localeCompare(right)),
     anyAttributeIds: anyAttributeIds.sort((left, right) => left.localeCompare(right)),
     menuOrder: variation.menu_order,
@@ -339,6 +345,7 @@ export function planWooVariableCatalog(source, mappings, options) {
   const seenProducts = new Set();
   const seenVariations = new Set();
   const seenSkus = new Set();
+  const seenGtins = new Set();
   const seenSlugs = new Set();
   for (const product of source.products) {
     const sourceId = positiveId(product?.id) ? product.id : null;
@@ -434,11 +441,18 @@ export function planWooVariableCatalog(source, mappings, options) {
           options.currency,
           options.timeZone,
         );
-        if (seenVariations.has(variant.sourceId) || seenSkus.has(variant.sku)) {
+        if (
+          seenVariations.has(variant.sourceId) ||
+          seenSkus.has(variant.sku) ||
+          (variant.gtin && seenGtins.has(variant.gtin))
+        ) {
           reject("duplicate_variation");
         }
         seenVariations.add(variant.sourceId);
         seenSkus.add(variant.sku);
+        if (variant.gtin) {
+          seenGtins.add(variant.gtin);
+        }
         return variant;
       });
       const active = variants.filter((variant) => variant.active && variant.published);

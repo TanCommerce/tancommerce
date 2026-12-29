@@ -53,7 +53,6 @@ const productExtras = [
   "externalSaleEndsOn",
 ];
 const variantExtras = [
-  "gtin",
   "downloadFiles",
   "downloadLimit",
   "downloadExpiryDays",
@@ -204,6 +203,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
         actual?.variantId !== variantId ||
         !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
         (!variant.mpn && !empty(actual.document.mpn)) ||
+        (!variant.gtin && !empty(actual.document.gtin)) ||
         (!variant.saleStartsOn && !empty(actual.document.saleStartsOn)) ||
         (!variant.saleEndsOn && !empty(actual.document.saleEndsOn)) ||
         (!variant.stockSource &&
