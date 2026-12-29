@@ -1,3 +1,4 @@
+import { normalizeProductCustoms } from "./product-customs.ts";
 import { loadStoreDimensionUnit, resolveProductDimensions } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
@@ -58,6 +59,9 @@ const productSchema = z
     catalogVisibility: z.enum(["visible", "catalog", "search", "hidden"]).default("visible"),
     description: z.string().default(""),
     purchaseNote: z.string().max(2000).default(""),
+    customsCommodityCode: z.string().default(""),
+    customsCountryOfOrigin: z.string().default(""),
+    customsDescription: z.string().default(""),
     shortDescription: z.string().default(""),
     featured: z.boolean().default(false),
     categories: z.array(z.string()).default([]),
@@ -347,6 +351,9 @@ function nonVariantProductRow(input: {
     "Visibility in catalog": doc.catalogVisibility,
     Description: encodeWooCsvDescription(doc.description),
     "Purchase note": encodeWooCsvDescription(doc.purchaseNote),
+    "Commodity code (HS code)": normalizeProductCustoms(doc).customsCommodityCode,
+    "Country of origin": normalizeProductCustoms(doc).customsCountryOfOrigin,
+    "Customs description": normalizeProductCustoms(doc).customsDescription,
     "Short description": encodeWooCsvDescription(doc.shortDescription),
     "Is featured?": doc.featured ? "1" : "0",
     "Tax status": doc.taxStatus,
@@ -523,6 +530,9 @@ function productRow(input: {
       "Visibility in catalog": doc.catalogVisibility,
       Description: encodeWooCsvDescription(doc.description),
       "Purchase note": encodeWooCsvDescription(doc.purchaseNote),
+      "Commodity code (HS code)": normalizeProductCustoms(doc).customsCommodityCode,
+      "Country of origin": normalizeProductCustoms(doc).customsCountryOfOrigin,
+      "Customs description": normalizeProductCustoms(doc).customsDescription,
       "Short description": encodeWooCsvDescription(doc.shortDescription),
       "Is featured?": doc.featured ? "1" : "0",
       "Date sale price starts": variantDoc.saleStartsOn ?? "",

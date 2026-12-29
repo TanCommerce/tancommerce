@@ -60,3 +60,26 @@ export function validateProductCustomsField(field: ProductCustomsField, value: u
     return error instanceof TypeError ? error.message : "Enter a valid customs value.";
   }
 }
+
+export const productCustomsCsvColumns = {
+  "Commodity code (HS code)": "customsCommodityCode",
+  "Country of origin": "customsCountryOfOrigin",
+  "Customs description": "customsDescription",
+} as const satisfies Record<string, ProductCustomsField>;
+
+export function normalizeProductCustoms(input: Partial<ProductCustoms>): ProductCustoms {
+  return {
+    customsCommodityCode: normalizeProductCustomsField(
+      "customsCommodityCode",
+      input.customsCommodityCode,
+    ),
+    customsCountryOfOrigin: normalizeProductCustomsField(
+      "customsCountryOfOrigin",
+      input.customsCountryOfOrigin,
+    ),
+    customsDescription: normalizeProductCustomsField(
+      "customsDescription",
+      input.customsDescription,
+    ),
+  };
+}
