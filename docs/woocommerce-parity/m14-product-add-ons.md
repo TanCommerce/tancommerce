@@ -125,3 +125,14 @@ checks escaping. Labels are derived from merchant configuration during server pr
 captured in the confirmed order. Repricing ignores submitted display labels
 and regenerates them. Licensed reference and independent host verification
 remain open.
+
+## Prefilled quantities and prices
+
+The [official field guide](https://woocommerce.com/document/product-add-ons/)
+describes prefilled quantities and customer-defined prices. Merchants can
+configure optional defaults within the field's bounds. The starter displays
+them in the form, using the currency's minor-unit precision for prices.
+The server still validates submitted selections and does not add a charge
+when an optional field is omitted. Rule and starter tests cover valid defaults,
+out-of-range configuration and rendered values. Exact licensed-reference
+behavior remains unverified.
