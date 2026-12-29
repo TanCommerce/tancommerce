@@ -64,6 +64,9 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
   const productsPath = join(root, "products.json");
   const taxesPath = join(root, "taxes.json");
   const classesPath = join(root, "classes.json");
+  const classSourcePath = join(root, "class-source.json");
+  const prioritiesPath = join(root, "priorities.json");
+  const classExportPath = join(root, "class-export.json");
   const csvPath = join(root, "products.csv");
   const productExportPath = join(root, "products-export.json");
   const taxExportPath = join(root, "tax-export.json");
@@ -115,12 +118,34 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
           order: 0,
           class: "standard",
         },
+        {
+          id: 2,
+          country: "US",
+          state: "CA",
+          postcodes: [],
+          cities: [],
+          rate: "2.0000",
+          name: "Reduced",
+          priority: 2,
+          compound: false,
+          shipping: false,
+          order: 0,
+          class: "reduced",
+        },
       ],
     };
     await Promise.all([
       writeFile(productsPath, JSON.stringify(products)),
       writeFile(taxesPath, JSON.stringify(taxes)),
-      writeFile(classesPath, "[]"),
+      writeFile(classesPath, JSON.stringify(["reduced"])),
+      writeFile(
+        classSourcePath,
+        JSON.stringify({
+          woocommerceVersion: "11.4.1",
+          taxClasses: [{ slug: "reduced", name: "Reduced" }],
+        }),
+      ),
+      writeFile(prioritiesPath, JSON.stringify([{ slug: "reduced", order: 2 }])),
     ]);
     const productCsv = execFileSync(
       process.execPath,
@@ -140,7 +165,28 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
       { encoding: "utf8" },
     );
     await writeFile(csvPath, productCsv);
+    const classBundle: unknown = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [script("migration-tax-classes.mjs"), classSourcePath, prioritiesPath, "--bundle"],
+        { encoding: "utf8" },
+      ),
+    );
     openStore(source);
+    const classPreview = await operation("tancommercePreviewTaxClassImport", {
+      bundle: classBundle,
+    });
+    expect(classPreview.status).toBe(200);
+    const { z } = await import("zod");
+    const preview = z
+      .object({ result: z.object({ previewToken: z.hash("sha256") }) })
+      .parse(await classPreview.json());
+    const classImport = await operation("tancommerceImportTaxClasses", {
+      bundle: classBundle,
+      previewToken: preview.result.previewToken,
+    });
+    expect(classImport.status).toBe(200);
+    expect(await classImport.json()).toMatchObject({ result: { created: 1 } });
     const denied = await operation("tancommerceImportProductsCsv", { csv: productCsv }, false);
     expect(denied.status).not.toBe(200);
     for (const [name, csv] of [
@@ -169,8 +215,34 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
     });
     expect(taxRetry.status).toBe(200);
     expect(await taxRetry.json()).toMatchObject({
-      result: { status: "imported", count: 0, unchanged: 1 },
+      result: { status: "imported", count: 0, unchanged: 2 },
     });
+    const classExport = await operation("tancommerceExportTaxClasses");
+    expect(classExport.status).toBe(200);
+    const classData: unknown = await classExport.json();
+    const targetClasses = z
+      .object({
+        result: z.object({
+          formatVersion: z.literal(1),
+          classes: z.array(
+            z.object({
+              name: z.string(),
+              slug: z.string(),
+              order: z.int(),
+            }),
+          ),
+        }),
+      })
+      .parse(classData).result;
+    await writeFile(classExportPath, JSON.stringify(targetClasses));
+    const classReport: unknown = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [script("reconcile-tax-classes.mjs"), classSourcePath, prioritiesPath, classExportPath],
+        { encoding: "utf8" },
+      ),
+    );
+    expect(classReport).toMatchObject({ matched: true, issues: [] });
     const productExport = await operation("tancommerceExportProductsCsv");
     const taxExport = await operation("tancommerceExportTaxRates");
     expect(productExport.status).toBe(200);
@@ -196,7 +268,7 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
       ),
     );
     expect(productReport).toMatchObject({ reconciled: true, counts: { matched: 1 } });
-    expect(taxReport).toMatchObject({ reconciled: true, counts: { matched: 1 } });
+    expect(taxReport).toMatchObject({ reconciled: true, counts: { matched: 2 } });
     expect((await operation("tancommerceExportProductsCsv", undefined, false)).status).not.toBe(
       200,
     );
@@ -221,7 +293,7 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
         refunds: [],
       },
       productOptions: { currency: "USD", priceBasis: "exclusive" },
-      knownTaxClasses: [],
+      knownTaxClasses: ["reduced"],
       mappings: {
         variants: [{ productId: 1, variationId: 0, targetVariantId: variant.id }],
         customers: [],
@@ -255,7 +327,7 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
     );
     expect(rehearsal).toMatchObject({ localChecksPassed: true, canCutOver: false });
     const rates = await storage.queryDocuments({ collections: ["tax_rate"], publishedOnly: false });
-    expect(rates.items).toHaveLength(1);
+    expect(rates.items).toHaveLength(2);
     const rateId = rates.items[0]?.id;
     expect(rateId).toBeDefined();
     if (!rateId) {
