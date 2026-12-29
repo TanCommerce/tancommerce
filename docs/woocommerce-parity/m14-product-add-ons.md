@@ -13,7 +13,7 @@ The `@tancommerce/product-add-ons` extension owns its private CMS
 configuration, public field projection and server-side selection and price
 resolution. TanStack CMS supplies authoring and authorization. Core owns cart,
 checkout, tax and order persistence. The current implementation supports
-choice, checkbox and text fields and rejects invalid, duplicate, hidden or
+choice, checkbox, text, date and heading fields and rejects invalid, duplicate, hidden or
 missing required selections. Prices use safe integer arithmetic, with percentage
 rounding once per merchandise line. Currency mismatches and negative totals
 fail closed.
@@ -38,3 +38,8 @@ targeting, price modes, invalid input, private configuration and public visibili
 The CMS integration test also exercises cart pricing, saved-cart restoration,
 quote invalidation and checkout confirmation. The [starter test](../../packages/starter/tests/product-add-ons.test.tsx) covers field rendering, form parsing, and server rejection of forged selections. It supports PGlite and PostgreSQL
 through `TANCOMMERCE_TEST_POSTGRES_URL`.
+
+Date and heading behavior follows the [official field descriptions](https://woocommerce.com/document/product-add-ons/#add-on-types).
+The server validates calendar dates and configured bounds and applies any
+configured price. Headings cannot be submitted as selections. Date bounds are
+a TanCommerce contract pending licensed reference comparison.

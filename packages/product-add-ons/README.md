@@ -44,7 +44,10 @@ The `fields` JSON contains stable field keys, labels and optional required flags
 ]
 ```
 
-Supported field types are `choice`, `checkbox` and `text`. Checkbox values are
+Supported field types are `choice`, `checkbox`, `text`, `date` and `heading`.
+A date accepts an ISO calendar date and optional `minDate` and `maxDate`
+bounds. A heading groups fields and cannot be selected. Date selections can
+carry a price using the same modes as text. Checkbox values are
 arrays of option keys. Hidden options cannot be selected. Prices use minor units
 for `flat` and `quantity`, and basis points for `percentage`. Flat applies once
 per line, quantity multiplies by the line quantity, and percentage uses the
