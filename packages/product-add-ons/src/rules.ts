@@ -61,6 +61,9 @@ const field = z.discriminatedUnion("type", [
   z.strictObject({
     ...base,
     type: z.literal("text"),
+    format: z.enum(["short", "long"]).default("short"),
+    restriction: z.enum(["any", "letters", "numbers", "alphanumeric", "email"]).default("any"),
+    placeholder: z.string().max(200).optional(),
     maxLength: z.int().min(1).max(2000).default(200),
     price: price.optional(),
   }),
@@ -308,6 +311,15 @@ export function resolveAddOns(
             throw new Error("A required add-on is missing.");
           }
           continue;
+        }
+        if (
+          (field.format === "short" && /[\r\n]/.test(text)) ||
+          (field.restriction === "letters" && !/^\p{L}+$/u.test(text)) ||
+          (field.restriction === "numbers" && !/^\p{N}+$/u.test(text)) ||
+          (field.restriction === "alphanumeric" && !/^[\p{L}\p{N}]+$/u.test(text)) ||
+          (field.restriction === "email" && !z.email().safeParse(text).success)
+        ) {
+          throw new Error("Invalid add-on text restriction.");
         }
         adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
         result.push({ groupId: group.id, fieldKey: field.key, label: field.label, value: text });

@@ -35,6 +35,7 @@ const global = addOnGroupSchema.parse({
 });
 const line = { unitAmount: 1000, quantity: 2, currency: "USD" };
 const wrap = { groupId: "global", fieldKey: "wrap", value: "box" };
+const textSelection = (fieldKey: string, value: string) => ({ groupId: "text", fieldKey, value });
 
 it("calculates flat, per-quantity and percentage adjustments using server prices", () => {
   expect(
@@ -133,6 +134,45 @@ it("validates default options without silently selecting or charging them on the
     [{ ...fields[1], defaultOptions: ["old"] }],
   ]) {
     expect(addOnGroupSchema.safeParse({ ...global, fields: invalid }).success).toBe(false);
+  }
+});
+
+it("validates text restrictions and multiline input on the server", () => {
+  const group = addOnGroupSchema.parse({
+    id: "text",
+    name: "Personalization",
+    scope: "global",
+    fields: [
+      { key: "letters", label: "Name", type: "text", restriction: "letters" },
+      { key: "numbers", label: "Number", type: "text", restriction: "numbers" },
+      { key: "alpha", label: "Code", type: "text", restriction: "alphanumeric" },
+      { key: "email", label: "Email", type: "text", restriction: "email" },
+      { key: "long", label: "Message", type: "text", format: "long", maxLength: 30 },
+    ],
+  });
+  expect(
+    resolveAddOns(
+      [group],
+      [
+        textSelection("letters", "Zoë"),
+        textSelection("numbers", "123"),
+        textSelection("alpha", "A12"),
+        textSelection("email", "a@example.com"),
+        textSelection("long", "First line\nSecond line"),
+      ],
+      line,
+    ).selections,
+  ).toHaveLength(5);
+  for (const input of [
+    textSelection("letters", "A1"),
+    textSelection("numbers", "1.5"),
+    textSelection("alpha", "A B"),
+    textSelection("email", "invalid"),
+    textSelection("letters", "A\nB"),
+    textSelection("long", "x".repeat(31)),
+    textSelection("long", "bad\u0000text"),
+  ]) {
+    expect(() => resolveAddOns([group], [input], line)).toThrow();
   }
 });
 
