@@ -18,6 +18,8 @@ const fields = [
   "costCents",
   "catalogVisibility",
   "description",
+  "shortDescription",
+  "featured",
   "taxStatus",
   "taxClass",
   "trackInventory",
@@ -40,6 +42,9 @@ function normalized(row, field) {
   }
   if (field === "lowStockAmount") {
     return row.lowStockAmount ?? null;
+  }
+  if (field === "featured") {
+    return row[field] ?? false;
   }
   if (field === "costCents" || field === "menuOrder") {
     return row[field] ?? 0;

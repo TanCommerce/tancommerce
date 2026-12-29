@@ -154,7 +154,14 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     const productId = variableCatalogImportedId(options.sourceKey, "product", product.sourceId);
     if (
       row?.productId !== productId ||
-      !matches(row.document, variableCatalogProductDocument(product)) ||
+      !matches(
+        {
+          ...row.document,
+          shortDescription: row.document.shortDescription ?? "",
+          featured: row.document.featured ?? false,
+        },
+        variableCatalogProductDocument(product),
+      ) ||
       !isDeepStrictEqual(
         row.document.descriptiveAttributeTerms ?? [],
         product.descriptiveBindings?.flatMap((binding) => binding.termIds) ?? [],

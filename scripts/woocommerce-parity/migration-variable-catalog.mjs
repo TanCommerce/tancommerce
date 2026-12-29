@@ -472,6 +472,8 @@ export function planWooVariableCatalog(source, mappings, options) {
         title: product.name.trim(),
         slug: product.slug,
         description: product.description,
+        shortDescription: product.short_description ?? "",
+        featured: product.featured ?? false,
         ...(product.sku ? { sku: product.sku } : null),
         mpn: product.mpn ?? "",
         published: product.status === "publish",
