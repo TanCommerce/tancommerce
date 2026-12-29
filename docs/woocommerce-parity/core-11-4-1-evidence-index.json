@@ -2408,10 +2408,15 @@
       "acceptance": "M06/M07: document policy and scoped export/erasure behavior; sensitive data remains private.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "evidenceFiles": [
+        "m06-account-commerce-export.md",
+        "m12-customer-local-evidence.md",
+        "m08-shopper-saved-data-clear.md"
+      ],
+      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "5d6e0ffa0ef34608d6a27323897ffd356a0717cf"
     },
     {
       "id": "PRIV-02",
@@ -2424,10 +2429,15 @@
       "acceptance": "M06/M07: data export/erasure honors applicable retention and legal exceptions, reports retained order records and does not disclose other shoppers.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "evidenceFiles": [
+        "m06-account-commerce-export.md",
+        "m12-customer-local-evidence.md",
+        "m08-shopper-saved-data-clear.md"
+      ],
+      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "5d6e0ffa0ef34608d6a27323897ffd356a0717cf"
     },
     {
       "id": "REF-01",
@@ -2932,7 +2942,7 @@
       "remainingGaps": "Additional class transfer, Woo migration planning and target reconciliation are locally verified alongside CSV rate import. Product assignment, independent host and released artifact verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "6948c5135e10ea237d0ca86f46d5c687f2993612"
+      "assessmentRevision": "c774920df3d2eace65b8f27075d0bcd9dcd041ff"
     },
     {
       "id": "TAX-06",
