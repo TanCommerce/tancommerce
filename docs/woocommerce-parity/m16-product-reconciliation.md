@@ -43,3 +43,8 @@ integrity, provider settlement, backup restoration, or production cutover.
 A successful comparison covers the supplied CSV fields only. An authorized
 host must retain the source snapshot, export evidence, and independent
 reconciliation and restore records for a migration claim.
+
+Numeric WooCommerce global identifiers are mapped to the simple-product
+variant's GTIN column and compared during reconciliation. Leading zeros are
+preserved. Duplicate identifiers and unsupported formats block the conversion.
+The importer still matches by SKU. See [simple-product GTIN mapping](./m02-product-csv-gtin.md).
