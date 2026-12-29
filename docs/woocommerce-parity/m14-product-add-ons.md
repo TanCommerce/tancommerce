@@ -136,3 +136,27 @@ The server still validates submitted selections and does not add a charge
 when an optional field is omitted. Rule and starter tests cover valid defaults,
 out-of-range configuration and rendered values. Exact licensed-reference
 behavior remains unverified.
+
+## Price display in cart and orders
+
+The [WooCommerce customization guide](https://woocommerce.com/document/customize-product-add-ons/)
+describes independent cart and order price display options. TanCommerce
+supports these through `productAddOnsPricing({ displayPrices: { cart: true,
+order: true } })`. Both options default to false. The workspace starter also
+accepts `TANCOMMERCE_ADD_ON_CART_PRICES=true` and
+`TANCOMMERCE_ADD_ON_ORDER_PRICES=true` when add-ons are enabled.
+
+The server records each nonzero adjustment in the product currency as a
+minor-unit amount. Quantity and percentage adjustments use the same line
+calculation as pricing. The cart and checkout display the cart option, while
+authorized order details and descriptions use the order option. Changing
+the options invalidates the quote. Historical orders retain their captured
+display values. Repricing ignores caller-supplied display amounts.
+
+The [rule tests](../../packages/product-add-ons/tests/rules.test.ts),
+[CMS integration tests](../../packages/core/tests/product-add-ons.test.ts)
+and [starter tests](../../packages/starter/tests/product-add-ons.test.tsx)
+cover independent display settings, unchanged totals, historical labels,
+forged values and currency precision. The display uses en-US currency
+formatting in the starter. Independent host and licensed-reference verification
+remain open.

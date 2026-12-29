@@ -345,3 +345,24 @@ it("renders only safe links from add-on description content", () => {
   expect(html).toContain('href="/help"');
   expect(html).not.toContain("javascript:");
 });
+
+it("shows only cart-enabled add-on price snapshots in cart and checkout", () => {
+  const selection = {
+    groupId: "gift",
+    fieldKey: "wrap",
+    value: "box",
+    label: "Wrap",
+    displayValue: "Box",
+    priceDisplay: { amount: 500, currency: "USD", cart: true, order: false },
+  };
+  expect(productAddOnSelectionLines({ "product-add-ons": [selection] })[0]?.text).toBe(
+    "Wrap · Box ($5.00)",
+  );
+  expect(
+    productAddOnSelectionLines({
+      "product-add-ons": [
+        { ...selection, priceDisplay: { ...selection.priceDisplay, cart: false } },
+      ],
+    })[0]?.text,
+  ).toBe("Wrap · Box");
+});

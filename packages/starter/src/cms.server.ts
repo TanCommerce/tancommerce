@@ -25,7 +25,16 @@ export const cms = createStorefrontCms({
   migrationConnectionString: process.env.DATABASE_URL_UNPOOLED,
   dev,
   ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"
-    ? { itemPricingExtensions: [productAddOnsPricing()] }
+    ? {
+        itemPricingExtensions: [
+          productAddOnsPricing({
+            displayPrices: {
+              cart: process.env.TANCOMMERCE_ADD_ON_CART_PRICES === "true",
+              order: process.env.TANCOMMERCE_ADD_ON_ORDER_PRICES === "true",
+            },
+          }),
+        ],
+      }
     : null),
   ...(process.env.TANCOMMERCE_PRODUCT_BUNDLES === "true"
     ? { cartBundles: productBundlesCheckout() }

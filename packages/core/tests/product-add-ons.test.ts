@@ -106,7 +106,9 @@ it("keeps merchant configuration private and returns only applicable public fiel
           resolveCartOwner: () => "shopper",
           resolveShopperKind: () => "account",
           saveForLater: true,
-          itemPricingExtensions: [productAddOnsPricing()],
+          itemPricingExtensions: [
+            productAddOnsPricing({ displayPrices: { cart: true, order: true } }),
+          ],
         }),
         productAddOnsCms(),
       ],
@@ -205,6 +207,37 @@ it("keeps merchant configuration private and returns only applicable public fiel
       })
     ).status,
   ).toBe(200);
+  const currentCart = await commerceOp("tancommerceGetCart", {}, "GET");
+  expect(currentCart.status).toBe(200);
+  const cart = z
+    .object({
+      result: z.object({
+        items: z.array(
+          z.object({
+            configuration: z.object({
+              "product-add-ons": z.array(
+                z.object({
+                  priceDisplay: z
+                    .object({
+                      amount: z.int(),
+                      currency: z.string(),
+                      cart: z.boolean(),
+                      order: z.boolean(),
+                    })
+                    .optional(),
+                }),
+              ),
+            }),
+          }),
+        ),
+      }),
+    })
+    .parse(await currentCart.json());
+  expect(
+    cart.result.items[0]?.configuration["product-add-ons"].map((entry) => entry.priceDisplay),
+  ).toEqual(
+    [500, 100, 325].map((amount) => ({ amount, currency: "USD", cart: true, order: true })),
+  );
   const savedItem = { variantId: "sand" };
   expect((await commerceOp("tancommerceSaveCartItemForLater", savedItem, "POST")).status).toBe(200);
   expect((await commerceOp("tancommerceRestoreSavedCartItem", savedItem, "POST")).status).toBe(200);
@@ -259,7 +292,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
         tancommerce({
           definition: commerce,
           resolveCartOwner: () => "addon-order-shopper",
-          itemPricingExtensions: [productAddOnsPricing()],
+          itemPricingExtensions: [productAddOnsPricing({ displayPrices: { order: true } })],
         }),
         productAddOnsCms(),
       ],
@@ -284,7 +317,14 @@ it("shows purchased add-ons only to authorized staff without reading current set
     scope: "product",
     productId: "addon-order-mug",
     enabled: true,
-    fields: [{ key: "engraving", label: "Engraving", type: "text" }],
+    fields: [
+      {
+        key: "engraving",
+        label: "Engraving",
+        type: "text",
+        price: { mode: "flat", amount: 25, currency: "USD" },
+      },
+    ],
     published: false,
   };
   await commitDocument("product_add_on_group", "gift", group);
@@ -333,7 +373,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
     checkoutAttemptId: result.id,
     stripeSessionId: sessionId,
     stripePaymentIntentId: intentId,
-    amount: 200,
+    amount: 225,
     currency: "USD",
     livemode: false,
     outcome: "paid" as const,
@@ -350,7 +390,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
       mode: "payment",
       status: "complete",
       livemode: false,
-      amount_total: 200,
+      amount_total: 225,
       currency: "usd",
       payment_status: "paid",
       payment_intent: intentId,
@@ -359,7 +399,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
       id: intentId,
       livemode: false,
       status: "succeeded",
-      amount_received: 200,
+      amount_received: 225,
       currency: "usd",
     }),
   };
@@ -383,7 +423,7 @@ it("shows purchased add-ons only to authorized staff without reading current set
     },
   };
   const detail = await orderOperation(true).run({ orderId: result.id }, staff);
-  expect(detail.items[0].descriptions).toEqual([{ label: "Engraving", value: "<Alice>" }]);
+  expect(detail.items[0].descriptions).toEqual([{ label: "Engraving", value: "<Alice> ($0.25)" }]);
   expect(detail.items[0]).not.toHaveProperty("configuration");
   expect(JSON.stringify(detail)).not.toContain("Private group");
   await expect(

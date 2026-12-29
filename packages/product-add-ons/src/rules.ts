@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { addOnPriceDisplaySchema, formatAddOnDisplayPrice } from "./price-display.ts";
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const id = z.string().min(1).max(200);
@@ -405,6 +406,7 @@ const selectionSnapshotSchema = z
     addOnSelectionsSchema.element.extend({
       label: z.string().min(1).max(200).optional(),
       displayValue: z.string().max(21_000).optional(),
+      priceDisplay: addOnPriceDisplaySchema.optional(),
     }),
   )
   .max(100);
@@ -418,6 +420,11 @@ export function readAddOnPricingSelections(value: unknown) {
 export function snapshotAddOnSelections(
   groups: ReadonlyArray<AddOnGroup>,
   selections: ReturnType<typeof resolveAddOns>["selections"],
+  display?: {
+    line: { unitAmount: number; quantity: number; currency: string };
+    cart: boolean;
+    order: boolean;
+  },
 ) {
   return selectionSnapshotSchema.parse(
     selections.map((selection) => {
@@ -433,12 +440,43 @@ export function snapshotAddOnSelections(
           : Array.isArray(value)
             ? value.join(", ")
             : value;
+      let priceDisplay: z.infer<typeof addOnPriceDisplaySchema> | undefined;
+      if (display && (display.cart || display.order) && field) {
+        const { unitAmount, quantity, currency } = display.line;
+        let amount = 0n;
+        if (field.type === "customer-price") {
+          amount = customerPriceAmount(value, field.currency);
+        } else if (field.type === "choice" || field.type === "checkbox") {
+          for (const key of Array.isArray(value) ? value : [value]) {
+            amount += priceAmount(
+              field.options.find((option) => option.key === key)?.price,
+              unitAmount,
+              quantity,
+              currency,
+            );
+          }
+        } else if (field.type === "text" || field.type === "date" || field.type === "quantity") {
+          amount = priceAmount(field.price, unitAmount, quantity, currency);
+        }
+        if (amount < BigInt(Number.MIN_SAFE_INTEGER) || amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+          throw new Error("Add-on display price is outside the supported range.");
+        }
+        if (amount !== 0n) {
+          priceDisplay = {
+            amount: Number(amount),
+            currency,
+            cart: display.cart,
+            order: display.order,
+          };
+        }
+      }
       return {
         groupId: selection.groupId,
         fieldKey: selection.fieldKey,
         value,
         label: selection.label,
         displayValue,
+        ...(priceDisplay ? { priceDisplay } : null),
       };
     }),
   );
@@ -454,8 +492,11 @@ export function describeProductAddOnOrderLine(configuration: unknown) {
   if (!selections.success) {
     return [{ label: "Product add-ons", value: "Details unavailable" }];
   }
-  return selections.data.map(({ fieldKey, label, value, displayValue }) => ({
-    label: label ?? fieldKey,
-    value: displayValue ?? (Array.isArray(value) ? value.join(", ") : value),
-  }));
+  return selections.data.map(({ fieldKey, label, value, displayValue, priceDisplay }) => {
+    const text = displayValue ?? (Array.isArray(value) ? value.join(", ") : value);
+    return {
+      label: label ?? fieldKey,
+      value: priceDisplay?.order ? text + " (" + formatAddOnDisplayPrice(priceDisplay) + ")" : text,
+    };
+  });
 }

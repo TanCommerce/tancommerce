@@ -123,7 +123,13 @@ export function productAddOnsCms() {
 }
 
 /** Register with TanCommerce to validate and reprice add-ons on the server. */
-export function productAddOnsPricing(): CommerceItemPricingExtension {
+export function productAddOnsPricing(options?: {
+  displayPrices?: { cart?: boolean; order?: boolean };
+}): CommerceItemPricingExtension {
+  const display = {
+    cart: options?.displayPrices?.cart === true,
+    order: options?.displayPrices?.order === true,
+  };
   return {
     id: "product-add-ons",
     async lockForCheckout(transaction) {
@@ -140,10 +146,15 @@ export function productAddOnsPricing(): CommerceItemPricingExtension {
           adjustment: result.adjustment,
           ...(result.selections.length
             ? {
-                configuration: snapshotAddOnSelections(groups, result.selections),
+                configuration: snapshotAddOnSelections(groups, result.selections, {
+                  ...display,
+                  line: item,
+                }),
               }
             : null),
-          version: createHash("sha256").update(JSON.stringify(groups)).digest("hex"),
+          version: createHash("sha256")
+            .update(JSON.stringify([groups, display]))
+            .digest("hex"),
         };
       } catch {
         throw new CmsError("Product add-on selections are invalid or unavailable.", "CONFLICT", {
