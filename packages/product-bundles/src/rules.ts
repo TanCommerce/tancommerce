@@ -57,6 +57,13 @@ export const productBundleSelectionSchema = z
     z.strictObject({
       key: z.string().min(1).max(80),
       variantId: id,
+      attributeTermIds: z
+        .array(id)
+        .min(1)
+        .max(100)
+        .refine((ids) => new Set(ids).size === ids.length)
+        .transform((ids) => [...ids].sort())
+        .optional(),
       quantity,
     }),
   )
