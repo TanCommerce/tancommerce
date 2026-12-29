@@ -554,6 +554,7 @@ it("settles a paid bundle once and restores only the refunded component stock", 
       }
     | undefined;
   let paid = false;
+  let refundStatus = "succeeded";
   const refundRequests: Array<{
     charge: string | null;
     amount: string | null;
@@ -638,11 +639,11 @@ it("settles a paid bundle once and restores only the refunded component stock", 
         object: "refund",
         charge: "ch_bundle",
         payment_intent: "pi_bundle",
-        amount: 1980,
+        amount: Number(form.get("amount")),
         currency: session.currency,
         metadata: { tancommerceRefundRequest: key },
         created: 1_800_000_000,
-        status: "succeeded",
+        status: refundStatus,
       });
     }
     throw new Error("Unexpected Stripe fixture request: " + url.pathname);
@@ -734,6 +735,27 @@ it("settles a paid bundle once and restores only the refunded component stock", 
   );
   expect(overRefund.status).toBe(409);
   expect(refundRequests).toHaveLength(1);
+  refundStatus = "failed";
+  const failed = await op(
+    "tancommerceRequestStripeOrderRefund",
+    {
+      orderId: checkoutId,
+      requestId: randomUUID(),
+      amount: 1100,
+      components: { items: [{ variantId: "plate-v" }], shipping: false, fees: [] },
+      restock: true,
+    },
+    "POST",
+    true,
+  );
+  expect(failed.status).toBe(200);
+  expect(await failed.json()).toMatchObject({
+    result: { status: "failed", refundedAmount: 1980 },
+  });
+  expect((await getAs(ctx, { collection: "product_variant", id: "plate-v" }))?.doc.inventory).toBe(
+    8,
+  );
+  expect(refundRequests).toHaveLength(2);
   expect(refundRequests[0]).toMatchObject({
     charge: "ch_bundle",
     amount: "1980",
