@@ -102,8 +102,9 @@ cover round trips, invalid versions, size limits, duplicate keys and replacement
 ## Staff order details
 
 Authorized staff can see purchased add-on selections alongside each order line
-in the starter. The display uses the stored selection keys and values, even
-when the group is later disabled. It does not look up current labels or expose
+in the starter. The display uses the stored field and option labels and values, even
+when the group is later disabled. Older orders without label snapshots use
+the stored keys and values. It does not look up current labels or expose
 other extensions' configuration. React renders the values as text.
 
 The core order administration contract accepts an optional `describeOrderLine`
@@ -116,6 +117,7 @@ The [integration test](../../packages/core/tests/product-add-ons.test.ts)
 covers a completed zero-total checkout, disabled configuration, authorized
 and denied reads, and omission of raw configuration. The
 [rendering test](../../packages/starter/tests/admin-order-line-descriptions.test.tsx)
-checks escaping. Current field labels and option labels are not stored in the
-historical selection snapshot. Licensed reference and independent host
-verification remain open.
+checks escaping. Labels are derived from merchant configuration during server pricing and are
+captured in the confirmed order. Repricing ignores submitted display labels
+and regenerates them. Licensed reference and independent host verification
+remain open.
