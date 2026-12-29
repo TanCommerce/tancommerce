@@ -32,3 +32,17 @@ not establish a successful import into a hosted WooCommerce store.
 Description line breaks and literal backslash-n sequences follow the
 WooCommerce CSV exporter and importer escaping rules. The same conversion
 is used by the simple and variable migration planners.
+
+## Executable WooCommerce check
+
+Run `python3 scripts/woocommerce-parity/verify-variable-csv-woo.py` with Docker,
+Node.js and curl available. The script downloads the checksum-pinned
+WooCommerce 11.4.1 archive, starts isolated WordPress and MariaDB containers
+without published ports, imports the generated CSV and checks the resulting
+parent, fixed and wildcard variations, default, description and price.
+It removes its containers, volumes and network on exit. Docker may pull
+the pinned images if they are absent locally.
+
+The check passed locally on 2026-12-29. It uses explicit CSV column mappings
+and a bounded fixture. A merchant must still verify destination settings
+and the actual catalog before cutover.
