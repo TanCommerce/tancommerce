@@ -14,7 +14,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { deliverOrderWebhook } from "../src/order-webhooks.ts";
-import { orderDeliveryId } from "../src/order-webhook-delivery.ts";
+import { webhookDeliveryId } from "../src/webhook-delivery.ts";
 
 it("dispatches configured order notifications after CMS commits", async () => {
   const dataDir = await mkdtemp(join(tmpdir(), "tancommerce-order-webhooks-"));
@@ -110,7 +110,7 @@ it("retains a redacted delivery checkpoint across CMS restarts", async () => {
     expect(send).toHaveBeenCalledTimes(1);
     const row = await (
       await getStorage()
-    ).getDocument("order_webhook_delivery", orderDeliveryId("store-1", "event-1", "sub-1"));
+    ).getDocument("order_webhook_delivery", webhookDeliveryId("store-1", "event-1", "sub-1"));
     expect(row?.doc.published).toBe(false);
     expect(row?.doc.checkpoint).toMatchObject({
       state: "delivered",
