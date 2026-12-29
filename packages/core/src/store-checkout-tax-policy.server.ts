@@ -99,7 +99,7 @@ function parseShopTaxAddress(value: unknown): CheckoutDestination | undefined {
 }
 
 /** Resolve private store tax settings, applying WooCommerce's shipping/exclusive defaults. */
-function storeCheckoutTaxPolicyFromRecords(
+export function storeCheckoutTaxPolicyFromRecords(
   input: {
     calculationBasedOn?: StoreTaxSettingRecord;
     shopTaxAddress?: StoreTaxSettingRecord;
