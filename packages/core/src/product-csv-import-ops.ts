@@ -31,6 +31,7 @@ type ProductDocument = Document["doc"];
 type ImportCheck = Readonly<{
   rows: Array<ProductCsvImportRow>;
   errors: Array<ProductCsvImportIssue>;
+  warnings: Array<ProductCsvImportIssue>;
   skipped: Set<string>;
   matches: Map<string, { product: Document; variant: Document }>;
 }>;
@@ -181,7 +182,13 @@ async function checkImport(
     dimensionUnit,
   );
   if (parsed.errors.length > 0) {
-    return { rows: [], errors: parsed.errors, skipped: new Set(), matches: new Map() };
+    return {
+      rows: [],
+      errors: parsed.errors,
+      warnings: [],
+      skipped: new Set(),
+      matches: new Map(),
+    };
   }
   const [productRows, variantRows, shippingClassRows, taxClasses] = await Promise.all([
     readAll(storage, productCollection.name),
@@ -218,6 +225,7 @@ async function checkImport(
     shippingClassRows.map((row) => termName(row).toLocaleLowerCase()),
   );
   const errors: Array<ProductCsvImportIssue> = [];
+  const warnings: Array<ProductCsvImportIssue> = [];
   const skipped = new Set<string>();
   const matches = new Map<string, { product: Document; variant: Document }>();
 
@@ -297,23 +305,33 @@ async function checkImport(
   }
 
   const incomingSkus = new Set(parsed.rows.map((row) => row.sku));
-  for (const row of parsed.rows) {
+  const rows = parsed.rows.map((row) => {
     if (skipped.has(row.sku)) {
-      continue;
+      return row;
     }
-    for (const [field, links] of [
-      ["Upsells", row.upsells],
-      ["Cross-sells", row.crossSells],
+    const resolved = { ...row };
+    for (const [field, key] of [
+      ["Upsells", "upsells"],
+      ["Cross-sells", "crossSells"],
     ] as const) {
-      for (const sku of links ?? []) {
-        const matches = skuIndex.get(sku) ?? [];
-        const productId = matches[0]?.doc.product;
+      const links = row[key];
+      if (!links) {
+        continue;
+      }
+      let missing: string | undefined;
+      for (const sku of links) {
+        const candidates = skuIndex.get(sku) ?? [];
+        const productId = candidates[0]?.doc.product;
         const product = typeof productId === "string" ? products.get(productId) : undefined;
-        if (matches.length === 0 && incomingSkus.has(sku)) {
+        if (candidates.length === 0 && incomingSkus.has(sku)) {
+          continue;
+        }
+        if (candidates.length === 0 && !parentSkus.has(sku)) {
+          missing ??= sku;
           continue;
         }
         if (
-          matches.length !== 1 ||
+          candidates.length !== 1 ||
           !product ||
           (product.doc.productType !== undefined && product.doc.productType !== "simple") ||
           (variantsByProduct.get(product.id)?.length ?? 0) !== 1
@@ -327,8 +345,19 @@ async function checkImport(
           );
         }
       }
+      if (missing !== undefined) {
+        warnings.push(
+          issue(
+            row.row,
+            field,
+            `Skipped this field because no product was found with SKU "${missing}".`,
+          ),
+        );
+        delete resolved[key];
+      }
     }
-  }
+    return resolved;
+  });
 
   for (const extension of extensions) {
     const extensionRows = parsed.rows.flatMap((row) => {
@@ -361,9 +390,9 @@ async function checkImport(
   }
 
   if (errors.length > 0) {
-    return { rows: [], errors, skipped, matches };
+    return { rows: [], errors, warnings, skipped, matches };
   }
-  return { rows: parsed.rows, errors, skipped, matches };
+  return { rows, errors, warnings, skipped, matches };
 }
 
 function extensionFieldsForRow(
@@ -698,12 +727,19 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
           context,
         );
         return checked.errors.length > 0
-          ? { status: "invalid" as const, count: 0, existing: 0, errors: checked.errors }
+          ? {
+              status: "invalid" as const,
+              count: 0,
+              existing: 0,
+              errors: checked.errors,
+              warnings: checked.warnings,
+            }
           : {
               status: "ready" as const,
               count: checked.rows.length,
               existing: checked.skipped.size + checked.matches.size,
               errors: [],
+              warnings: checked.warnings,
             };
       },
     }),
@@ -712,7 +748,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
       method: "POST",
       access: "content.publish",
       description:
-        "Import supported WooCommerce 11.3.2 simple product rows with SKU-only matching and atomic CMS writes.",
+        "Import supported WooCommerce 11.4.1 simple product rows with SKU-only matching and atomic CMS writes.",
       input: csvInput,
       async run(input, context) {
         const staff = await requireStaff(context, true);
@@ -736,6 +772,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
               updated: 0,
               skipped: 0,
               errors: checked.errors,
+              warnings: checked.warnings,
             };
           }
           const [categoryRows, tagRows, shippingRows] = await Promise.all([
@@ -917,6 +954,7 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
             updated,
             skipped: checked.skipped.size,
             errors: [],
+            warnings: checked.warnings,
           };
         });
       },
