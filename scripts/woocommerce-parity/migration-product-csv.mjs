@@ -1,3 +1,4 @@
+import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
@@ -18,6 +19,9 @@ const headers = [
   "Short description",
   "Purchase note",
   "Is featured?",
+  "External URL",
+  "Button text",
+  "Grouped products",
   "Tax status",
   "Tax class",
   "Stock",
@@ -46,6 +50,9 @@ const mapped = new Set([
   "short_description",
   "purchase_note",
   "featured",
+  "external_url",
+  "button_text",
+  "grouped_products",
   "tax_status",
   "tax_class",
   "manage_stock",
@@ -200,14 +207,70 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("invalid_or_duplicate_slug");
     }
-    if (product?.type !== "simple" || product?.downloadable === true) {
+    const external = product?.type === "external";
+    const grouped = product?.type === "grouped";
+    if ((!external && !grouped && product?.type !== "simple") || product?.downloadable === true) {
       errors.push("unsupported_type");
     }
     if (!["publish", "draft"].includes(product?.status)) {
       errors.push("unsupported_status");
     }
-    if (price(product?.regular_price) === null) {
+    if (
+      external &&
+      ((product?.external_url && !safeExternalUrl(product.external_url)) ||
+        (product?.status === "publish" && !safeExternalUrl(product?.external_url)) ||
+        typeof (product?.button_text ?? "") !== "string" ||
+        (product?.button_text ?? "").length > 200)
+    ) {
+      errors.push("invalid_external_destination");
+    }
+    if (
+      price(product?.regular_price) === null &&
+      !((external || grouped) && product?.regular_price === "")
+    ) {
       errors.push("invalid_regular_price");
+    }
+    const groupedSkus = [];
+    if (
+      external &&
+      (product?.manage_stock || product?.backorders !== "no" || product?.stock_status !== "instock")
+    ) {
+      errors.push("invalid_external_stock");
+    }
+    if (grouped) {
+      const children = product?.grouped_products ?? [];
+      if (
+        !Array.isArray(children) ||
+        children.length > 100 ||
+        new Set(children).size !== children.length
+      ) {
+        errors.push("invalid_grouped_products");
+      } else {
+        for (const childId of children) {
+          const matches = products.filter((candidate) => candidate?.id === childId);
+          const child = matches[0];
+          if (
+            matches.length !== 1 ||
+            childId === id ||
+            child?.type !== "simple" ||
+            typeof child?.sku !== "string" ||
+            !child.sku ||
+            child.sku !== child.sku.trim() ||
+            /[,\\\r\n]/.test(child.sku) ||
+            /^id:/i.test(child.sku) ||
+            skuCounts.get(child.sku) !== 1
+          ) {
+            errors.push("invalid_grouped_products");
+          } else {
+            groupedSkus.push(child.sku);
+          }
+        }
+      }
+      if (product?.regular_price || product?.sale_price || product?.manage_stock) {
+        errors.push("invalid_grouped_price_or_stock");
+      }
+    } else if (Array.isArray(product?.grouped_products) && product.grouped_products.length) {
+      errors.push("unexpected_grouped_products");
     }
     const sale = product?.sale_price ?? "";
     if (
@@ -287,7 +350,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       }
     }
     const cells = [
-      product?.virtual ? "simple, virtual" : "simple",
+      external ? "external" : grouped ? "grouped" : product?.virtual ? "simple, virtual" : "simple",
       sku,
       name,
       product?.status === "publish" ? "1" : "-1",
@@ -301,6 +364,9 @@ export function planWooProductCsv(snapshot, options = {}) {
       encodeWooCsvDescription(product?.short_description ?? ""),
       encodeWooCsvDescription(product?.purchase_note ?? ""),
       product?.featured ? "1" : "0",
+      external ? (product?.external_url ?? "") : "",
+      external ? (product?.button_text ?? "") : "",
+      groupedSkus.join(", "),
       product?.tax_status ?? "",
       product?.tax_class ?? "",
       product?.manage_stock ? product.stock_quantity : "",

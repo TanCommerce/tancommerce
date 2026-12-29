@@ -4,6 +4,11 @@ import { parseProductCsvImport } from "../../packages/core/src/product-csv-impor
 
 const fields = [
   "name",
+  "productType",
+  "externalUrl",
+  "externalButtonText",
+  "externalPriceEnabled",
+  "groupedProducts",
   "slug",
   "mpn",
   "gtin",
@@ -38,19 +43,30 @@ const fields = [
 ];
 
 function normalized(row, field) {
+  if (row.productType !== "simple") {
+    if (field === "trackInventory" || field === "soldIndividually") {
+      return row[field] ?? false;
+    }
+    if (field === "reviewsEnabled") {
+      return row[field] ?? true;
+    }
+    if (field === "stockStatus") {
+      return row[field] ?? (row.productType === "external" ? "in_stock" : "");
+    }
+  }
   if (field === "inventory") {
     return row.trackInventory ? (row.inventory ?? 0) : null;
   }
   if (field === "lowStockAmount") {
     return row.lowStockAmount ?? null;
   }
-  if (field === "featured") {
+  if (field === "featured" || field === "externalPriceEnabled") {
     return row[field] ?? false;
   }
   if (field === "costCents" || field === "menuOrder") {
     return row[field] ?? 0;
   }
-  if (field === "categories" || field === "tags") {
+  if (field === "categories" || field === "tags" || field === "groupedProducts") {
     return row[field] ?? [];
   }
   if (field === "catalogVisibility") {
@@ -127,7 +143,7 @@ export function reconcileProductCsv(expectedCsv, exportResponse) {
   }
 
   const report = {
-    scope: "simple-product-csv-fields",
+    scope: "product-csv-fields",
     reconciled: false,
     blockers,
     counts: {
