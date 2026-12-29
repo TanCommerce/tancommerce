@@ -11,6 +11,8 @@ import type { ShopperAddress } from "tancommerce";
 import type { SavedShippingAddresses } from "../src/saved-shipping-addresses.ts";
 import "./checkout-host-fixture.ts";
 
+const { Route } = await import("../src/routes/account.addresses.tsx");
+
 afterEach(() => vi.restoreAllMocks());
 
 const billing: ShopperAddress = {
@@ -28,7 +30,6 @@ async function renderAddresses(result: {
   billingConfigured?: boolean;
   shippingBook?: SavedShippingAddresses;
 }) {
-  const { Route } = await import("../src/routes/account.addresses.tsx");
   vi.spyOn(Route, "useLoaderData").mockReturnValue(result);
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
   const Screen = Route.options.component;

@@ -66,6 +66,7 @@ it("updates unique published product and variation MPNs without changing other f
   expect((await call({ csv: "SKU,MPN\nMISSING,123\n" })).status).toBe(409);
   await commitDocument("product", "duplicate", {
     title: "Duplicate",
+    productType: "variable",
     sku: "shirt-red",
     published: false,
   });

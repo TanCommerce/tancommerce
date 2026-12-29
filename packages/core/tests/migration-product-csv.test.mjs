@@ -216,3 +216,52 @@ it("maps purchase notes from Woo REST and rejects oversized notes", () => {
   input.products[0].purchase_note = "x".repeat(2001);
   assert.equal(planWooProductCsv(input, options).csv, null);
 });
+
+it("maps external and grouped products using stable source SKUs", () => {
+  const input = snapshot();
+  const base = input.products[0];
+  const nonVariant = {
+    ...base,
+    manage_stock: false,
+    stock_quantity: null,
+    backorders: "no",
+    low_stock_amount: null,
+  };
+  input.products.push(
+    {
+      ...nonVariant,
+      id: 2,
+      sku: "EXT-1",
+      name: "External",
+      slug: "external",
+      type: "external",
+      external_url: "https://merchant.example/item",
+      button_text: "Visit",
+      regular_price: "",
+      sale_price: "",
+    },
+    {
+      ...nonVariant,
+      id: 3,
+      sku: "GROUP-1",
+      name: "Group",
+      slug: "group",
+      type: "grouped",
+      grouped_products: [1],
+      regular_price: "",
+      sale_price: "",
+    },
+  );
+  const plan = planWooProductCsv(input, options);
+  assert.deepEqual(plan.diagnostics, []);
+  const rows = parseProductCsvImport(plan.csv, undefined, "kg").rows;
+  assert.equal(rows[1].productType, "external");
+  assert.equal(rows[1].externalUrl, "https://merchant.example/item");
+  assert.equal(rows[1].externalPriceEnabled, false);
+  assert.equal(rows[2].productType, "grouped");
+  assert.deepEqual(rows[2].groupedProducts, ["MUG-1"]);
+  input.products[2].grouped_products = [999];
+  const invalid = planWooProductCsv(input, options);
+  assert.equal(invalid.csv, null);
+  assert.ok(invalid.diagnostics.length);
+});
