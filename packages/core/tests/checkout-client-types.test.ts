@@ -326,6 +326,7 @@ it("exposes compile-time checkout contracts through the CMS client registration"
     | "tancommerceListAdminDownloadGrants"
     | "tancommerceBulkRegenerateAdminDownloadPermissions"
     | "tancommerceRegenerateAdminDownloadPermissions"
+    | "tancommerceSendAdminOrderDetails"
     | "tancommerceSetAdminDownloadAccess"
   >();
 });
