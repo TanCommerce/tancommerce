@@ -256,7 +256,7 @@ const externalCsvFields = z.object({
   externalSaleEndsOn: z.string().default(""),
 });
 
-function externalProductRow(input: {
+function nonVariantProductRow(input: {
   product: { id: string; published: boolean };
   doc: z.infer<typeof productSchema>;
   categories: Map<string, { name: string; parent?: string }>;
@@ -268,9 +268,10 @@ function externalProductRow(input: {
 }): { row: Record<string, string>; omissions: Array<CsvOmission> } {
   const { product, doc, categories, tags, shippingClasses, linkSkus, weightUnit, dimensionUnit } =
     input;
-  const fields = externalCsvFields.parse(doc);
+  const isExternal = doc.productType === "external";
+  const fields = externalCsvFields.parse(isExternal ? doc : {});
   const url = safeExternalUrl(fields.externalUrl);
-  if ((fields.externalUrl || product.published) && !url) {
+  if (isExternal && (fields.externalUrl || product.published) && !url) {
     throw new TypeError("External destination must be an HTTP or HTTPS URL without credentials.");
   }
   const currency = catalogCurrencies.find((value) => value === fields.externalCurrency);
@@ -302,7 +303,7 @@ function externalProductRow(input: {
       productId: product.id,
       title: doc.title,
       field: "SKU",
-      reason: "External products have no supported SKU in the TanCommerce product model.",
+      reason: "This product type has no supported SKU in the TanCommerce product model.",
     },
   ];
   if (doc.image) {
@@ -332,7 +333,7 @@ function externalProductRow(input: {
   const links = exportLinkedSkus(product.id, doc, linkSkus, omissions);
   const dimensions = resolveProductDimensions(doc, {});
   const row: Record<string, string> = {
-    Type: "external",
+    Type: isExternal ? "external" : "grouped",
     SKU: "",
     MPN: doc.mpn,
     Name: doc.title,
@@ -342,8 +343,7 @@ function externalProductRow(input: {
     Description: encodeWooCsvDescription(doc.description),
     "Tax status": doc.taxStatus,
     "Tax class": doc.taxClass,
-    "In stock?": "1",
-    "Backorders allowed?": "0",
+    ...(isExternal ? { "In stock?": "1", "Backorders allowed?": "0" } : null),
     "Sold individually?": doc.soldIndividually ? "1" : "0",
     "Allow customer reviews?": doc.reviewsEnabled ? "1" : "0",
     Categories: valuesFor(
@@ -354,10 +354,30 @@ function externalProductRow(input: {
     "Shipping class": shippingClass ?? "",
     Upsells: links.upsells,
     "Cross-sells": links.crossSells,
-    "External URL": url ?? "",
-    "Button text": fields.externalButtonText,
+    ...(isExternal
+      ? { "External URL": url ?? "", "Button text": fields.externalButtonText }
+      : null),
     Position: String(doc.menuOrder),
   };
+  if (!isExternal) {
+    const children = z.array(z.string()).default([]).parse(doc.groupedProducts);
+    const skus = children.map((id) => linkSkus.get(id));
+    if (
+      children.includes(product.id) ||
+      new Set(children).size !== children.length ||
+      skus.some((sku) => !sku)
+    ) {
+      omissions.push({
+        productId: product.id,
+        title: doc.title,
+        field: "Grouped products",
+        reason:
+          "A grouped child lacks a unique, representable simple-product SKU. The entire field was omitted.",
+      });
+    } else {
+      row["Grouped products"] = skus.join(", ");
+    }
+  }
   if (fields.externalPriceEnabled && currency) {
     row["Regular price"] = formatProductCsvPrice(fields.externalPriceCents, currency);
     row["TanCommerce currency"] = currency;
@@ -634,7 +654,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
       method: "GET",
       access: "content.read",
       description:
-        "Export supported simple and external products in WooCommerce 11.4.1 CSV format.",
+        "Export supported simple, external and grouped products in WooCommerce 11.4.1 CSV format.",
       input: exportInput,
       async run(input, context) {
         await requireStaff(context);
@@ -758,14 +778,14 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             reject("Product document does not match the supported export shape.");
             continue;
           }
-          if (productType === "external") {
+          if (productType === "external" || productType === "grouped") {
             try {
               if ((variantsByProduct.get(product.id) ?? []).length > 0) {
                 throw new TypeError(
                   "External products with variants cannot be represented safely.",
                 );
               }
-              const result = externalProductRow({
+              const result = nonVariantProductRow({
                 product,
                 doc: parsed.data,
                 categories,
@@ -869,7 +889,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
             omissions,
             limitations: [
               "Product CSV import supports simple products only, matches by SKU, and ignores store-local WooCommerce ID values.",
-              "Variable, grouped, subscription, digital, and bundle products are reported as unsupported. External products have no supported SKU and cannot be imported by the simple-product importer.",
+              "Variable, subscription, digital, and bundle products are reported as unsupported. External and grouped products have no supported SKU and cannot be imported by the simple-product importer.",
               "Product and variation attributes, GTIN, unregistered custom fields, and host-resolved media URLs are not available in TanCommerce core CSV output.",
               "The TanCommerce currency column preserves per-variant currencies and is ignored by WooCommerce core.",
             ],
