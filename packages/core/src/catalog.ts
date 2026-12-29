@@ -946,6 +946,10 @@ async function readCatalogSelection(
   }
 
   const catalog = products.flatMap<CatalogProduct>(({ id, doc }) => {
+    // A bundle must never be presented as a directly purchasable simple item.
+    if (doc.productType === "bundle") {
+      return [];
+    }
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
     const searchRequested = typeof options.search === "string" && options.search.trim() !== "";
     if (

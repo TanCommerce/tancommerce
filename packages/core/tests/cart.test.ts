@@ -2272,3 +2272,14 @@ it("starts a shopper-owned Stripe Payment Element session and settles the review
     doc: { amount: 2300, currency: "USD", paymentStatus: "paid" },
   });
 });
+
+it("rejects bundle parents and stale simple lines until bundle checkout is supported", async () => {
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  const reviewed = await getQuoteVersion(owner);
+  await commitDocument("product", "mug", { title: "Mug", productType: "bundle", published: true });
+  expect((await setItem(owner, "sand", 1)).status).toBe(404);
+  expect((await quote(owner)).status).toBe(404);
+  expect((await confirm(owner, reviewed, randomUUID())).status).toBe(404);
+  expect((await listAs(context, { collection: "checkout_attempt" })).items).toHaveLength(0);
+  expect((await setItem(owner, "sand", 0)).status).toBe(200);
+}, 30_000);
