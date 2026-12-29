@@ -1,5 +1,6 @@
 import { CmsError } from "@tanstack/cms-core";
 import { summarizeOrderCosts } from "./cogs.ts";
+import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { buildProductSalesReport } from "./product-sales-report.ts";
 import type { ProductSalesReportOrder } from "./product-sales-report.ts";
 
@@ -18,6 +19,43 @@ function safeAmount(value: bigint) {
     throw new CmsError("Order profit totals exceed supported bounds.", "CONFLICT");
   }
   return Number(value);
+}
+
+// A missing price snapshot need not erase a separately verifiable cost.
+// Refund quantities must be known before any remaining cost can be reported.
+function hasAllocatedRefunds(order: ProductSalesReportOrder) {
+  if (
+    !Number.isSafeInteger(order.refundedAmount) ||
+    order.refundedAmount < 0 ||
+    (order.marketplaceRefundedAmount !== undefined && order.marketplaceRefundedAmount !== 0)
+  ) {
+    return false;
+  }
+  const empty =
+    order.refundLedger === null ||
+    order.refundLedger === undefined ||
+    (typeof order.refundLedger === "object" &&
+      !Array.isArray(order.refundLedger) &&
+      Object.keys(order.refundLedger).length === 0);
+  const ledger = orderRefundLedgerSchema.safeParse(
+    empty ? { orderId: order.orderId, entries: [] } : order.refundLedger,
+  );
+  if (!ledger.success || ledger.data.orderId !== order.orderId) {
+    return false;
+  }
+  let recorded = 0n;
+  for (const entry of ledger.data.entries) {
+    if (entry.status === "provider_pending" || entry.status === "provider_unknown") {
+      return false;
+    }
+    if (entry.status === "recorded") {
+      if (!entry.components || entry.currency !== order.currency) {
+        return false;
+      }
+      recorded += BigInt(entry.amount);
+    }
+  }
+  return recorded === BigInt(order.refundedAmount);
 }
 
 /**
@@ -66,22 +104,23 @@ export function buildOrderProfitReport(input: {
     total.orders += 1;
     if (!sales.complete) {
       total.ordersMissingSales += 1;
-      totals.set(order.currency, total);
-      continue;
+    } else {
+      total.sales += BigInt(sales.totalsByCurrency[0]?.netSales ?? 0);
     }
-    const costs = summarizeOrderCosts({
-      orderId: order.orderId,
-      items: order.items,
-      refundLedger:
-        order.refundLedger &&
-        typeof order.refundLedger === "object" &&
-        !Array.isArray(order.refundLedger) &&
-        Object.keys(order.refundLedger).length === 0
-          ? undefined
-          : order.refundLedger,
-    });
-    total.sales += BigInt(sales.totalsByCurrency[0]?.netSales ?? 0);
-    if (costs.costTotal === null) {
+    const costs = hasAllocatedRefunds(order)
+      ? summarizeOrderCosts({
+          orderId: order.orderId,
+          items: order.items,
+          refundLedger:
+            order.refundLedger &&
+            typeof order.refundLedger === "object" &&
+            !Array.isArray(order.refundLedger) &&
+            Object.keys(order.refundLedger).length === 0
+              ? undefined
+              : order.refundLedger,
+        })
+      : null;
+    if (costs === null || costs.costTotal === null) {
       total.ordersMissingCost += 1;
     } else {
       total.cost += BigInt(costs.costTotal);
@@ -92,8 +131,7 @@ export function buildOrderProfitReport(input: {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([currency, total]) => {
       const netSales = total.ordersMissingSales ? null : safeAmount(total.sales);
-      const costOfGoods =
-        total.ordersMissingSales || total.ordersMissingCost ? null : safeAmount(total.cost);
+      const costOfGoods = total.ordersMissingCost ? null : safeAmount(total.cost);
       return {
         currency,
         orders: total.orders,
