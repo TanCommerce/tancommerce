@@ -95,3 +95,17 @@ it("reports catalog failures without changing the component", async () => {
   );
   expect(screen.getByLabelText("Product ID")).toHaveProperty("value", "");
 });
+
+it("clears variant restrictions when the component product changes", () => {
+  render(<Editor />);
+  fireEvent.click(screen.getByRole("button", { name: "Add component" }));
+  const product = screen.getByLabelText("Product ID");
+  fireEvent.change(product, { target: { value: "cup" } });
+  const variants = screen.getByLabelText("Allowed variant IDs");
+  fireEvent.change(variants, { target: { value: "blue" } });
+  fireEvent.blur(variants);
+  expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
+  fireEvent.change(product, { target: { value: "plate" } });
+  expect(screen.getByTestId("value").textContent).not.toContain("variantIds");
+  expect(screen.getByLabelText("Allowed variant IDs")).toHaveProperty("value", "");
+});
