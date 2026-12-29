@@ -6,6 +6,7 @@ const fields = [
   "name",
   "slug",
   "mpn",
+  "gtin",
   "published",
   "virtual",
   "currency",

@@ -175,3 +175,12 @@ void test("compares explicit low-stock overrides and detects changed values", as
   input.targets.products[0].document.lowStockAmountOverride.amount = 5;
   assert.ok(reconcileVariableCatalog(input).blockers.includes("product_mismatch"));
 });
+
+void test("compares variation GTINs and rejects unexpected target values", async () => {
+  const input = await fixture();
+  input.source.variations[0].data.global_unique_id = "00012345678905";
+  input.targets.products[0].variants[0].document.gtin = "00012345678905";
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].variants[0].document.gtin = "12345678";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

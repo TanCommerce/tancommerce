@@ -1,4 +1,5 @@
 import { parseCatalogVariant } from "./catalog-variant.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
 import {
   encodeWooCsvDescription,
   formatProductCsvPrice,
@@ -37,6 +38,7 @@ const variantSchema = z.object({
   product: z.string().min(1),
   sku: z.string().min(1),
   mpn: z.string().default(""),
+  gtin: z.union([z.literal(""), posBarcodeSchema]).default(""),
   variationAttributeTerms: strings,
   variationAnyAttributes: strings.default([]),
   variationMenuOrder: z.int().nonnegative().default(0),
@@ -56,6 +58,7 @@ const columns = [
   "ID",
   "Type",
   "SKU",
+  "GTIN, UPC, EAN, or ISBN",
   "MPN",
   "Name",
   "Published",
@@ -280,6 +283,7 @@ export function variableProductCsvRows(input: {
     const row: Record<string, string> = {
       Type: v.virtual ? "variation, virtual" : "variation",
       SKU: v.sku,
+      "GTIN, UPC, EAN, or ISBN": v.gtin,
       MPN: v.mpn,
       Published: "1",
       Parent: p.sku,

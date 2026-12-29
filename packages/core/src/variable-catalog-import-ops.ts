@@ -15,6 +15,7 @@ import {
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
+import { posBarcodeSchema } from "./pos-barcode.ts";
 
 const id = z
   .string()
@@ -28,6 +29,7 @@ const variantInput = z
     sourceId: z.int().positive().safe(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
+    gtin: posBarcodeSchema.optional(),
     termIds: z.array(id).max(100),
     anyAttributeIds: z.array(id).max(100),
     menuOrder: z.int().nonnegative().safe(),
@@ -240,6 +242,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     product: productId,
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
+    ...(variant.gtin ? { gtin: variant.gtin } : null),
     published: variant.published,
     isActive: variant.active,
     variationAttributeTerms: [...variant.termIds].sort(),
@@ -283,6 +286,8 @@ function matches(
       "lowStockAmountOverrideEnabled" in expected ||
       document.doc.lowStockAmountOverrideEnabled === undefined ||
       document.doc.lowStockAmountOverrideEnabled === false) &&
+    (!("product" in expected) ||
+      (document.doc.gtin ?? "") === ("gtin" in expected ? expected.gtin : "")) &&
     (!("product" in expected) ||
       ((document.doc.saleStartsOn ?? "") === (expected.saleStartsOn ?? "") &&
         (document.doc.saleEndsOn ?? "") === (expected.saleEndsOn ?? ""))) &&
@@ -468,6 +473,7 @@ export function variableCatalogImportOps() {
           const variantIds = new Set<number>();
           const slugs = new Set<string>();
           const skus = new Set<string>();
+          const gtins = new Set<string>();
           const planned = [];
           for (const product of input.products) {
             if (
@@ -513,6 +519,15 @@ export function variableCatalogImportOps() {
                 variant.sourceId,
               );
               const variantDoc = variableCatalogVariantDocument(variant, productId);
+              if (variant.gtin) {
+                if (
+                  gtins.has(variant.gtin) ||
+                  variants.some((row) => row.id !== variantId && row.doc.gtin === variant.gtin)
+                ) {
+                  throw new CmsError("A variation GTIN is already in use.", "CONFLICT");
+                }
+                gtins.add(variant.gtin);
+              }
               const prior = await tx.getDocument(productVariantCollection.name, variantId);
               if (
                 (prior && !matches(prior, variantDoc)) ||

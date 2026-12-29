@@ -12,6 +12,7 @@ const headers = [
   "Sale price",
   "TanCommerce currency",
   "MPN",
+  "GTIN, UPC, EAN, or ISBN",
   "Visibility in catalog",
   "Description",
   "Tax status",
@@ -35,6 +36,7 @@ const mapped = new Set([
   "regular_price",
   "sale_price",
   "mpn",
+  "global_unique_id",
   "virtual",
   "catalog_visibility",
   "description",
@@ -144,12 +146,17 @@ export function planWooProductCsv(snapshot, options = {}) {
   const idCounts = new Map();
   const skuCounts = new Map();
   const slugCounts = new Map();
+  const gtinCounts = new Map();
   for (const product of products) {
     const id = product?.id;
     const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
     const slug =
       product?.slug ??
       (typeof product?.name === "string" ? generatedSlug(product.name.trim()) : "");
+    const gtin = product?.global_unique_id;
+    if (typeof gtin === "string" && gtin) {
+      gtinCounts.set(gtin, (gtinCounts.get(gtin) ?? 0) + 1);
+    }
     if (Number.isSafeInteger(id) && id > 0) {
       idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
     }
@@ -246,6 +253,12 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("invalid_product_settings");
     }
+    const gtin = product?.global_unique_id ?? "";
+    if (typeof gtin !== "string" || (gtin && !/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(gtin))) {
+      errors.push("invalid_gtin");
+    } else if (gtin && gtinCounts.get(gtin) !== 1) {
+      errors.push("duplicate_gtin");
+    }
     if (typeof product?.description !== "string" || typeof (product?.mpn ?? "") !== "string") {
       errors.push("unsupported_text");
     }
@@ -269,6 +282,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       sale,
       currency,
       product?.mpn ?? "",
+      gtin,
       product?.catalog_visibility ?? "",
       encodeWooCsvDescription(product?.description ?? ""),
       product?.tax_status ?? "",

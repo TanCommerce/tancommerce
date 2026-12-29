@@ -34,7 +34,6 @@ const required = [
 const optional = new Set(["date sale price starts", "date sale price ends"]);
 const neutral = new Map([
   ["is featured?", new Set(["", "0"])],
-  ["gtin, upc, ean, or isbn", new Set([""])],
   ["commodity code (hs code)", new Set([""])],
   ["country of origin", new Set([""])],
   ["customs description", new Set([""])],
@@ -216,7 +215,12 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       columns.set(Number(match[1]), fields);
     } else if (/^(weight|length|width|height) \((kg|g|lbs|oz|cm|mm|in|m|yd)\)$/.test(name)) {
       allowedNeutral.set(name, new Set([""]));
-    } else if (!required.includes(name) && !optional.has(name) && !allowedNeutral.has(name)) {
+    } else if (
+      name !== "gtin, upc, ean, or isbn" &&
+      !required.includes(name) &&
+      !optional.has(name) &&
+      !allowedNeutral.has(name)
+    ) {
       reject("unsupported_header");
     }
   }
@@ -307,6 +311,9 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     ]).get(row.get("published"));
     if (!status || row.get("parent")) {
       reject("parent_status");
+    }
+    if (row.get("gtin, upc, ean, or isbn")) {
+      reject("unsupported_parent_gtin");
     }
     if ([...optional].some((name) => row.get(name))) {
       reject("scheduled_sale");
@@ -440,6 +447,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           id: child.id,
           sku: data.get("sku"),
           mpn: data.get("mpn"),
+          global_unique_id: data.get("gtin, upc, ean, or isbn") ?? "",
           status: new Map([
             ["1", "publish"],
             ["0", "private"],

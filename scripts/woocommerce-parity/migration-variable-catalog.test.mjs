@@ -200,3 +200,19 @@ void test("maps parent and variation low-stock overrides including zero", async 
   source.variations[0].data.low_stock_amount = -1;
   assert.equal(planWooVariableCatalog(source, mappings, options).request, null);
 });
+
+void test("maps numeric variation GTINs and rejects duplicates and unsupported formats", async () => {
+  const f = await fixture();
+  f.source.variations[0].data.global_unique_id = "00012345678905";
+  assert.equal(
+    planWooVariableCatalog(f.source, f.mappings, f.options).request.products[0].variants[0].gtin,
+    "00012345678905",
+  );
+  f.source.variations[1].data.global_unique_id = "00012345678905";
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+  delete f.source.variations[1].data.global_unique_id;
+  for (const value of [12_345_678_905, "ABC123", " 00012345678905"]) {
+    f.source.variations[0].data.global_unique_id = value;
+    assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+  }
+});
