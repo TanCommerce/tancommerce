@@ -58,6 +58,9 @@ Choice fields support `display: "select"`, `"radio"` or `"images"`.
 Image choices require a CMS media reference such as `/api/media/asset-id` on
 each visible option. The starter uses the CMS media picker to select images.
 Use option labels to identify the choice for shoppers using assistive technology.
+Fields also accept `titleStyle` values `label`, `heading` or `hidden` and an
+optional plain-text `description`. Hidden titles remain accessible to screen
+readers. HTML in descriptions is displayed as text.
 
 The public `tancommerceGetProductAddOns` operation returns applicable fields for
 a published product. On the server, `loadProductAddOnGroups` loads the same

@@ -25,7 +25,7 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Shopper file uploads, title and description presentation, WooCommerce import and
+Shopper file uploads, rich HTML descriptions, WooCommerce import and
 extension-specific edge cases remain open. Order administration presentation and provider-backed refund verification
 also remain open.
 The percentage basis and rounding are TanCommerce contracts pending executable
@@ -68,6 +68,16 @@ and server-validated letter, number, alphanumeric and email restrictions.
 Letter and number restrictions use Unicode character categories. These precise
 validation rules remain subject to licensed reference comparison. See the
 [official text field guide](https://woocommerce.com/document/product-add-ons/#short-text).
+
+## Titles and descriptions
+
+The [official field guide](https://woocommerce.com/document/product-add-ons/#multiple-choice)
+describes label, heading and hidden title presentation and optional descriptions.
+The starter supports those title styles and plain-text descriptions. Hidden
+titles remain available to assistive technology. Descriptions are escaped by
+React and associated with their controls. HTML formatting in descriptions is
+unsupported pending a reviewed sanitization contract. Prices remain visible
+when a title is hidden.
 
 ## Field transfer
 
