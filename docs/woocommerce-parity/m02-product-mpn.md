@@ -17,13 +17,12 @@ behavior.
 
 The supported simple-product CSV path imports and exports the product-level
 MPN while preserving exact text, including leading zeros. Variable-product and
-variation CSV rows remain unsupported, so this does not provide WooCommerce's
-variation-row MPN import/export behavior.
+variation CSV creation remains unsupported. [Bounded MPN CSV updates](./m02-mpn-csv-updates.md) support existing variation SKUs, and [variable CSV export](./m16-variable-csv-export.md) emits variation MPNs.
 
 The [mapped variable catalog migration](./m16-variable-catalog-migration.md)
 also preserves variation MPN text from supported WooCommerce REST manifests
 and checks it during target reconciliation. This path does not import or export
-WooCommerce variation CSV rows.
+WooCommerce variation CSV rows. Separate [MPN CSV updates](./m02-mpn-csv-updates.md) support existing records.
 
 ## Outcome and ownership
 
@@ -69,7 +68,7 @@ projections are tested in `packages/core/tests/catalog-browse.test.ts` and
 | Stage                  | State                                                                         | Evidence                                                                                                                                                                                                                                                                                                                                                                              |
 | ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Specified              | Complete for product and variation fields, with simple-product CSV support    | This document and the versioned WooCommerce sources below.                                                                                                                                                                                                                                                                                                                            |
-| Implemented            | Product and variation fields are merged; simple-product CSV mapping is merged | Product field, catalog projection, and simple-product CSV support merged in PR #310. Variation collection field and `CatalogVariant` projection merged in PR #311. Variable-product and variation-row CSV remain unsupported.                                                                                                                                                         |
+| Implemented            | Product and variation fields are merged; simple-product CSV mapping is merged | Product field, catalog projection, and simple-product CSV support merged in PR #310. Variation collection field and `CatalogVariant` projection merged in PR #311. Full variable-product CSV creation remains unsupported. Bounded export and existing-record MPN updates are available in later work.                                                                                |
 | Locally verified       | Product and variation field behavior passed focused and workspace checks      | Variation-focused `catalog-browse` and `grouped-catalog` tests passed (13 tests). `pnpm run test` passed all 6 workspace tasks: core 1,083 passed / 24 skipped, create 14 passed, Flutterwave 60 passed, min-max quantity 56 passed, starter 341 passed / 1 skipped, Paystack has no test files. Build, full `vp check`, hygiene, docs links, publint, and declaration checks passed. |
 | Provider/host verified | No independent host verification established                                  | Local CMS/PGlite verifies the repository's configured CMS host. No independently deployed consumer host was exercised.                                                                                                                                                                                                                                                                |
 | Merged                 | Product and variation fields, plus simple-product CSV mapping, merged         | PR [#310](https://github.com/TanCommerce/tancommerce/pull/310) merged on 2026-12-23 at 15:06:57 UTC as `7c0118d391ec50b470dc0320e2db5e456000c3fe`. PR [#311](https://github.com/TanCommerce/tancommerce/pull/311) merged on 2026-12-23 at 15:48:06 UTC as `63215b4311e7c0796aa012d57846f16b0f0f0bd8`.                                                                                 |
@@ -79,7 +78,7 @@ projections are tested in `packages/core/tests/catalog-browse.test.ts` and
 
 - WooCommerce 11.4.1 supports MPN on products and variations. TanCommerce
   stores and exposes both native values, but does not support variable-product
-  or variation-row CSV import/export.
+  creation through CSV. [Bounded MPN updates](./m02-mpn-csv-updates.md) and [variable export](./m16-variable-csv-export.md) cover existing records and export.
 - The MPN increment does not address other WooCommerce 11.4 additions, such as
   expanded MCP abilities, UCP shopping readiness, product-collection filters,
   checkout-block styling and payment-selection behavior, social previews,
