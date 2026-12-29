@@ -1,0 +1,33 @@
+# M14 Min/Max order-value tax basis
+
+The [WooCommerce Min/Max Quantities guide](https://woocommerce.com/document/minmax-quantities/)
+reviewed on 2026-12-29 describes order-value limits using product taxes by
+default, before coupon discounts, excluding shipping. The licensed extension
+artifact and version approval remain outstanding.
+
+## Boundary
+
+The extension accepts an optional server-owned `resolveOrderValue` callback.
+It must return one tax-inclusive, pre-discount merchandise amount per cart
+variant in the item's currency, in minor units. The host owns tax policy,
+catalog tax classes, exemptions, destination selection and rounding. The
+callback receives owner-scoped checkout and billing destinations during checkout.
+Cart mutations do not supply a destination. The host must choose a store-base
+estimate or return `null` when it cannot price the cart. Enabled value limits
+fail closed without valid amounts. Quantity-only rules do not require a resolver.
+
+Core supplies the current cart destinations to validation. The extension checks
+row identity, uniqueness, currency and safe integer amounts. Excluded products
+remain excluded from value totals. Resolved values participate in the quote
+version so a changed tax calculation requires review.
+
+## Verification
+
+The [CMS integration test](../../packages/core/tests/min-max-integration.test.ts)
+uses the core tax calculator with a synthetic 10% rate. It exercises a
+pre-discount value boundary, excluded products, checkout destination forwarding,
+tax changes and missing or duplicate results. Rule tests cover currency and
+unsafe amounts. This verifies a host-provided tax calculation in the test host.
+Production tax policies and licensed WooCommerce execution still require
+independent verification. A host resolver must be checked against the host's
+actual checkout tax calculation before claiming parity.
