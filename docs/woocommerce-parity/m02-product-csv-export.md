@@ -61,3 +61,5 @@ Rows for variable, grouped, subscription, digital, bundle, and external products
 - [TanStack CMS admin UI API at the pinned revision](https://github.com/TanStack/cms/blob/41e86d5baadbfb75f15354a5ce45a790b9bb54e6/docs/api/cms-ui-react.md)
 
 Simple-product dimension CSV support is documented in [Product dimension CSV](./m02-product-dimension-csv.md).
+
+Additional bounded exports are documented for [external products](./m02-external-product-csv-export.md) and [grouped products](./m02-grouped-product-csv-export.md). Their import paths and stable SKU support remain open.
