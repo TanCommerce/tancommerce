@@ -124,6 +124,7 @@ it("keeps merchant configuration private and returns only applicable public fiel
     {
       key: "wrap",
       label: "Wrap",
+      description: "<strong>Gift wrap</strong><script>evil()</script>",
       type: "choice",
       required: true,
       options: [
@@ -175,6 +176,9 @@ it("keeps merchant configuration private and returns only applicable public fiel
   const body = await response.text();
   expect(body).toContain('"box"');
   expect(body).not.toContain("Private group");
+  expect(body).not.toContain("evil()");
+  expect(body).toContain('"descriptionContent"');
+  expect(body).toContain('"tag":"strong"');
   expect(body).not.toContain('"old"');
   expect((await read("draft")).status).toBe(404);
   await commitDocument("product_variant", "sand", {

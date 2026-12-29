@@ -122,7 +122,12 @@ it("renders and submits server-priced product options through the storefront", a
           { key: "old", label: "Old", hidden: true },
         ],
       },
-      { key: "section", label: "Delivery", type: "heading", description: "Delivery details" },
+      {
+        key: "section",
+        label: "Delivery",
+        type: "heading",
+        description: "<strong>Delivery</strong> details <script>evil()</script>",
+      },
       { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
       {
         key: "contribution",
@@ -159,9 +164,10 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toContain("Blue");
   expect(html).toContain('src="/api/media/blue"');
   expect(html).toContain("Choose the wrapping for this gift.");
-  expect(html).toContain("Delivery details");
-  expect(html).toContain("&lt;script&gt;plain text&lt;/script&gt;");
-  expect(html).not.toContain("<script>plain text</script>");
+  expect(html).toContain("<strong>Delivery</strong> details");
+  expect(html).not.toContain("evil()");
+  expect(html).not.toContain("plain text");
+  expect(html).not.toContain("<script>");
   expect(html).toContain('aria-describedby="add-on-description-');
   expect(html).toMatch(/<label[^>]*class="[^"]*sr-only[^"]*"[^>]*>Message<\/label>/);
   expect(html).toContain('type="date"');
@@ -291,4 +297,41 @@ it("preserves server adjustments and displays only valid saved selections", () =
     }),
   ).toEqual([{ key: '["wrap","box"]', text: "Gift wrap · Box" }]);
   expect(productAddOnSelectionLines({ "product-add-ons": [{ unexpected: true }] })).toEqual([]);
+});
+
+it("renders only safe links from add-on description content", () => {
+  const html = renderToStaticMarkup(
+    createElement(ProductAddOnFields, {
+      groups: [
+        {
+          id: "group",
+          position: 0,
+          fields: [
+            {
+              key: "heading",
+              label: "Details",
+              type: "heading",
+              description: "Help",
+              descriptionContent: [
+                {
+                  type: "element",
+                  tag: "a",
+                  href: "javascript:alert(1)",
+                  children: [{ type: "text", text: "Help" }],
+                },
+                {
+                  type: "element",
+                  tag: "a",
+                  href: "/help",
+                  children: [{ type: "text", text: "Local" }],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  expect(html).toContain('href="/help"');
+  expect(html).not.toContain("javascript:");
 });
