@@ -58,7 +58,7 @@ export interface CatalogVariant {
 export interface CatalogProduct {
   id: string;
   /** Public product type, used by storefront integrations to avoid ambiguous price metadata. */
-  productType?: "simple" | "variable" | "grouped" | "external";
+  productType?: "simple" | "variable" | "grouped" | "external" | "bundle";
   title: string;
   description: string;
   image: string | null;
@@ -347,6 +347,8 @@ export async function readCatalogTags(): Promise<Array<CatalogTag>> {
 export const catalogTaxonomyVersion = 1;
 
 export interface CatalogTaxonomyOptions {
+  /** Opt in only when the host provides a bundle configuration and purchase flow. */
+  includeBundles?: boolean;
   search?: string;
   categoryId?: string;
   categoryIds?: ReadonlyArray<string>;
@@ -364,13 +366,16 @@ export async function readCatalog(
 }
 
 /** Read one public catalog product without loading unrelated products or variants. */
-export async function readCatalogProduct(id: string): Promise<CatalogProduct | null> {
+export async function readCatalogProduct(
+  id: string,
+  options: { includeBundles?: boolean } = {},
+): Promise<CatalogProduct | null> {
   if (!id) {
     return null;
   }
   return (
-    (await readCatalogSelection({ includeRatings: true, includeBrand: true }, id)).catalog[0] ??
-    null
+    (await readCatalogSelection({ includeRatings: true, includeBrand: true, ...options }, id))
+      .catalog[0] ?? null
   );
 }
 
@@ -946,8 +951,8 @@ async function readCatalogSelection(
   }
 
   const catalog = products.flatMap<CatalogProduct>(({ id, doc }) => {
-    // A bundle must never be presented as a directly purchasable simple item.
-    if (doc.productType === "bundle") {
+    // Bundle-aware hosts must route purchases through the bundle operation.
+    if (doc.productType === "bundle" && !options.includeBundles) {
       return [];
     }
     const visibility = parseCatalogVisibility(doc.catalogVisibility);
@@ -1144,7 +1149,12 @@ async function readCatalogSelection(
       ? [
           {
             id,
-            productType: doc.productType === "variable" ? "variable" : "simple",
+            productType:
+              doc.productType === "bundle"
+                ? "bundle"
+                : doc.productType === "variable"
+                  ? "variable"
+                  : "simple",
             ...(doc.productType === "variable" &&
             typeof protectedDoc?.sku === "string" &&
             protectedDoc.sku
@@ -1619,6 +1629,7 @@ export async function browseCatalog(options: CatalogBrowseOptions) {
       tagId,
       tagIds,
       attributeTermIds,
+      includeBundles: options.includeBundles,
       includeRatings: order === "rating" || options.filters?.minRating !== undefined,
     },
     undefined,

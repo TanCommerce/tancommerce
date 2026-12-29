@@ -10,6 +10,7 @@ import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
 import {
   productBundlesCheckout,
   productBundlesCms,
@@ -311,4 +312,20 @@ it("reserves hidden fixed components without exposing them to shoppers", async (
   const detail = await op("tancommerceGetMyOrder", { orderId: result.id }, "GET");
   expect(detail.status).toBe(200);
   expect(JSON.stringify(await detail.json())).not.toContain("cup-v");
+}, 30_000);
+
+it("exposes bundle catalog entries only to hosts that opt in", async () => {
+  await setup();
+  expect(await readCatalogProduct("gift")).toBeNull();
+  expect((await readCatalog()).some(({ id }) => id === "gift")).toBe(false);
+  expect(await readCatalogProduct("gift", { includeBundles: true })).toMatchObject({
+    id: "gift",
+    productType: "bundle",
+  });
+  expect((await browseCatalog({ page: 1, includeBundles: true })).items).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "gift", productType: "bundle" })]),
+  );
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "gift-v", quantity: 1 }, "POST")).status,
+  ).toBe(404);
 }, 30_000);
