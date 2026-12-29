@@ -28,6 +28,13 @@ const field = z.discriminatedUnion("type", [
   z.strictObject({ key, label: base.label, type: z.literal("heading") }),
   z.strictObject({
     ...base,
+    type: z.literal("quantity"),
+    min: z.int().positive().max(1_000_000).default(1),
+    max: z.int().positive().max(1_000_000).default(1_000_000),
+    price: price.optional(),
+  }),
+  z.strictObject({
+    ...base,
     type: z.literal("date"),
     minDate: z.iso.date().optional(),
     maxDate: z.iso.date().optional(),
@@ -54,6 +61,9 @@ export const addOnGroupSchema = z
   })
   .superRefine((group, ctx) => {
     for (const entry of group.fields) {
+      if (entry.type === "quantity" && entry.min > entry.max) {
+        ctx.addIssue({ code: "custom", message: "Invalid quantity range." });
+      }
       if (
         entry.type === "date" &&
         entry.minDate &&
@@ -183,7 +193,17 @@ export function resolveAddOns(
         }
         continue;
       }
-      if (field.type === "date") {
+      if (field.type === "quantity") {
+        if (typeof value !== "string" || !/^[1-9]\d{0,6}$/.test(value)) {
+          throw new Error("Invalid add-on quantity.");
+        }
+        const quantity = Number(value);
+        if (quantity < field.min || quantity > field.max) {
+          throw new Error("Invalid add-on quantity.");
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({ groupId: group.id, fieldKey: field.key, label: field.label, value });
+      } else if (field.type === "date") {
         const date = z.iso.date().safeParse(value);
         if (
           !date.success ||

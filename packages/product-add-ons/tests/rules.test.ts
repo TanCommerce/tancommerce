@@ -142,3 +142,38 @@ it("validates date selections and prices while keeping headings non-selectable",
     }).success,
   ).toBe(false);
 });
+
+it("validates custom quantities and applies the configured product-line price rule", () => {
+  const group = addOnGroupSchema.parse({
+    id: "extras",
+    name: "Extras",
+    scope: "global",
+    enabled: true,
+    fields: [
+      {
+        key: "units",
+        label: "Extra quantity",
+        type: "quantity",
+        required: true,
+        min: 2,
+        max: 5,
+        price: { mode: "quantity", amount: 100, currency: "USD" },
+      },
+    ],
+  });
+  const selection = { groupId: "extras", fieldKey: "units", value: "3" };
+  expect(resolveAddOns([group], [selection], line)).toMatchObject({
+    adjustment: 200,
+    selections: [{ value: "3" }],
+  });
+  for (const value of ["0", "1", "6", "2.5", "03", "-2", "1e3"]) {
+    expect(() => resolveAddOns([group], [{ ...selection, value }], line)).toThrow();
+  }
+  expect(() => resolveAddOns([group], [], line)).toThrow();
+  expect(
+    addOnGroupSchema.safeParse({
+      ...group,
+      fields: [{ key: "units", label: "Units", type: "quantity", min: 5, max: 2 }],
+    }).success,
+  ).toBe(false);
+});
