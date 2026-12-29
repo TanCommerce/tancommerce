@@ -89,6 +89,46 @@ function requestCommerceExport(token: string | undefined, input: object = {}) {
   return op("tancommerceExportMyCommerceDataPage", { method: "POST", token, input });
 }
 
+it("exports the recorded checkout destinations and street only to the owning account", async () => {
+  const orderId = await createOrder(owner, "TC-EXPORT-DESTINATION");
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: orderId });
+  if (!attempt) {
+    throw new Error("The owned checkout is missing.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    orderId,
+    {
+      ...attempt.doc,
+      billingCountry: "GB",
+      shippingDestination: { country: "GB", city: "London", postcode: "SW1A 1AA" },
+      shippingStreet: { line1: "1 Private Street", line2: "Unit 2" },
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(attempt.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const response = await requestCommerceExport(owner);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    result: {
+      orders: [
+        {
+          orderId,
+          billingDestination: { country: "GB" },
+          shippingDestination: { country: "GB", city: "London", postcode: "SW1A 1AA" },
+          shippingStreet: { line1: "1 Private Street", line2: "Unit 2" },
+        },
+      ],
+    },
+  });
+  expect(await (await requestCommerceExport(otherShopper)).text()).not.toContain(
+    "1 Private Street",
+  );
+});
+
 it("exports only the signed-in account's supported commerce data in private pages", async () => {
   const first = await createOrder(owner, "TC-EXPORT-1");
   const second = await createOrder(owner, "TC-EXPORT-2");

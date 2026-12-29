@@ -1566,10 +1566,11 @@
       "acceptance": "Merchant configures retention and sees the selected policy applied; undefined or restricted operations fail safely.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-order-retention-policy.md"],
-      "remainingGaps": "Host execution, account cleanup, erasure handling, subscription retention and released-consumer verification remain open.",
+      "evidenceFiles": ["m06-order-retention-policy.md", "m06-order-contact-retention.md"],
+      "remainingGaps": "Eligible native order checkout contact redaction is locally verified. Trash execution, related data, host holds, account cleanup, subscription retention and released-consumer verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
     },
     {
       "id": "ORD-007",
@@ -2411,12 +2412,13 @@
       "evidenceFiles": [
         "m06-account-commerce-export.md",
         "m12-customer-local-evidence.md",
-        "m08-shopper-saved-data-clear.md"
+        "m08-shopper-saved-data-clear.md",
+        "m06-order-contact-retention.md"
       ],
-      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
+      "remainingGaps": "Account export, current saved data clearing and policy-based redaction of eligible native order contact fields have local evidence. Host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "5d6e0ffa0ef34608d6a27323897ffd356a0717cf"
+      "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
     },
     {
       "id": "PRIV-02",
@@ -2432,12 +2434,13 @@
       "evidenceFiles": [
         "m06-account-commerce-export.md",
         "m12-customer-local-evidence.md",
-        "m08-shopper-saved-data-clear.md"
+        "m08-shopper-saved-data-clear.md",
+        "m06-order-contact-retention.md"
       ],
-      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
+      "remainingGaps": "Account export, current saved data clearing and policy-based redaction of eligible native order contact fields have local evidence. Host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "5d6e0ffa0ef34608d6a27323897ffd356a0717cf"
+      "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
     },
     {
       "id": "REF-01",
