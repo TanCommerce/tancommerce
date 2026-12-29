@@ -5,15 +5,8 @@ import { z } from "zod";
 import type { CommerceCartBundleExtension } from "tancommerce";
 import { loadProductBundle, quoteProductBundle } from "./index.ts";
 import { productBundleSelectionSchema } from "./rules.ts";
+import { bundleLineConfigurationSchema as configurationSchema } from "./order-description.ts";
 import { productBundleCollection } from "./definition.ts";
-
-const id = z.string().min(1).max(200);
-const configurationSchema = z.strictObject({
-  productId: id,
-  quantity: z.int().min(1).max(1000),
-  selection: productBundleSelectionSchema,
-  key: z.string().min(1).max(80),
-});
 
 function groupIdentity(configuration: z.infer<typeof configurationSchema>) {
   const selection = [...configuration.selection].sort((a, b) => a.key.localeCompare(b.key));

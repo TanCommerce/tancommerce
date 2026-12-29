@@ -21,7 +21,9 @@ import {
   resolveOrderRefundComponents,
 } from "../src/order-refund-components.ts";
 import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
 import {
+  describeProductBundleOrderLine,
   productBundlesCheckout,
   productBundlesCms,
   productBundlesDefinition,
@@ -307,6 +309,30 @@ it("completes a zero-total bundle and preserves component configuration in the o
       configuration: { "product-bundles": { productId: "gift", key: "plate" } },
     },
   ]);
+  const describe = describeProductBundleOrderLine;
+  const detail = await readAuthorizedStoreOrder({
+    orderId: result.id,
+    authorize: () => true,
+    describeOrderLine: describe,
+  });
+  expect(detail.items.map((item) => item.descriptions)).toEqual([
+    [{ label: "Product bundle", value: "gift × 2" }],
+    [{ label: "Bundle component", value: "cup · 1 per bundle" }],
+    [{ label: "Bundle component", value: "plate · 1 per bundle" }],
+  ]);
+  expect(detail.items[0]).not.toHaveProperty("configuration");
+  let projected = false;
+  await expect(
+    readAuthorizedStoreOrder({
+      orderId: result.id,
+      authorize: () => false,
+      describeOrderLine: () => {
+        projected = true;
+        return [];
+      },
+    }),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  expect(projected).toBe(false);
   expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(8);
   expect((await getAs(ctx, { collection: "product_variant", id: "plate-v" }))?.doc.inventory).toBe(
     8,
