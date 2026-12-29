@@ -12,6 +12,10 @@ const option = z.strictObject({
   key,
   label: z.string().trim().min(1).max(200),
   hidden: z.boolean().default(false),
+  image: z
+    .string()
+    .regex(/^\/api\/media\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/)
+    .optional(),
   price: price.optional(),
 });
 const uniqueKeys = (values: ReadonlyArray<{ key: string }>) =>
@@ -28,7 +32,7 @@ const field = z.discriminatedUnion("type", [
     type: z.literal("choice"),
     options: choices,
     defaultOption: key.optional(),
-    display: z.enum(["select", "radio"]).default("select"),
+    display: z.enum(["select", "radio", "images"]).default("select"),
   }),
   z.strictObject({
     ...base,
@@ -83,6 +87,13 @@ export const addOnGroupSchema = z
   .superRefine((group, ctx) => {
     for (const entry of group.fields) {
       if (entry.type === "choice" || entry.type === "checkbox") {
+        if (
+          entry.type === "choice" &&
+          entry.display === "images" &&
+          entry.options.some((option) => !option.hidden && !option.image)
+        ) {
+          ctx.addIssue({ code: "custom", message: "Image choices require CMS media references." });
+        }
         const defaults =
           entry.type === "choice"
             ? entry.defaultOption
