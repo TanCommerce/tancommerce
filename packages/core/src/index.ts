@@ -39,6 +39,9 @@ import {
   productStockNotificationCollection,
   orderCollection,
   orderWithdrawalCollection,
+  commerceWebhookDeliveryCollection,
+  couponCollection,
+  productCollection,
 } from "./collections/index.ts";
 import type { GuestOrderRecoveryOptions, TanCommerceOptions } from "./types.ts";
 import {
@@ -116,6 +119,17 @@ export function tancommerce(options: TanCommerceOptions = {}) {
     (!hasCart || !definition.collections?.some(({ name }) => name === orderCollection.name))
   ) {
     throw new Error("Order refund operations require the checkout-enabled TanCommerce definition.");
+  }
+  if (
+    options.commerceWebhooks &&
+    (!hasCart ||
+      !marketplacePolicyCollections.has(commerceWebhookDeliveryCollection.name) ||
+      !marketplacePolicyCollections.has(couponCollection.name) ||
+      !marketplacePolicyCollections.has(productCollection.name))
+  ) {
+    throw new Error(
+      "Commerce webhooks require the checkout-enabled definition and delivery collection.",
+    );
   }
   if (hasCart !== Boolean(options.resolveCartOwner)) {
     throw new Error(
@@ -218,6 +232,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         marketplaceSellerOrderEmail: options.marketplaceSellerOrderEmail,
         orderAdministration: options.orderAdministration,
         orderWebhooks: options.orderWebhooks,
+        commerceWebhooks: options.commerceWebhooks,
         orderShipping: options.orderShipping,
         orderRefunds: options.orderRefunds,
         marketplaceOnboarding: options.marketplaceOnboarding,
@@ -824,6 +839,7 @@ export {
 export { evaluateStoreVisibility, loadStoreVisibility } from "./store-visibility.ts";
 export type { StoreVisibility } from "./store-visibility.ts";
 export type { OrderWebhookOptions, OrderWebhookTopic } from "./order-webhooks.ts";
+export type { CommerceWebhookOptions, CommerceWebhookTopic } from "./commerce-webhooks.ts";
 export { createOrderWebhookTransport } from "./webhook-transport.ts";
 
 export { planOrderRetention, orderRetentionPolicySchema } from "./order-retention.ts";

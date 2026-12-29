@@ -1,4 +1,5 @@
 import type { OrderWebhookOptions } from "./order-webhooks.ts";
+import type { CommerceWebhookOptions } from "./commerce-webhooks.ts";
 import type { PickupDetails } from "./shipping-pickup.ts";
 import type { OrderShippingConfig } from "./order-shipping.ts";
 import type { AbandonedCartOptions } from "./abandoned-cart.ts";
@@ -1203,6 +1204,7 @@ export type OrderRefundConfig = {
 
 export type TanCommerceOptions = {
   orderWebhooks?: OrderWebhookOptions;
+  commerceWebhooks?: CommerceWebhookOptions;
   orderShipping?: OrderShippingConfig;
   abandonedCart?: AbandonedCartOptions;
   validationExtensions?: Array<CommerceValidationExtension>;

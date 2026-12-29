@@ -48,6 +48,7 @@ import { customerOrderRefundEventHandler } from "../customer-order-refund-email.
 import { customerOrderCompletedEventHandlers } from "../customer-order-completed-email.ts";
 import { productSalesReportCsvExportEventHandlers } from "../order-administration-ops.ts";
 import { orderWebhookEventHandlers } from "../order-webhooks.ts";
+import { commerceWebhookEventHandlers } from "../commerce-webhooks.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "../types.ts";
 
 /**
@@ -82,6 +83,7 @@ export function createTancommerceRuntime(
     marketplaceSellerOrderEmail?: TanCommerceOptions["marketplaceSellerOrderEmail"];
     orderAdministration?: TanCommerceOptions["orderAdministration"];
     orderWebhooks?: TanCommerceOptions["orderWebhooks"];
+    commerceWebhooks?: TanCommerceOptions["commerceWebhooks"];
     orderShipping?: TanCommerceOptions["orderShipping"];
     orderRefunds?: TanCommerceOptions["orderRefunds"];
     marketplaceOnboarding?: TanCommerceOptions["marketplaceOnboarding"];
@@ -218,6 +220,9 @@ export function createTancommerceRuntime(
           ]
         : []),
       ...(cart?.orderWebhooks ? orderWebhookEventHandlers(cart.name, cart.orderWebhooks) : []),
+      ...(cart?.commerceWebhooks
+        ? commerceWebhookEventHandlers(cart.name, cart.commerceWebhooks)
+        : []),
       ...(cart?.orderWithdrawal ? [withdrawalEventHandler(cart.name, cart.orderWithdrawal)] : []),
       ...(recovery
         ? [
