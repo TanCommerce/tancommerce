@@ -14,7 +14,10 @@ export function parseProductBundleDocument(doc: {
     currency: doc.currency,
     baseAmount: doc.baseAmount,
     ...(doc.minItems !== null && doc.minItems !== undefined ? { minItems: doc.minItems } : null),
-    ...(doc.maxItems !== null && doc.maxItems !== undefined ? { maxItems: doc.maxItems } : null),
+    // CMS number fields default to zero. Zero means no combined maximum.
+    ...(doc.maxItems !== null && doc.maxItems !== undefined && doc.maxItems !== 0
+      ? { maxItems: doc.maxItems }
+      : null),
     components: doc.components,
   });
 }
@@ -50,7 +53,12 @@ export const productBundleCollection = defineCollection({
       defaultValue: 0,
     },
     { name: "minItems", label: "Minimum combined items", type: "number" },
-    { name: "maxItems", label: "Maximum combined items", type: "number" },
+    {
+      name: "maxItems",
+      label: "Maximum combined items",
+      type: "number",
+      description: "Use 0 for no combined maximum.",
+    },
     {
       name: "components",
       label: "Bundled products",
