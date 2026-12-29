@@ -3,6 +3,7 @@ import { Field, FieldLabel } from "./components/ui/field.tsx";
 import { Input } from "./components/ui/input.tsx";
 import { addOnFieldName } from "./product-add-ons.ts";
 import type { ProductAddOnGroups } from "./product-add-ons.ts";
+import { ProductImage } from "./product-image.tsx";
 
 function priceLabel(
   price: { mode: "flat" | "quantity" | "percentage"; amount: number; currency: string } | undefined,
@@ -118,7 +119,7 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
           );
         }
         if (field.type === "choice") {
-          if (field.display === "radio") {
+          if (field.display === "radio" || field.display === "images") {
             return (
               <fieldset key={field.key} className="flex flex-col gap-2">
                 <legend>
@@ -145,6 +146,14 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
                       required={field.required}
                       defaultChecked={field.defaultOption === option.key}
                     />
+                    {field.display === "images" && option.image && (
+                      <ProductImage
+                        src={option.image}
+                        alt=""
+                        width={96}
+                        className="size-24 rounded-md object-cover"
+                      />
+                    )}
                     {option.label}
                     {priceLabel(option.price)}
                   </label>

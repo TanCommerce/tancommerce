@@ -7,7 +7,15 @@ const price = z.object({
   amount: z.int().safe(),
   currency: z.string().regex(/^[A-Z]{3}$/),
 });
-const option = z.object({ key, label: z.string().min(1).max(200), price: price.optional() });
+const option = z.object({
+  key,
+  label: z.string().min(1).max(200),
+  image: z
+    .string()
+    .regex(/^\/api\/media\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/)
+    .optional(),
+  price: price.optional(),
+});
 const base = { key, label: z.string().min(1).max(200), required: z.boolean() };
 const field = z.discriminatedUnion("type", [
   z.object({
@@ -15,7 +23,7 @@ const field = z.discriminatedUnion("type", [
     type: z.literal("choice"),
     options: z.array(option).max(100),
     defaultOption: key.optional(),
-    display: z.enum(["select", "radio"]).default("select"),
+    display: z.enum(["select", "radio", "images"]).default("select"),
   }),
   z.object({
     ...base,

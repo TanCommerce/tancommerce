@@ -137,6 +137,40 @@ it("validates default options without silently selecting or charging them on the
   }
 });
 
+it("requires canonical CMS media references for visible image choices", () => {
+  const field = {
+    key: "design",
+    label: "Design",
+    type: "choice",
+    display: "images",
+    options: [{ key: "blue", label: "Blue", image: "/api/media/blue_1" }],
+  };
+  const group = addOnGroupSchema.parse({ ...global, fields: [field] });
+  expect(
+    resolveAddOns([group], [{ groupId: "global", fieldKey: "design", value: "blue" }], line)
+      .adjustment,
+  ).toBe(0);
+  for (const image of [
+    "https://example.com/blue.png",
+    "/api/media/../secret",
+    "",
+    "/api/media/blue?x=1",
+  ]) {
+    expect(
+      addOnGroupSchema.safeParse({
+        ...global,
+        fields: [{ ...field, options: [{ key: "blue", label: "Blue", image }] }],
+      }).success,
+    ).toBe(false);
+  }
+  expect(
+    addOnGroupSchema.safeParse({
+      ...global,
+      fields: [{ ...field, options: [{ key: "blue", label: "Blue" }] }],
+    }).success,
+  ).toBe(false);
+});
+
 it("validates text restrictions and multiline input on the server", () => {
   const group = addOnGroupSchema.parse({
     id: "text",
