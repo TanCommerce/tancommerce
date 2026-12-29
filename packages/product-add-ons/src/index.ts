@@ -4,7 +4,13 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 import type { CommerceItemPricingExtension } from "tancommerce";
 import { addOnGroupCollection, productAddOnsDefinition } from "./definition.ts";
-import { addOnGroupSchema, applicableAddOnGroups, resolveAddOns } from "./rules.ts";
+import {
+  addOnGroupSchema,
+  applicableAddOnGroups,
+  resolveAddOns,
+  readAddOnPricingSelections,
+  snapshotAddOnSelections,
+} from "./rules.ts";
 import type { AddOnGroup } from "./rules.ts";
 
 const context = systemContext("Read merchant product add-on configuration");
@@ -119,16 +125,12 @@ export function productAddOnsPricing(): CommerceItemPricingExtension {
     async resolve({ item, configuration }) {
       const groups = await loadProductAddOnGroups(item.productId);
       try {
-        const result = resolveAddOns(groups, configuration ?? [], item);
+        const result = resolveAddOns(groups, readAddOnPricingSelections(configuration ?? []), item);
         return {
           adjustment: result.adjustment,
           ...(result.selections.length
             ? {
-                configuration: result.selections.map(({ groupId, fieldKey, value }) => ({
-                  groupId,
-                  fieldKey,
-                  value,
-                })),
+                configuration: snapshotAddOnSelections(groups, result.selections),
               }
             : null),
           version: createHash("sha256").update(JSON.stringify(groups)).digest("hex"),

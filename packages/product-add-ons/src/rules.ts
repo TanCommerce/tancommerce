@@ -386,18 +386,64 @@ export function resolveAddOns(
   return { adjustment: Number(adjustment), lineTotal: Number(total), selections: result };
 }
 
+// Stored labels are display snapshots. Repricing always discards them and
+// derives fresh labels from the merchant's current configuration.
+const selectionSnapshotSchema = z
+  .array(
+    addOnSelectionsSchema.element.extend({
+      label: z.string().min(1).max(200).optional(),
+      displayValue: z.string().max(21_000).optional(),
+    }),
+  )
+  .max(100);
+
+export function readAddOnPricingSelections(value: unknown) {
+  const selections = selectionSnapshotSchema.parse(value);
+  return selections.map(({ groupId, fieldKey, value }) => ({ groupId, fieldKey, value }));
+}
+
+/** Capture the labels in use when the server prices the selections. */
+export function snapshotAddOnSelections(
+  groups: ReadonlyArray<AddOnGroup>,
+  selections: ReturnType<typeof resolveAddOns>["selections"],
+) {
+  return selectionSnapshotSchema.parse(
+    selections.map((selection) => {
+      const field = groups
+        .find((group) => group.id === selection.groupId)
+        ?.fields.find((field) => field.key === selection.fieldKey);
+      const value = selection.value;
+      const displayValue =
+        field && (field.type === "choice" || field.type === "checkbox")
+          ? (Array.isArray(value) ? value : [value])
+              .map((key) => field.options.find((option) => option.key === key)?.label ?? key)
+              .join(", ")
+          : Array.isArray(value)
+            ? value.join(", ")
+            : value;
+      return {
+        groupId: selection.groupId,
+        fieldKey: selection.fieldKey,
+        value,
+        label: selection.label,
+        displayValue,
+      };
+    }),
+  );
+}
+
 /** Describe only validated purchased selections, without consulting current merchant settings. */
 export function describeProductAddOnOrderLine(configuration: unknown) {
   const envelope = z.object({ "product-add-ons": z.unknown().optional() }).safeParse(configuration);
   if (!envelope.success || envelope.data["product-add-ons"] === undefined) {
     return [];
   }
-  const selections = addOnSelectionsSchema.safeParse(envelope.data["product-add-ons"]);
+  const selections = selectionSnapshotSchema.safeParse(envelope.data["product-add-ons"]);
   if (!selections.success) {
     return [{ label: "Product add-ons", value: "Details unavailable" }];
   }
-  return selections.data.map(({ fieldKey, value }) => ({
-    label: fieldKey,
-    value: Array.isArray(value) ? value.join(", ") : value,
+  return selections.data.map(({ fieldKey, label, value, displayValue }) => ({
+    label: label ?? fieldKey,
+    value: displayValue ?? (Array.isArray(value) ? value.join(", ") : value),
   }));
 }
