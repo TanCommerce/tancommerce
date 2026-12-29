@@ -122,6 +122,14 @@ it("keeps merchant configuration private and returns only applicable public fiel
         { key: "old", label: "Old", hidden: true },
       ],
     },
+    {
+      key: "date",
+      label: "Gift date",
+      type: "date",
+      minDate: "2028-02-01",
+      maxDate: "2028-02-29",
+      price: { mode: "flat", amount: 100, currency: "USD" },
+    },
   ];
   const group = {
     name: "Private group",
@@ -159,17 +167,23 @@ it("keeps merchant configuration private and returns only applicable public fiel
       .status,
   ).toBe(409);
   expect(
-    (await set({ "product-add-ons": [{ groupId: "gifts", fieldKey: "wrap", value: "box" }] }))
-      .status,
+    (
+      await set({
+        "product-add-ons": [
+          { groupId: "gifts", fieldKey: "wrap", value: "box" },
+          { groupId: "gifts", fieldKey: "date", value: "2028-02-29" },
+        ],
+      })
+    ).status,
   ).toBe(200);
   const savedItem = { variantId: "sand" };
   expect((await commerceOp("tancommerceSaveCartItemForLater", savedItem, "POST")).status).toBe(200);
   expect((await commerceOp("tancommerceRestoreSavedCartItem", savedItem, "POST")).status).toBe(200);
   const before = await quote();
   expect(before).toMatchObject({
-    subtotal: 700,
-    payableAmount: 700,
-    items: [{ lineSubtotal: 700 }],
+    subtotal: 800,
+    payableAmount: 800,
+    items: [{ lineSubtotal: 800 }],
   });
   await commitDocument("product_add_on_group", "gifts", {
     ...group,
@@ -180,11 +194,12 @@ it("keeps merchant configuration private and returns only applicable public fiel
           { key: "box", label: "Box", price: { mode: "flat", amount: 800, currency: "USD" } },
         ],
       },
+      fields[1],
     ],
   });
   expect((await confirm(before.version)).status).toBe(409);
   const fresh = await quote();
-  expect(fresh).toMatchObject({ subtotal: 1000, payableAmount: 1000 });
+  expect(fresh).toMatchObject({ subtotal: 1100, payableAmount: 1100 });
   expect((await confirm(fresh.version)).status).toBe(200);
 });
 import { randomUUID } from "node:crypto";

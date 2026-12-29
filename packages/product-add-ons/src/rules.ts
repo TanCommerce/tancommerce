@@ -25,6 +25,14 @@ const choices = z.array(option).min(1).max(100).refine(uniqueKeys);
 const field = z.discriminatedUnion("type", [
   z.strictObject({ ...base, type: z.literal("choice"), options: choices }),
   z.strictObject({ ...base, type: z.literal("checkbox"), options: choices }),
+  z.strictObject({ key, label: base.label, type: z.literal("heading") }),
+  z.strictObject({
+    ...base,
+    type: z.literal("date"),
+    minDate: z.iso.date().optional(),
+    maxDate: z.iso.date().optional(),
+    price: price.optional(),
+  }),
   z.strictObject({
     ...base,
     type: z.literal("text"),
@@ -45,6 +53,16 @@ export const addOnGroupSchema = z
     fields: z.array(field).min(1).max(100).refine(uniqueKeys),
   })
   .superRefine((group, ctx) => {
+    for (const entry of group.fields) {
+      if (
+        entry.type === "date" &&
+        entry.minDate &&
+        entry.maxDate &&
+        entry.minDate > entry.maxDate
+      ) {
+        ctx.addIssue({ code: "custom", message: "Invalid date range." });
+      }
+    }
     if (
       (group.scope === "product") !== Boolean(group.productId) ||
       (group.scope === "product" && group.categoryIds.length > 0) ||
@@ -153,6 +171,9 @@ export function resolveAddOns(
   let adjustment = 0n;
   for (const group of groups) {
     for (const field of group.fields) {
+      if (field.type === "heading") {
+        continue;
+      }
       const key = JSON.stringify([group.id, field.key]);
       const value = selected.get(key);
       selected.delete(key);
@@ -162,7 +183,23 @@ export function resolveAddOns(
         }
         continue;
       }
-      if (field.type === "text") {
+      if (field.type === "date") {
+        const date = z.iso.date().safeParse(value);
+        if (
+          !date.success ||
+          (field.minDate && date.data < field.minDate) ||
+          (field.maxDate && date.data > field.maxDate)
+        ) {
+          throw new Error("Invalid add-on date.");
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: date.data,
+        });
+      } else if (field.type === "text") {
         if (
           typeof value !== "string" ||
           value.length > field.maxLength ||

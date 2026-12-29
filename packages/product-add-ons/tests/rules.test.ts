@@ -100,3 +100,45 @@ it("rejects conflicting merchant definitions", () => {
     addOnGroupSchema.safeParse({ ...global, fields: [global.fields[0], global.fields[0]] }).success,
   ).toBe(false);
 });
+
+it("validates date selections and prices while keeping headings non-selectable", () => {
+  const group = addOnGroupSchema.parse({
+    id: "dates",
+    name: "Delivery options",
+    scope: "global",
+    enabled: true,
+    fields: [
+      { key: "section", label: "Delivery", type: "heading" },
+      {
+        key: "date",
+        label: "Gift date",
+        type: "date",
+        required: true,
+        minDate: "2028-02-01",
+        maxDate: "2028-02-29",
+        price: { mode: "quantity", amount: 125, currency: "USD" },
+      },
+    ],
+  });
+  const selection = { groupId: "dates", fieldKey: "date", value: "2028-02-29" };
+  expect(resolveAddOns([group], [selection], line)).toMatchObject({ adjustment: 250 });
+  for (const value of ["2027-02-29", "2028-01-31", "2028-03-01", "not-a-date"]) {
+    expect(() => resolveAddOns([group], [{ ...selection, value }], line)).toThrow();
+  }
+  expect(() => resolveAddOns([group], [], line)).toThrow();
+  expect(() =>
+    resolveAddOns(
+      [group],
+      [selection, { groupId: "dates", fieldKey: "section", value: "x" }],
+      line,
+    ),
+  ).toThrow();
+  expect(
+    addOnGroupSchema.safeParse({
+      ...group,
+      fields: [
+        { key: "date", label: "Date", type: "date", minDate: "2028-03-01", maxDate: "2028-02-01" },
+      ],
+    }).success,
+  ).toBe(false);
+});
