@@ -101,6 +101,41 @@ it("rejects conflicting merchant definitions", () => {
   ).toBe(false);
 });
 
+it("validates default options without silently selecting or charging them on the server", () => {
+  const fields = [
+    {
+      key: "wrap",
+      label: "Wrap",
+      type: "choice",
+      display: "radio",
+      required: true,
+      defaultOption: "box",
+      options: global.fields[0].type === "choice" ? global.fields[0].options : [],
+    },
+    {
+      key: "extras",
+      label: "Extras",
+      type: "checkbox",
+      defaultOptions: ["card"],
+      options: [
+        { key: "card", label: "Card" },
+        { key: "old", label: "Old", hidden: true },
+      ],
+    },
+  ];
+  const group = addOnGroupSchema.parse({ ...global, fields });
+  expect(() => resolveAddOns([group], [], line)).toThrow();
+  expect(resolveAddOns([group], [wrap], line).adjustment).toBe(500);
+  for (const invalid of [
+    [{ ...fields[0], defaultOption: "old" }],
+    [{ ...fields[0], defaultOption: "missing" }],
+    [{ ...fields[1], defaultOptions: ["card", "card"] }],
+    [{ ...fields[1], defaultOptions: ["old"] }],
+  ]) {
+    expect(addOnGroupSchema.safeParse({ ...global, fields: invalid }).success).toBe(false);
+  }
+});
+
 it("validates date selections and prices while keeping headings non-selectable", () => {
   const group = addOnGroupSchema.parse({
     id: "dates",

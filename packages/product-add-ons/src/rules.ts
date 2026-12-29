@@ -23,8 +23,19 @@ const base = {
 };
 const choices = z.array(option).min(1).max(100).refine(uniqueKeys);
 const field = z.discriminatedUnion("type", [
-  z.strictObject({ ...base, type: z.literal("choice"), options: choices }),
-  z.strictObject({ ...base, type: z.literal("checkbox"), options: choices }),
+  z.strictObject({
+    ...base,
+    type: z.literal("choice"),
+    options: choices,
+    defaultOption: key.optional(),
+    display: z.enum(["select", "radio"]).default("select"),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal("checkbox"),
+    options: choices,
+    defaultOptions: z.array(key).max(100).default([]),
+  }),
   z.strictObject({ key, label: base.label, type: z.literal("heading") }),
   z.strictObject({
     ...base,
@@ -68,6 +79,22 @@ export const addOnGroupSchema = z
   })
   .superRefine((group, ctx) => {
     for (const entry of group.fields) {
+      if (entry.type === "choice" || entry.type === "checkbox") {
+        const defaults =
+          entry.type === "choice"
+            ? entry.defaultOption
+              ? [entry.defaultOption]
+              : []
+            : entry.defaultOptions;
+        if (
+          new Set(defaults).size !== defaults.length ||
+          defaults.some(
+            (key) => !entry.options.some((option) => option.key === key && !option.hidden),
+          )
+        ) {
+          ctx.addIssue({ code: "custom", message: "Invalid default add-on option." });
+        }
+      }
       if (entry.type === "customer-price" && entry.minAmount > entry.maxAmount) {
         ctx.addIssue({ code: "custom", message: "Invalid customer price range." });
       }
