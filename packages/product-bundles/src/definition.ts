@@ -8,6 +8,7 @@ export function parseProductBundleDocument(doc: {
   baseAmount?: JsonValue;
   minItems?: JsonValue;
   maxItems?: JsonValue;
+  shipping?: JsonValue;
   components?: JsonValue;
 }) {
   return productBundleSchema.parse({
@@ -17,6 +18,15 @@ export function parseProductBundleDocument(doc: {
     // CMS number fields default to zero. Zero means no combined maximum.
     ...(doc.maxItems !== null && doc.maxItems !== undefined && doc.maxItems !== 0
       ? { maxItems: doc.maxItems }
+      : null),
+    ...(doc.shipping !== undefined &&
+    doc.shipping !== null &&
+    !(
+      typeof doc.shipping === "object" &&
+      !Array.isArray(doc.shipping) &&
+      Object.keys(doc.shipping).length === 0
+    )
+      ? { shipping: doc.shipping }
       : null),
     components: doc.components,
   });
@@ -58,6 +68,13 @@ export const productBundleCollection = defineCollection({
       label: "Maximum combined items",
       type: "number",
       description: "Use 0 for no combined maximum.",
+    },
+    {
+      name: "shipping",
+      label: "Bundle shipping",
+      type: "json",
+      description:
+        'Use {"mode":"assembled","weight":"preserve"} or {"mode":"unassembled"}. Leave empty for existing behavior.',
     },
     {
       name: "components",

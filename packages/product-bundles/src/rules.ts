@@ -26,6 +26,7 @@ const componentSchema = z
     pricedIndividually: z.boolean(),
     discountBps: z.int().min(0).max(10_000).default(0),
     visible: z.boolean().default(true),
+    shippedIndividually: z.boolean().optional(),
   })
   .refine(
     (component) =>
@@ -49,10 +50,18 @@ export const productBundleSchema = z
     baseAmount: z.int().nonnegative().safe(),
     minItems: quantity.optional(),
     maxItems: quantity.optional(),
+    shipping: z
+      .strictObject({
+        mode: z.enum(["assembled", "unassembled"]),
+        weight: z.enum(["container", "preserve"]).default("container"),
+      })
+      .optional(),
     components: z.array(componentSchema).min(1).max(100),
   })
   .refine(
     (bundle) =>
+      (bundle.shipping?.mode === "assembled" ||
+        bundle.components.every((component) => !component.shippedIndividually)) &&
       new Set(bundle.components.map(({ key }) => key)).size === bundle.components.length &&
       (bundle.minItems === undefined ||
         bundle.maxItems === undefined ||

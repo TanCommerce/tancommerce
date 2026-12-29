@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { listAs, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
+import { loadCatalogSelection } from "tancommerce";
 import type { CommerceCartBundleExtension } from "tancommerce";
 import { loadProductBundle, quoteProductBundle } from "./index.ts";
 import { productBundleSelectionSchema } from "./rules.ts";
@@ -102,6 +103,22 @@ async function checkoutQuote(productId: string, selection: unknown, quantity: nu
       reason: "BUNDLE_GROUPING_UNSUPPORTED",
     });
   }
+  if (definition.shipping?.mode === "assembled") {
+    const individual = new Map(
+      definition.components.map((component) => [
+        component.key,
+        component.shippedIndividually === true,
+      ]),
+    );
+    const byVariant = new Map<string, boolean>();
+    for (const component of quote.components) {
+      const shipped = individual.get(component.key) === true;
+      if (byVariant.has(component.variantId) && byVariant.get(component.variantId) !== shipped) {
+        throw new CmsError("A variant has conflicting shipping modes.", "CONFLICT");
+      }
+      byVariant.set(component.variantId, shipped);
+    }
+  }
   const parent = await parentVariant(productId);
   return { definition, quote, components, parent };
 }
@@ -147,6 +164,78 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
     pricing: {
       id: extensionId,
       allowBundleParent: true,
+      async projectShipping({ item, configuration, transaction, bundleContainer }) {
+        const parsed = configurationSchema.safeParse(configuration);
+        if (!parsed.success) {
+          throw new CmsError("Bundle configuration is invalid.", "CONFLICT");
+        }
+        const { definition, components, parent } = await checkoutQuote(
+          parsed.data.productId,
+          parsed.data.selection,
+          parsed.data.quantity,
+        );
+        const shipping = definition.shipping;
+        if (!shipping) {
+          return undefined;
+        }
+        if (parsed.data.key !== "$parent") {
+          const group = components.find(({ key }) => key === parsed.data.key);
+          if (!group || group.variantId !== item.variantId) {
+            throw new CmsError("Bundle shipping changed.", "CONFLICT");
+          }
+          const component = definition.components.find(({ key }) => key === group.key);
+          return {
+            requiresShipping:
+              item.requiresShipping === true &&
+              (shipping.mode === "unassembled" || component?.shippedIndividually === true),
+          };
+        }
+        if (item.variantId !== parent) {
+          throw new CmsError("Bundle shipping changed.", "CONFLICT");
+        }
+        if (shipping.mode === "unassembled") {
+          return { requiresShipping: false };
+        }
+        if (!bundleContainer) {
+          throw new CmsError("Bundle container is unavailable.", "CONFLICT");
+        }
+        const valueVariantIds = [parent];
+        let weight = bundleContainer.weight;
+        for (const component of components) {
+          const settings = definition.components.find(({ key }) => key === component.key);
+          if (settings?.shippedIndividually) {
+            continue;
+          }
+          const catalog = await loadCatalogSelection(component.variantId, component.quantity, {
+            attributeTermIds: component.attributeTermIds,
+            transaction,
+            requestedCurrency: definition.currency,
+          });
+          if (!catalog.requiresShipping) {
+            continue;
+          }
+          if (!bundleContainer.requiresShipping) {
+            throw new CmsError("An assembled bundle requires a physical container.", "CONFLICT");
+          }
+          valueVariantIds.push(component.variantId);
+          if (shipping.weight === "preserve") {
+            weight += ((catalog.weight ?? 0) * component.quantity) / parsed.data.quantity;
+          }
+        }
+        return {
+          requiresShipping: bundleContainer.requiresShipping,
+          ...(bundleContainer.requiresShipping
+            ? {
+                weight,
+                ...(bundleContainer.shippingClassId
+                  ? { shippingClassId: bundleContainer.shippingClassId }
+                  : null),
+                ...(bundleContainer.dimensions ? { dimensions: bundleContainer.dimensions } : null),
+                valueVariantIds,
+              }
+            : null),
+        };
+      },
       async resolve({ item, configuration }) {
         if (configuration === undefined) {
           return { adjustment: 0, version: "none" };
