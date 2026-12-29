@@ -1243,7 +1243,7 @@
       "remainingGaps": "Local tests cover catalog diagnostics and guarded unpublishing of selected orphan variants. Index regeneration, broader cleanup, privacy execution and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
-      "assessmentRevision": "ca5d9fd718fd3f0074c3e808f9d00366ca31878d"
+      "assessmentRevision": "4bb61f6836f1aba246b3c4367f68077d0c91f4d3"
     },
     {
       "id": "INT-13",
