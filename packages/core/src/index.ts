@@ -824,6 +824,7 @@ export {
 export { evaluateStoreVisibility, loadStoreVisibility } from "./store-visibility.ts";
 export type { StoreVisibility } from "./store-visibility.ts";
 export type { OrderWebhookOptions, OrderWebhookTopic } from "./order-webhooks.ts";
+export { createOrderWebhookTransport } from "./webhook-transport.ts";
 
 export { planOrderRetention, orderRetentionPolicySchema } from "./order-retention.ts";
 export type { OrderRetentionPolicy } from "./order-retention.ts";
