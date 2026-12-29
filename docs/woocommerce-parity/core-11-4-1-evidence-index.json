@@ -2408,10 +2408,15 @@
       "acceptance": "M06/M07: document policy and scoped export/erasure behavior; sensitive data remains private.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "evidenceFiles": [
+        "m06-account-commerce-export.md",
+        "m12-customer-local-evidence.md",
+        "m08-shopper-saved-data-clear.md"
+      ],
+      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "f097cbdff812af3f33d38293bc565fb37254ffad"
     },
     {
       "id": "PRIV-02",
@@ -2424,10 +2429,15 @@
       "acceptance": "M06/M07: data export/erasure honors applicable retention and legal exceptions, reports retained order records and does not disclose other shoppers.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-account-commerce-export.md", "m12-customer-local-evidence.md"],
-      "remainingGaps": "Supported local scenarios are covered. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "evidenceFiles": [
+        "m06-account-commerce-export.md",
+        "m12-customer-local-evidence.md",
+        "m08-shopper-saved-data-clear.md"
+      ],
+      "remainingGaps": "Account export and host-authorized clearing of current saved lists, saved cart items and native addresses have local evidence. Identity verification, retention and revision handling, orders, external data and released-host verification remain open.",
       "countingRole": "capability",
-      "coveredBy": []
+      "coveredBy": [],
+      "assessmentRevision": "f097cbdff812af3f33d38293bc565fb37254ffad"
     },
     {
       "id": "REF-01",
