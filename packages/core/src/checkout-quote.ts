@@ -6,6 +6,8 @@ import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
+import { itemLineSubtotal, priceConfiguredItem } from "./item-pricing.ts";
+import type { CommerceItemPricingExtension } from "./types.ts";
 import { z } from "zod";
 import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import {
@@ -248,6 +250,7 @@ export type CheckoutPricing = {
   resolveAdjustments?: StripeCheckoutOptions["resolveAdjustments"];
   stripeTax?: StripeCheckoutOptions["stripeTax"];
   validationExtensions?: Array<CommerceValidationExtension>;
+  itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
   /** Internal POS pricing mode. Never accepted from a shopper request. */
@@ -532,6 +535,7 @@ export async function priceCheckoutCart(
     resolveAdjustments,
     stripeTax,
     validationExtensions,
+    itemPricingExtensions,
     marketplace,
     transaction,
     pointOfSale,
@@ -548,15 +552,33 @@ export async function priceCheckoutCart(
   requireSellingCountry(await loadSellingCountries(transaction), cart.billingDestination?.country);
   const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
-    cart.items.map(({ variantId, quantity, attributeTermIds }) =>
-      loadCatalogSelection(variantId, quantity, {
+    cart.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) => {
+      const selection = await loadCatalogSelection(variantId, quantity, {
         outOfStockThreshold: stockSettings.outOfStockThreshold,
         transaction,
         attributeTermIds,
         requestedCurrency: cart.selectedCurrency,
-      }),
-    ),
+      });
+      return {
+        ...selection,
+        item: await priceConfiguredItem(
+          selection.item,
+          configuration,
+          itemPricingExtensions,
+          transaction,
+        ),
+      };
+    }),
   );
+  if (
+    (marketplace || pointOfSale) &&
+    selections.some(({ item }) => item.configuration || item.lineAdjustment)
+  ) {
+    throw new CmsError(
+      "Configured products are unavailable for this checkout channel.",
+      "CONFLICT",
+    );
+  }
   if (pointOfSale) {
     const { assertPosProducts } = await import("./pos-eligibility.ts");
     await assertPosProducts(
@@ -654,7 +676,7 @@ export async function priceCheckoutCart(
   }
   const items = selections.map(({ item }) => ({
     ...item,
-    lineSubtotal: item.unitAmount * item.quantity,
+    lineSubtotal: itemLineSubtotal(item),
   }));
   const requestedStock = new Map<string, number>();
   const shopperItems: CheckoutQuote["items"] = items.map((item, index) => {
@@ -678,7 +700,7 @@ export async function priceCheckoutCart(
   const adjustmentItems = selections.map(
     ({ item, taxProfile, shippingClassId, requiresShipping, weight, dimensions }) => ({
       ...item,
-      lineSubtotal: item.unitAmount * item.quantity,
+      lineSubtotal: itemLineSubtotal(item),
       requiresShipping: !pointOfSale && requiresShipping,
       ...taxProfile,
       ...(requiresShipping && shippingClassId ? { shippingClassId } : null),
@@ -784,7 +806,7 @@ export async function priceCheckoutCart(
       cart.couponCodes,
       selections.map(({ item, productCategoryIds, productBrandIds, onSale }) => ({
         ...item,
-        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity,
+        lineSubtotal: couponLineSubtotals.get(item.variantId) ?? itemLineSubtotal(item),
         productCategoryIds,
         productBrandIds,
         onSale,
@@ -834,7 +856,7 @@ export async function priceCheckoutCart(
               ...(shippingClassId ? { shippingClassId } : null),
               quantity: item.quantity,
               lineSubtotal:
-                (couponLineSubtotals.get(item.variantId) ?? item.unitAmount * item.quantity) -
+                (couponLineSubtotals.get(item.variantId) ?? itemLineSubtotal(item)) -
                 (couponDiscountByVariant.get(item.variantId) ?? 0),
               ...(weight !== undefined ? { weight } : null),
             },
@@ -1401,8 +1423,7 @@ export async function priceCheckoutCart(
         address: destination,
         lines: adjustmentItems.map((item) => ({
           reference: item.variantId,
-          amount:
-            item.unitAmount * item.quantity - (couponDiscountByVariant.get(item.variantId) ?? 0),
+          amount: itemLineSubtotal(item) - (couponDiscountByVariant.get(item.variantId) ?? 0),
           taxCode:
             item.taxStatus === "taxable" ? stripeTax.taxCodeForItem?.(item) : "txcd_00000000",
         })),

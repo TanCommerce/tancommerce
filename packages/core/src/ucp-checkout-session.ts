@@ -100,6 +100,9 @@ export async function createUcpCheckoutSession(
     } as const;
   }
   const quote = await getCheckoutQuote(binding.cartName, binding.owner, pricing);
+  if (quote.items.some((item) => item.configuration || item.lineAdjustment)) {
+    throw new CmsError("Configured products cannot be transferred to UCP checkout.", "CONFLICT");
+  }
   if (!quote.items.length) {
     throw new CmsError("The cart is empty.", "CONFLICT");
   }

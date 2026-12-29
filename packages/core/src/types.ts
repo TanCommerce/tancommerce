@@ -12,6 +12,9 @@ import type { StoreDimensionUnit } from "./dimension-unit.ts";
 import type { ProductDimensions } from "./shipping-dimensions.ts";
 import type { StoreWeightUnit } from "./weight-unit.ts";
 import type { CheckoutShippingTaxClass } from "./shipping-tax-class.ts";
+import type { JsonValue } from "@tanstack/cms-core/definition";
+
+export type CommerceItemConfiguration = Record<string, JsonValue>;
 
 export type ProductType = "simple" | "variable" | "subscription" | "digital" | "bundle" | "grouped";
 
@@ -50,6 +53,22 @@ export type CartItem = {
   /** Snapshot unit price in minor units at add-to-cart; re-priced at checkout. */
   unitAmount: number;
   currency: string;
+  /** Extension-owned, validated shopper selections. */
+  configuration?: CommerceItemConfiguration;
+  /** Server-derived adjustment to the entire line in currency minor units. */
+  lineAdjustment?: number;
+  /** Configuration revisions used to price this line. */
+  pricingVersions?: Array<[string, string]>;
+};
+
+export type CommerceItemPricingExtension = {
+  id: string;
+  lockForCheckout?: (transaction: StorageOps) => Promise<void>;
+  resolve(input: {
+    item: Readonly<CartItem>;
+    configuration: unknown;
+    transaction?: StorageOps;
+  }): Promise<{ adjustment: number; configuration?: JsonValue; version: string }>;
 };
 
 /** Shopper-supplied location for host-owned checkout destination and tax policy. */
@@ -1212,6 +1231,7 @@ export type TanCommerceOptions = {
   orderShipping?: OrderShippingConfig;
   abandonedCart?: AbandonedCartOptions;
   validationExtensions?: Array<CommerceValidationExtension>;
+  itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   marketplaceAudit?: MarketplaceAuditConfig;
   marketplaceFulfillment?: MarketplaceFulfillmentConfig;

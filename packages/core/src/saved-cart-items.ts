@@ -5,6 +5,7 @@ import { z } from "zod";
 import { cartCollection, savedCartItemsCollection } from "./collections/index.ts";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
+import { itemConfigurationSchema, priceConfiguredItem } from "./item-pricing.ts";
 import { requireAccountShopper } from "./shopper-account.ts";
 import { validateCommerce } from "./validation.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
@@ -16,6 +17,7 @@ const entrySchema = z.strictObject({
   productId: idSchema,
   quantity: z.int().positive().safe(),
   attributeTermIds: variationTermIdsSchema.optional(),
+  configuration: itemConfigurationSchema.optional(),
 });
 const entriesSchema = z
   .array(entrySchema)
@@ -67,6 +69,7 @@ async function changeSavedCartItem(
   action: "save" | "restore" | "remove",
   request: Request,
   extensions?: TanCommerceOptions["validationExtensions"],
+  pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
 ) {
   const storage = await getCheckoutStorage();
   const cart = await readOwnedCart(name, owner);
@@ -83,8 +86,9 @@ async function changeSavedCartItem(
     const previous = entries[savedIndex];
     if (
       previous &&
-      JSON.stringify(previous.attributeTermIds ?? []) !==
-        JSON.stringify(item.attributeTermIds ?? [])
+      (JSON.stringify(previous.attributeTermIds ?? []) !==
+        JSON.stringify(item.attributeTermIds ?? []) ||
+        JSON.stringify(previous.configuration ?? {}) !== JSON.stringify(item.configuration ?? {}))
     ) {
       throw new CmsError("The saved variation has a different selection.", "CONFLICT");
     }
@@ -97,6 +101,7 @@ async function changeSavedCartItem(
       productId: item.productId,
       quantity,
       ...(item.attributeTermIds ? { attributeTermIds: item.attributeTermIds } : null),
+      ...(item.configuration ? { configuration: item.configuration } : null),
     };
     if (savedIndex < 0) {
       entries.push(entry);
@@ -113,8 +118,10 @@ async function changeSavedCartItem(
       const existing = cartItems[cartIndex];
       if (
         existing &&
-        JSON.stringify(existing.attributeTermIds ?? []) !==
-          JSON.stringify(entry.attributeTermIds ?? [])
+        (JSON.stringify(existing.attributeTermIds ?? []) !==
+          JSON.stringify(entry.attributeTermIds ?? []) ||
+          JSON.stringify(existing.configuration ?? {}) !==
+            JSON.stringify(entry.configuration ?? {}))
       ) {
         throw new CmsError("The cart variation has a different selection.", "CONFLICT");
       }
@@ -136,10 +143,15 @@ async function changeSavedCartItem(
       ) {
         throw new CmsError("This saved item cannot be combined with the cart.", "CONFLICT");
       }
+      const priced = await priceConfiguredItem(
+        selection.item,
+        entry.configuration,
+        pricingExtensions,
+      );
       if (cartIndex < 0) {
-        cartItems.push(selection.item);
+        cartItems.push(priced);
       } else {
-        cartItems[cartIndex] = selection.item;
+        cartItems[cartIndex] = priced;
       }
       await validateCommerce(extensions, "cart", cartItems, request);
     }
@@ -206,6 +218,7 @@ export function savedCartItemOps(
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   extensions?: TanCommerceOptions["validationExtensions"],
+  pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
 ) {
   return [
     defineOp({
@@ -219,7 +232,7 @@ export function savedCartItemOps(
         return exportSavedCartItems(name, owner);
       },
     }),
-    ...savedCartItemMutations(name, resolveOwner, resolveKind, extensions),
+    ...savedCartItemMutations(name, resolveOwner, resolveKind, extensions, pricingExtensions),
   ] as const;
 }
 
@@ -228,6 +241,7 @@ function savedCartItemMutations(
   resolveOwner: ResolveCartOwner,
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   extensions?: TanCommerceOptions["validationExtensions"],
+  pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
 ) {
   const input = z.strictObject({ variantId: idSchema });
   async function change(
@@ -236,7 +250,15 @@ function savedCartItemMutations(
     context: Parameters<typeof requireAccountShopper>[0],
   ) {
     const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
-    return changeSavedCartItem(name, owner, variantId, action, request, extensions);
+    return changeSavedCartItem(
+      name,
+      owner,
+      variantId,
+      action,
+      request,
+      extensions,
+      pricingExtensions,
+    );
   }
   return [
     defineOp({

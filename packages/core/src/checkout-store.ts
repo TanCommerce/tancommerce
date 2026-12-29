@@ -505,6 +505,11 @@ export async function confirmCheckout(
     for (const extension of extensions) {
       await extension.lockForCheckout?.(tx);
     }
+    for (const extension of [...(pricing.itemPricingExtensions ?? [])].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    )) {
+      await extension.lockForCheckout?.(tx);
+    }
     await pricing.marketplace?.lockForCheckout(tx);
     await lockCheckoutCoupons(cart.couponCodes, tx);
     const {

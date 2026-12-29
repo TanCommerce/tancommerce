@@ -10,6 +10,7 @@ import { checkoutDestinationSchema, checkoutShippingStreetSchema } from "./check
 import { STAFF_ROLES } from "./access.ts";
 import type { ResolveCartOwner, StripeCheckoutOptions, TanCommerceOptions } from "./types.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
+import { itemConfigurationSchema } from "./item-pricing.ts";
 import { checkoutRecoveryOps } from "./checkout-recovery-ops.ts";
 import { marketplaceFulfillmentOps } from "./marketplace-fulfillment-ops.ts";
 import { marketplaceRefundOps } from "./marketplace-refund-ops.ts";
@@ -57,6 +58,7 @@ export function createCartOps(
     | "authorizeCheckoutRecovery"
     | "authorizeGlobalMarketplaceRecovery"
     | "validationExtensions"
+    | "itemPricingExtensions"
     | "marketplace"
     | "marketplaceAudit"
     | "marketplaceFulfillment"
@@ -128,6 +130,7 @@ export function createCartOps(
           selections,
           shopper.request,
           options.validationExtensions,
+          options.itemPricingExtensions,
         );
       },
     }),
@@ -146,6 +149,7 @@ export function createCartOps(
           currency,
           shopper.request,
           options.validationExtensions,
+          options.itemPricingExtensions,
         );
       },
     }),
@@ -158,8 +162,12 @@ export function createCartOps(
         variantId: z.string().min(1).max(200),
         quantity: z.int().nonnegative(),
         attributeTermIds: variationTermIdsSchema.optional(),
+        configuration: itemConfigurationSchema.optional(),
       }),
-      async run({ variantId, quantity, attributeTermIds }, { request, actor, session }) {
+      async run(
+        { variantId, quantity, attributeTermIds, configuration },
+        { request, actor, session },
+      ) {
         const { owner, request: shopperRequest } = await requireOwner(request, actor, session);
         const { setCartItem } = await import("./cart-store.ts");
         return setCartItem(
@@ -170,6 +178,8 @@ export function createCartOps(
           shopperRequest,
           options.validationExtensions,
           attributeTermIds,
+          options.itemPricingExtensions,
+          configuration,
         );
       },
     }),
@@ -192,6 +202,7 @@ export function createCartOps(
           resolveAdjustments: stripeCheckout?.resolveAdjustments,
           stripeTax: stripeCheckout?.stripeTax,
           validationExtensions: options.validationExtensions,
+          itemPricingExtensions: options.itemPricingExtensions,
           marketplace: options.marketplace,
         });
       },
@@ -250,6 +261,7 @@ export function createCartOps(
                 request: shopper.request,
                 resolveCouponPricing: stripeCheckout?.resolveCouponPricing,
                 marketplace: options.marketplace,
+                itemPricingExtensions: options.itemPricingExtensions,
               });
             },
           }),
@@ -296,6 +308,7 @@ export function createCartOps(
                   resolveAdjustments: stripeCheckout?.resolveAdjustments,
                   stripeTax: stripeCheckout?.stripeTax,
                   validationExtensions: options.validationExtensions,
+                  itemPricingExtensions: options.itemPricingExtensions,
                   marketplace: options.marketplace,
                 },
                 await options.resolveShopperKind?.(shopper.request),
@@ -402,6 +415,7 @@ export function createCartOps(
                 resolveOwner,
                 options.resolveShopperKind,
                 options.validationExtensions,
+                options.itemPricingExtensions,
               )
             : []),
           ...shopperProductListOps(
@@ -409,6 +423,7 @@ export function createCartOps(
             resolveOwner,
             options.resolveShopperKind,
             options.validationExtensions,
+            options.itemPricingExtensions,
           ),
           ...shopperPrivacyOps(
             name,

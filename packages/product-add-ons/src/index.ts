@@ -1,8 +1,10 @@
 import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
+import { createHash } from "node:crypto";
+import type { CommerceItemPricingExtension } from "tancommerce";
 import { addOnGroupCollection, productAddOnsDefinition } from "./definition.ts";
-import { addOnGroupSchema, applicableAddOnGroups } from "./rules.ts";
+import { addOnGroupSchema, applicableAddOnGroups, resolveAddOns } from "./rules.ts";
 import type { AddOnGroup } from "./rules.ts";
 
 const context = systemContext("Read merchant product add-on configuration");
@@ -102,6 +104,42 @@ export function productAddOnsCms() {
       fieldTypes: [],
     },
   });
+}
+
+/** Register with TanCommerce to validate and reprice add-ons on the server. */
+export function productAddOnsPricing(): CommerceItemPricingExtension {
+  return {
+    id: "product-add-ons",
+    async lockForCheckout(transaction) {
+      if (!transaction.lockCollection) {
+        throw new CmsError("Product add-on checkout requires storage locks.", "NOT_CONFIGURED");
+      }
+      await transaction.lockCollection(addOnGroupCollection.name);
+    },
+    async resolve({ item, configuration }) {
+      const groups = await loadProductAddOnGroups(item.productId);
+      try {
+        const result = resolveAddOns(groups, configuration ?? [], item);
+        return {
+          adjustment: result.adjustment,
+          ...(result.selections.length
+            ? {
+                configuration: result.selections.map(({ groupId, fieldKey, value }) => ({
+                  groupId,
+                  fieldKey,
+                  value,
+                })),
+              }
+            : null),
+          version: createHash("sha256").update(JSON.stringify(groups)).digest("hex"),
+        };
+      } catch {
+        throw new CmsError("Product add-on selections are invalid or unavailable.", "CONFLICT", {
+          reason: "PRODUCT_ADD_ONS_INVALID",
+        });
+      }
+    },
+  };
 }
 
 export {

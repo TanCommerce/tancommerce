@@ -25,6 +25,12 @@ import { parseDigitalDownloadSettings } from "./download-settings.ts";
 import { validCartVariationSelection } from "./variation-cart-selection.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { resolveCatalogVariation } from "./catalog.ts";
+import {
+  itemConfigurationSchema,
+  itemPricingVersionsSchema,
+  priceConfiguredItem,
+} from "./item-pricing.ts";
+import type { CommerceItemConfiguration, CommerceItemPricingExtension } from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -35,6 +41,9 @@ const cartItemsSchema = z.array(
     unitAmount: z.int().nonnegative(),
     currency: z.enum(catalogCurrencies),
     attributeTermIds: variationTermIdsSchema.optional(),
+    configuration: itemConfigurationSchema.optional(),
+    lineAdjustment: z.int().safe().optional(),
+    pricingVersions: itemPricingVersionsSchema.optional(),
   }),
 );
 const productTaxProfileSchema = z.object({
@@ -544,8 +553,17 @@ export async function addGroupedCartItems(
   selections: ReadonlyArray<{ variantId: string; quantity: number }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
-  return addSimpleCartItems(name, owner, { groupId }, selections, request, extensions);
+  return addSimpleCartItems(
+    name,
+    owner,
+    { groupId },
+    selections,
+    request,
+    extensions,
+    pricingExtensions,
+  );
 }
 
 /** Add a resolved simple product using the same cart validation and revision checks as groups. */
@@ -556,6 +574,7 @@ export async function addSimpleProductCartItem(
   variantId: string,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
   return addSimpleCartItems(
     name,
@@ -564,6 +583,7 @@ export async function addSimpleProductCartItem(
     [{ variantId, quantity: 1 }],
     request,
     extensions,
+    pricingExtensions,
   );
 }
 
@@ -575,6 +595,7 @@ export async function addSelectedProductCartItem(
   terms: Array<string>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
   const match = await resolveCatalogVariation(productId, terms);
   if (!match) {
@@ -587,6 +608,7 @@ export async function addSelectedProductCartItem(
     [{ variantId: match.id, quantity: 1 }],
     request,
     extensions,
+    pricingExtensions,
   );
 }
 
@@ -597,6 +619,7 @@ export async function addSimpleProductsCartItems(
   selections: Array<{ productId: string; variantId: string }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
   return addSimpleCartItems(
     name,
@@ -605,6 +628,7 @@ export async function addSimpleProductsCartItems(
     selections.map(({ variantId }) => ({ variantId, quantity: 1 })),
     request,
     extensions,
+    pricingExtensions,
   );
 }
 
@@ -615,6 +639,7 @@ export async function addSelectedProductsCartItems(
   selections: Array<{ productId: string; variantId: string; selectionTerms?: Array<string> }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
   return addSimpleCartItems(
     name,
@@ -623,6 +648,7 @@ export async function addSelectedProductsCartItems(
     selections.map(({ variantId }) => ({ variantId, quantity: 1 })),
     request,
     extensions,
+    pricingExtensions,
   );
 }
 
@@ -636,6 +662,7 @@ async function addSimpleCartItems(
   selections: ReadonlyArray<{ variantId: string; quantity: number }>,
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ) {
   if (
     !selections.length ||
@@ -710,6 +737,11 @@ async function addSimpleCartItems(
         attributeTermIds: match?.requiresSelection ? terms : undefined,
         requestedCurrency: current.selectedCurrency,
       });
+      const priced = await priceConfiguredItem(
+        resolved.item,
+        index >= 0 ? items[index].configuration : undefined,
+        pricingExtensions,
+      );
       const child = await getAs(
         systemContext("Verify simple cart product type", { mode: "live" }),
         {
@@ -749,9 +781,9 @@ async function addSimpleCartItems(
         });
       }
       if (index < 0) {
-        items.push(resolved.item);
+        items.push(priced);
       } else {
-        items[index] = resolved.item;
+        items[index] = priced;
       }
     }
     await validateCommerce(extensions, "cart", items, request);
@@ -808,6 +840,8 @@ export async function setCartItem(
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
   requestedTermIds?: Array<string>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+  requestedConfiguration?: CommerceItemConfiguration,
 ) {
   const id = cartId(name, owner);
 
@@ -856,7 +890,13 @@ export async function setCartItem(
             attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
             requestedCurrency: current.selectedCurrency,
           });
-    const item = selection?.item ?? null;
+    const item = selection
+      ? await priceConfiguredItem(
+          selection.item,
+          requestedConfiguration ?? existing?.configuration,
+          pricingExtensions,
+        )
+      : null;
     const items = current.items.filter((line) => line.variantId !== variantId);
     if (!item && items.length === current.items.length) {
       return await cartView(
@@ -947,19 +987,23 @@ export async function setCartCurrency(
   currency: (typeof catalogCurrencies)[number],
   request: Request,
   extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
 ): Promise<Cart> {
   const id = cartId(name, owner);
   for (let attempt = 0; attempt < 3; attempt++) {
     const current = await readCart(id);
     const items = await Promise.all(
-      current.items.map(
-        async ({ variantId, quantity, attributeTermIds }) =>
+      current.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) =>
+        priceConfiguredItem(
           (
             await loadCatalogSelection(variantId, quantity, {
               attributeTermIds,
               requestedCurrency: currency,
             })
           ).item,
+          configuration,
+          pricingExtensions,
+        ),
       ),
     );
     await validateCommerce(extensions, "cart", items, request);
