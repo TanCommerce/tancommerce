@@ -1,0 +1,38 @@
+# M14 Product Bundles checkout
+
+The [Product Bundles 8.9.2 listing](https://woocommerce.com/products/product-bundles/)
+and [configuration guide](https://woocommerce.com/document/bundles/bundles-configuration/)
+are the public comparison sources recorded on 2026-12-29. The licensed
+release artifact and independent inventory approval remain outstanding.
+
+## Implemented and locally verified
+
+The private `@tancommerce/product-bundles` integration installs pricing and
+validation together through `tancommerce({ cartBundles: productBundlesCheckout() })`.
+The CMS retains private configuration. The host opts into catalog visibility
+and supplies purchase controls. Core rejects direct parent purchases.
+
+| Scenario                                                               | Evidence                                                                                      |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Add a configured bundle, change its price, and confirm                 | The prior quote is rejected and the new total is server-derived.                              |
+| Add a fixed-price parent and individually priced children              | Each line retains its own amount for tax and order accounting.                                |
+| Add a hidden fixed component                                           | Shopper cart, quote and order detail omit it while the private order and inventory retain it. |
+| Repeat a visible variant in multiple components                        | Prices aggregate and the reservation holds the combined quantity.                             |
+| Resize a bundle beyond available stock                                 | The operation fails without replacing the cart.                                               |
+| Submit forged selections or mix hidden and visible uses of one variant | The request fails without modifying the cart.                                                 |
+
+These scenarios run in `packages/core/tests/product-bundle-checkout.test.ts`
+against the CMS HTTP handler and PGlite storage. They provide local evidence
+for the implemented subset, including a zero-total order and stock decrement.
+The [foundation evidence](./m14-product-bundles-foundation.md) records the
+configuration comparison.
+
+## Remaining gates
+
+Standalone and other bundle lines sharing a variant currently conflict. Mixed
+visibility for the same variant, wildcard attribute selections, subscription
+components, tiered discounts and alternate shipping modes remain unsupported.
+The starter needs purchase and whole-bundle editing controls. Verify partial
+refunds, restocking, taxes, shipping and paid settlement with an integrated host
+before publishing this package. Confirm the licensed reference inventory
+before any full extension parity claim.

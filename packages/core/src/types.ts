@@ -57,18 +57,51 @@ export type CartItem = {
   configuration?: CommerceItemConfiguration;
   /** Server-derived adjustment to the entire line in currency minor units. */
   lineAdjustment?: number;
+  /** Server-derived visibility for components retained for stock and fulfillment. */
+  shopperHidden?: true;
   /** Configuration revisions used to price this line. */
   pricingVersions?: Array<[string, string]>;
 };
 
+/** An opt-in bundle integration. Its pricing and validation are always installed together. */
+export type CommerceCartBundleExtension = {
+  id: string;
+  pricing: CommerceItemPricingExtension;
+  validation: CommerceValidationExtension;
+  resolve(input: {
+    productId: string;
+    quantity: number;
+    selection: JsonValue;
+  }): Promise<
+    Array<{ variantId: string; quantity: number; configuration: CommerceItemConfiguration }>
+  >;
+  groupKey(configuration: JsonValue): string;
+  /** Reconstruct a validated bundle request from a server-owned cart line. */
+  resize(
+    configuration: JsonValue,
+    quantity: number,
+  ): {
+    productId: string;
+    quantity: number;
+    selection: JsonValue;
+  };
+};
+
 export type CommerceItemPricingExtension = {
   id: string;
+  /** Permit bundle parents only when this extension owns their configuration. */
+  allowBundleParent?: boolean;
   lockForCheckout?: (transaction: StorageOps) => Promise<void>;
   resolve(input: {
     item: Readonly<CartItem>;
     configuration: unknown;
     transaction?: StorageOps;
-  }): Promise<{ adjustment: number; configuration?: JsonValue; version: string }>;
+  }): Promise<{
+    adjustment: number;
+    configuration?: JsonValue;
+    version: string;
+    shopperHidden?: true;
+  }>;
 };
 
 /** Shopper-supplied location for host-owned checkout destination and tax policy. */
@@ -1235,6 +1268,7 @@ export type TanCommerceOptions = {
   operatorStatus?: CommerceOperatorStatusOptions;
   orderShipping?: OrderShippingConfig;
   abandonedCart?: AbandonedCartOptions;
+  cartBundles?: CommerceCartBundleExtension;
   validationExtensions?: Array<CommerceValidationExtension>;
   itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;

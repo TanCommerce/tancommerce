@@ -1,0 +1,420 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createCmsApiHandler } from "@tanstack/cms-api/http";
+import { defineCms } from "@tanstack/cms-core";
+import { defineCmsDefinition } from "@tanstack/cms-core/definition";
+import { closeStore, commitDocument, getAs, systemContext } from "@tanstack/cms-core/server";
+import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
+import { afterEach, expect, it } from "vite-plus/test";
+import { z } from "zod";
+import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
+import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
+import {
+  productBundlesCheckout,
+  productBundlesCms,
+  productBundlesDefinition,
+} from "../../product-bundles/src/index.ts";
+
+let dataDir: string | undefined;
+afterEach(async () => {
+  await closeStore();
+  if (dataDir) {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+const definition = {
+  title: "Gift settings",
+  productId: "gift",
+  currency: "USD",
+  baseAmount: 0,
+  minItems: 2,
+  maxItems: 2,
+  components: [
+    {
+      key: "cup",
+      productId: "cup",
+      variantIds: ["cup-v"],
+      min: 1,
+      max: 1,
+      defaultQuantity: 1,
+      pricedIndividually: true,
+      discountBps: 1000,
+    },
+    {
+      key: "plate",
+      productId: "plate",
+      variantIds: ["plate-v"],
+      min: 1,
+      max: 1,
+      defaultQuantity: 1,
+      pricedIndividually: true,
+    },
+  ],
+};
+const selection = [
+  { key: "cup", variantId: "cup-v", quantity: 1 },
+  { key: "plate", variantId: "plate-v", quantity: 1 },
+];
+
+async function setup() {
+  dataDir = await mkdtemp(join(tmpdir(), "tancommerce-bundle-checkout-"));
+  const commerce = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [commerce, productBundlesDefinition] }),
+    {
+      blockTypes: [],
+      dataDir,
+      storage: createPgliteStorage,
+      auth: { getUser: () => null },
+      events: { dispatch: "manual" },
+      plugins: [
+        tancommerce({
+          definition: commerce,
+          resolveCartOwner: () => "shopper",
+          resolveShopperKind: () => "account",
+          cartBundles: productBundlesCheckout(),
+        }),
+        productBundlesCms(),
+      ],
+    },
+  );
+  for (const [product, type] of [
+    ["gift", "bundle"],
+    ["cup", "simple"],
+    ["plate", "simple"],
+  ]) {
+    await commitDocument("product", product, {
+      title: product,
+      productType: type,
+      published: true,
+    });
+  }
+  for (const [product, priceCents] of [
+    ["gift", 0],
+    ["cup", 1000],
+    ["plate", 500],
+  ] as const) {
+    await commitDocument("product_variant", product + "-v", {
+      product,
+      sku: product,
+      currency: "USD",
+      priceCents,
+      inventory: 10,
+      published: true,
+    });
+  }
+  await commitDocument("product_bundle", "gift-config", definition);
+}
+
+async function op(name: string, input: object, method: "GET" | "POST") {
+  const url = new URL("https://shop.example/api/cms/v1/ops/" + name);
+  if (method === "GET") {
+    url.searchParams.set("input", JSON.stringify(input));
+  }
+  return createCmsApiHandler()(
+    new Request(
+      url,
+      method === "GET"
+        ? {}
+        : {
+            method,
+            headers: { origin: url.origin, "content-type": "application/json" },
+            body: JSON.stringify(input),
+          },
+    ),
+  );
+}
+const add = () =>
+  op("tancommerceAddCartBundle", { productId: "gift", quantity: 2, selection }, "POST");
+async function quote() {
+  const response = await op("tancommerceGetCheckoutQuote", {}, "GET");
+  expect(response.status).toBe(200);
+  return z
+    .object({
+      result: z.object({
+        version: z.string(),
+        subtotal: z.int(),
+        payableAmount: z.int(),
+        items: z.array(
+          z.object({ variantId: z.string(), quantity: z.int(), lineSubtotal: z.int() }),
+        ),
+      }),
+    })
+    .parse(await response.json()).result;
+}
+const confirm = (quoteVersion: string) =>
+  op("tancommerceConfirmCheckout", { quoteVersion, requestId: randomUUID() }, "POST");
+
+it("adds, reprices, reserves and removes a complete bundle without trusting client amounts", async () => {
+  await setup();
+  expect((await add()).status).toBe(200);
+  expect((await add()).status).toBe(409);
+  const initial = await quote();
+  expect(initial).toMatchObject({
+    subtotal: 2800,
+    payableAmount: 2800,
+    items: [
+      { variantId: "gift-v", quantity: 2, lineSubtotal: 0 },
+      { variantId: "cup-v", quantity: 2, lineSubtotal: 1800 },
+      { variantId: "plate-v", quantity: 2, lineSubtotal: 1000 },
+    ],
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "cup-v", quantity: 0 }, "POST")).status,
+  ).toBe(409);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [{ ...definition.components[0], discountBps: 2000 }, definition.components[1]],
+  });
+  expect((await confirm(initial.version)).status).toBe(409);
+  const fresh = await quote();
+  expect(fresh.subtotal).toBe(2600);
+  const response = await confirm(fresh.version);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ result: { status: "reserved" } });
+  expect((await op("tancommerceRemoveCartBundle", { variantId: "cup-v" }, "POST")).status).toBe(
+    200,
+  );
+});
+
+it("rejects incomplete and forged bundle selections", async () => {
+  await setup();
+  expect(
+    (
+      await op(
+        "tancommerceAddCartBundle",
+        { productId: "gift", quantity: 1, selection: selection.slice(1) },
+        "POST",
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await op(
+        "tancommerceAddCartBundle",
+        {
+          productId: "gift",
+          quantity: 1,
+          selection: [{ ...selection[0], price: 1 }, selection[1]],
+        },
+        "POST",
+      )
+    ).status,
+  ).toBe(409);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [
+      { ...definition.components[0], visible: false, pricedIndividually: false, discountBps: 0 },
+      definition.components[1],
+    ],
+  });
+  expect((await add()).status).toBe(409);
+  const cart = await op("tancommerceGetCart", {}, "GET");
+  expect(await cart.json()).toMatchObject({ result: { items: [] } });
+});
+
+it("completes a zero-total bundle and preserves component configuration in the order", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: definition.components.map((component) => ({
+      ...component,
+      discountBps: 10_000,
+    })),
+  });
+  expect((await add()).status).toBe(200);
+  const current = await quote();
+  expect(current.payableAmount).toBe(0);
+  const response = await confirm(current.version);
+  expect(response.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await response.json()).result;
+  const ctx = systemContext("Verify bundle order");
+  const order = await getAs(ctx, { collection: "order", id: result.id });
+  expect(order?.doc.items).toMatchObject([
+    {
+      variantId: "gift-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "$parent" } },
+    },
+    {
+      variantId: "cup-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "cup" } },
+    },
+    {
+      variantId: "plate-v",
+      quantity: 2,
+      configuration: { "product-bundles": { productId: "gift", key: "plate" } },
+    },
+  ]);
+  expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(8);
+  expect((await getAs(ctx, { collection: "product_variant", id: "plate-v" }))?.doc.inventory).toBe(
+    8,
+  );
+}, 30_000);
+
+it("preserves a fixed parent price separately from individually priced children", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", { ...definition, baseAmount: 100 });
+  expect((await add()).status).toBe(200);
+  const result = await quote();
+  expect(result).toMatchObject({
+    subtotal: 3000,
+    payableAmount: 3000,
+    items: [
+      { variantId: "gift-v", quantity: 2, lineSubtotal: 200 },
+      { variantId: "cup-v", quantity: 2, lineSubtotal: 1800 },
+      { variantId: "plate-v", quantity: 2, lineSubtotal: 1000 },
+    ],
+  });
+  expect((await confirm(result.version)).status).toBe(200);
+});
+
+it("reserves hidden fixed components without exposing them to shoppers", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    baseAmount: 0,
+    components: [
+      { ...definition.components[0], visible: false, pricedIndividually: false, discountBps: 0 },
+      { ...definition.components[1], discountBps: 10_000 },
+    ],
+  });
+  const response = await op(
+    "tancommerceAddCartBundle",
+    { productId: "gift", quantity: 2, selection: [selection[1]] },
+    "POST",
+  );
+  expect(response.status).toBe(200);
+  expect(JSON.stringify(await response.json())).not.toContain("cup-v");
+  const cart = await op("tancommerceGetCart", {}, "GET");
+  expect(JSON.stringify(await cart.json())).not.toContain("cup-v");
+  const current = await quote();
+  expect(current.items.map(({ variantId }) => variantId)).toEqual(["gift-v", "plate-v"]);
+  const confirmed = await confirm(current.version);
+  expect(confirmed.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("completed") }) })
+    .parse(await confirmed.json()).result;
+  const ctx = systemContext("Verify hidden bundle stock and order");
+  const order = await getAs(ctx, { collection: "order", id: result.id });
+  expect(order?.doc.items).toMatchObject([
+    { variantId: "gift-v" },
+    { variantId: "cup-v", shopperHidden: true, quantity: 2 },
+    { variantId: "plate-v" },
+  ]);
+  expect((await getAs(ctx, { collection: "product_variant", id: "cup-v" }))?.doc.inventory).toBe(8);
+  const detail = await op("tancommerceGetMyOrder", { orderId: result.id }, "GET");
+  expect(detail.status).toBe(200);
+  expect(JSON.stringify(await detail.json())).not.toContain("cup-v");
+}, 30_000);
+
+it("exposes bundle catalog entries only to hosts that opt in", async () => {
+  await setup();
+  expect(await readCatalogProduct("gift")).toBeNull();
+  expect((await readCatalog()).some(({ id }) => id === "gift")).toBe(false);
+  expect(await readCatalogProduct("gift", { includeBundles: true })).toMatchObject({
+    id: "gift",
+    productType: "bundle",
+  });
+  expect((await browseCatalog({ page: 1, includeBundles: true })).items).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: "gift", productType: "bundle" })]),
+  );
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "gift-v", quantity: 1 }, "POST")).status,
+  ).toBe(404);
+}, 30_000);
+
+it("combines repeated variants without losing component prices or stock", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    minItems: 3,
+    maxItems: 3,
+    components: [
+      {
+        ...definition.components[0],
+        key: "cup",
+        pricedIndividually: true,
+        discountBps: 10_000,
+      },
+      { ...definition.components[0], key: "extra" },
+      { ...definition.components[0], key: "third", discountBps: 5000 },
+    ],
+  });
+  const response = await op(
+    "tancommerceAddCartBundle",
+    {
+      productId: "gift",
+      quantity: 2,
+      selection: [
+        selection[0],
+        { key: "extra", variantId: "cup-v", quantity: 1 },
+        { key: "third", variantId: "cup-v", quantity: 1 },
+      ],
+    },
+    "POST",
+  );
+  expect(response.status).toBe(200);
+  await response.json();
+  const current = await quote();
+  expect(current.subtotal).toBe(2800);
+  expect(current.items).toMatchObject([
+    { variantId: "gift-v", quantity: 2, lineSubtotal: 0 },
+    { variantId: "cup-v", quantity: 6, lineSubtotal: 2800 },
+  ]);
+  const confirmationResponse = await confirm(current.version);
+  expect(confirmationResponse.status).toBe(200);
+  const result = z
+    .object({ result: z.object({ id: z.string(), status: z.literal("reserved") }) })
+    .parse(await confirmationResponse.json()).result;
+  const ctx = systemContext("Verify aggregated bundle inventory");
+  const attempt = await getAs(ctx, { collection: "checkout_attempt", id: result.id });
+  expect(attempt?.doc.stockReservations).toEqual(
+    expect.arrayContaining([expect.objectContaining({ variantId: "cup-v", reservedQuantity: 6 })]),
+  );
+}, 30_000);
+
+const resize = (quantity: number) =>
+  op("tancommerceSetCartBundleQuantity", { variantId: "cup-v", quantity }, "POST");
+
+it("resizes the complete bundle atomically and preserves the cart on failure", async () => {
+  await setup();
+  expect((await add()).status).toBe(200);
+  const initial = await quote();
+  expect((await resize(3)).status).toBe(200);
+  const updated = await quote();
+  expect(updated.subtotal).toBe(4200);
+  expect(updated.items.map(({ quantity }) => quantity)).toEqual([3, 3, 3]);
+  expect((await confirm(initial.version)).status).toBe(409);
+  expect((await resize(1000)).status).toBe(409);
+  expect(await quote()).toMatchObject(updated);
+}, 30_000);
+
+it("rejects a variant shared by hidden and visible bundle components", async () => {
+  await setup();
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    components: [
+      ...definition.components,
+      {
+        ...definition.components[0],
+        key: "secret",
+        visible: false,
+        pricedIndividually: false,
+        discountBps: 0,
+      },
+    ],
+    minItems: 3,
+    maxItems: 3,
+  });
+  expect((await add()).status).toBe(409);
+  expect(await (await op("tancommerceGetCart", {}, "GET")).json()).toMatchObject({
+    result: { items: [] },
+  });
+}, 30_000);

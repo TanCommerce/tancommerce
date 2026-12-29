@@ -79,6 +79,7 @@ export function createTancommerceRuntime(
     abandonedCart?: TanCommerceOptions["abandonedCart"];
     guestOrderRecovery?: TanCommerceOptions["guestOrderRecovery"];
     orderWithdrawal?: TanCommerceOptions["orderWithdrawal"];
+    cartBundles?: TanCommerceOptions["cartBundles"];
     validationExtensions?: TanCommerceOptions["validationExtensions"];
     itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"];
     marketplace?: TanCommerceOptions["marketplace"];

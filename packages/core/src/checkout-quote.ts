@@ -3,13 +3,14 @@ import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { pickupDetailsSchema } from "./shipping-pickup.ts";
 import { optionalWeightShippingRateSchema, weightShippingAmount } from "./weight-shipping-rate.ts";
 import { createHash } from "node:crypto";
+import { shopperQuote } from "./shopper-quote.ts";
 import { CmsError } from "@tanstack/cms-core";
 import { getStorage } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { itemLineSubtotal, priceConfiguredItem } from "./item-pricing.ts";
 import type { CommerceItemPricingExtension } from "./types.ts";
 import { z } from "zod";
-import { cartId, loadCatalogSelection, readOwnedCart } from "./cart-store.ts";
+import { cartId, loadConfiguredCatalogSelection, readOwnedCart } from "./cart-store.ts";
 import {
   catalogCurrencies,
   shippingClassCollection,
@@ -522,7 +523,7 @@ export async function getCheckoutQuote(
   await getCheckoutStorage();
   const cart = await readOwnedCart(name, owner);
   const { quote } = await priceCheckoutCart(name, owner, cart, pricing);
-  return quote;
+  return shopperQuote(quote);
 }
 
 export async function priceCheckoutCart(
@@ -553,12 +554,18 @@ export async function priceCheckoutCart(
   const stockSettings = await loadStoreStockAlertSettings(transaction);
   const selections = await Promise.all(
     cart.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) => {
-      const selection = await loadCatalogSelection(variantId, quantity, {
-        outOfStockThreshold: stockSettings.outOfStockThreshold,
-        transaction,
-        attributeTermIds,
-        requestedCurrency: cart.selectedCurrency,
-      });
+      const selection = await loadConfiguredCatalogSelection(
+        variantId,
+        quantity,
+        {
+          outOfStockThreshold: stockSettings.outOfStockThreshold,
+          transaction,
+          attributeTermIds,
+          requestedCurrency: cart.selectedCurrency,
+        },
+        configuration,
+        itemPricingExtensions,
+      );
       return {
         ...selection,
         item: await priceConfiguredItem(

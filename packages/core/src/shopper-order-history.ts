@@ -46,6 +46,7 @@ const orderLineSchema = z
     productId: z.string().min(1).max(256),
     variantId: z.string().min(1).max(256),
     attributeTermIds: variationTermIdsSchema.optional(),
+    shopperHidden: z.literal(true).optional(),
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
     unitAmount: z.int().nonnegative().safe(),
@@ -97,8 +98,10 @@ function parseOrder(orderId: string, value: unknown): ShopperOrderDetail {
     fulfillmentStatus: data.fulfillmentStatus,
     amount: data.amount,
     currency: data.currency,
-    itemCount: data.items.length,
-    items: data.items.map((item) => ({ ...item })),
+    itemCount: data.items.filter((item) => !item.shopperHidden).length,
+    items: data.items
+      .filter((item) => !item.shopperHidden)
+      .map(({ shopperHidden: _hidden, ...item }) => item),
     ...readShopperDelivery(data),
   };
 }

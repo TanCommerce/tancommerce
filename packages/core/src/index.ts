@@ -75,7 +75,18 @@ import type {
   recoverFlutterwaveMarketplaceOrders as recoverFlutterwaveMovements,
 } from "./marketplace-flutterwave-movement.ts";
 
-export function tancommerce(options: TanCommerceOptions = {}) {
+export function tancommerce(inputOptions: TanCommerceOptions = {}) {
+  const bundles = inputOptions.cartBundles;
+  if (bundles && (bundles.id !== bundles.pricing.id || bundles.id !== bundles.validation.id)) {
+    throw new Error("Bundle pricing and validation must share the bundle extension ID.");
+  }
+  const options: TanCommerceOptions = bundles
+    ? {
+        ...inputOptions,
+        validationExtensions: [...(inputOptions.validationExtensions ?? []), bundles.validation],
+        itemPricingExtensions: [...(inputOptions.itemPricingExtensions ?? []), bundles.pricing],
+      }
+    : inputOptions;
   const definition =
     options.definition ??
     (options.id ? createTancommerceDefinition({ id: options.id }) : tancommerceDefinition);
@@ -264,6 +275,7 @@ export function tancommerce(options: TanCommerceOptions = {}) {
         orderWithdrawal: options.orderWithdrawal,
         reviewRequests: options.reviewRequests,
         stockNotifications: options.stockNotifications,
+        cartBundles: options.cartBundles,
         validationExtensions: options.validationExtensions,
         itemPricingExtensions: options.itemPricingExtensions,
         marketplace: options.marketplace,
@@ -924,3 +936,5 @@ export { buildUcpDiscoveryProfile } from "./ucp-discovery.ts";
 
 export type { ManagedWebhooksOptions, ManagedWebhookTopic } from "./managed-webhooks.ts";
 export type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
+
+export type { CommerceCartBundleExtension } from "./types.ts";

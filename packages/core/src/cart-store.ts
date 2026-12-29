@@ -7,6 +7,7 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, getAs, isCmsError, systemContext } from "@tanstack/cms-core/server";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import type { JsonValue } from "@tanstack/cms-core/definition";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { resolveVariationStock } from "./variation-stock.ts";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
@@ -30,7 +31,11 @@ import {
   itemPricingVersionsSchema,
   priceConfiguredItem,
 } from "./item-pricing.ts";
-import type { CommerceItemConfiguration, CommerceItemPricingExtension } from "./types.ts";
+import type {
+  CommerceCartBundleExtension,
+  CommerceItemConfiguration,
+  CommerceItemPricingExtension,
+} from "./types.ts";
 
 const context = systemContext("access the cart of a verified TanCommerce shopper");
 const cartItemsSchema = z.array(
@@ -44,6 +49,7 @@ const cartItemsSchema = z.array(
     configuration: itemConfigurationSchema.optional(),
     lineAdjustment: z.int().safe().optional(),
     pricingVersions: itemPricingVersionsSchema.optional(),
+    shopperHidden: z.literal(true).optional(),
   }),
 );
 const productTaxProfileSchema = z.object({
@@ -248,7 +254,7 @@ async function cartView(
       : item;
   });
   return {
-    items: shopperItems,
+    items: shopperItems.filter((item) => !item.shopperHidden),
     currency: selectedCurrency ?? shopperItems[0]?.currency ?? null,
     ...(couponCodes.length > 0
       ? { couponCode: couponCodes[0], couponCodes: [...couponCodes] }
@@ -267,6 +273,7 @@ export async function loadCatalogSelection(
     transaction?: StorageOps;
     attributeTermIds?: Array<string>;
     requestedCurrency?: string;
+    allowBundleParent?: boolean;
   } = {},
 ): Promise<{
   item: CartItem;
@@ -349,7 +356,7 @@ export async function loadCatalogSelection(
     product.doc.published !== true ||
     product.doc.productType === "external" ||
     product.doc.productType === "grouped" ||
-    product.doc.productType === "bundle" ||
+    (product.doc.productType === "bundle" && !options.allowBundleParent) ||
     record?.doc.published !== true
   ) {
     throw new CmsError("Product variant not found.", "NOT_FOUND");
@@ -413,13 +420,15 @@ export async function loadCatalogSelection(
     throw new CmsError("Product download configuration could not be read.", "INTERNAL");
   }
   const downloadSettings =
-    product.doc.productType === "variable" || variantDownloads.files.length > 0
-      ? variantDownloads
-      : productDownloads;
+    product.doc.productType === "bundle"
+      ? { files: [], downloadLimit: 0, expiryDays: 0 }
+      : product.doc.productType === "variable" || variantDownloads.files.length > 0
+        ? variantDownloads
+        : productDownloads;
   // Keep legacy digital products virtual. Simple products use their product flag, while variable
   // products use the WooCommerce per-variation virtual flag.
   const requiresShipping =
-    product.doc.productType === "digital"
+    product.doc.productType === "digital" || product.doc.productType === "bundle"
       ? false
       : product.doc.productType === "variable"
         ? variantVirtual.data !== true
@@ -547,6 +556,215 @@ export async function updateCartCoupons(
 }
 
 /** Add selected simple children of a published group in one revision-checked cart write. */
+/** Resolve a bundle parent only when a registered pricing extension owns its configuration. */
+export function loadConfiguredCatalogSelection(
+  variantId: string,
+  quantity: number,
+  options: Parameters<typeof loadCatalogSelection>[2],
+  configuration: unknown,
+  extensions?: ReadonlyArray<CommerceItemPricingExtension>,
+) {
+  const parsed = itemConfigurationSchema.safeParse(configuration ?? {});
+  const allowBundleParent =
+    parsed.success &&
+    (extensions ?? []).some(
+      (extension) => extension.allowBundleParent && parsed.data[extension.id] !== undefined,
+    );
+  return loadCatalogSelection(variantId, quantity, { ...options, allowBundleParent });
+}
+
+/** Persist a complete cart revision while retaining checkout preferences. */
+async function commitCartItems(
+  id: string,
+  current: Awaited<ReturnType<typeof readCart>>,
+  items: Array<CartItem>,
+) {
+  await commitDocument(
+    cartCollection.name,
+    id,
+    {
+      items,
+      ...(current.couponCodes.length
+        ? { couponCode: current.couponCodes[0], couponCodes: current.couponCodes }
+        : null),
+      ...(current.billingDestination ? { billingDestination: current.billingDestination } : null),
+      ...(current.checkoutDestination
+        ? { checkoutDestination: current.checkoutDestination }
+        : null),
+      ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+      ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
+      published: false,
+    },
+    {
+      actor: "tancommerce-cart",
+      expectedRevision: current.revision,
+      expectedPendingVersion: 0,
+      ctx: context,
+    },
+  );
+}
+
+async function viewUpdatedCart(
+  name: string,
+  owner: string,
+  current: Awaited<ReturnType<typeof readCart>>,
+  items: Array<CartItem>,
+) {
+  return cartView(
+    name,
+    owner,
+    items,
+    current.couponCodes,
+    current.checkoutDestination,
+    current.shippingMethodId,
+    current.billingDestination,
+    current.selectedCurrency,
+  );
+}
+
+/** Resolve and add all bundle components in one revision. Existing variant collisions fail closed. */
+export async function addCartBundle(
+  name: string,
+  owner: string,
+  input: { productId: string; quantity: number; selection: JsonValue },
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+) {
+  return changeCartBundle(name, owner, input, request, bundle, extensions, pricingExtensions);
+}
+
+async function changeCartBundle(
+  name: string,
+  owner: string,
+  input: { productId: string; quantity: number; selection: JsonValue } | undefined,
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+  resize?: { variantId: string; quantity: number },
+) {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    let items = [...current.items];
+    let resolvedInput = input;
+    if (resize) {
+      const configuration = items.find((item) => item.variantId === resize.variantId)
+        ?.configuration?.[bundle.id];
+      if (configuration === undefined) {
+        throw new CmsError("Bundle cart item not found.", "NOT_FOUND");
+      }
+      const key = bundle.groupKey(configuration);
+      items = items.filter((item) => {
+        const value = item.configuration?.[bundle.id];
+        return value === undefined || bundle.groupKey(value) !== key;
+      });
+      resolvedInput = bundle.resize(configuration, resize.quantity);
+    }
+    if (!resolvedInput) {
+      throw new CmsError("Bundle request is invalid.", "INTERNAL");
+    }
+    const lines = await bundle.resolve(resolvedInput);
+    if (
+      !lines.length ||
+      lines.length > 100 ||
+      new Set(lines.map((line) => line.variantId)).size !== lines.length ||
+      lines.some((line) => !Number.isSafeInteger(line.quantity) || line.quantity < 1)
+    ) {
+      throw new CmsError("Bundle components are invalid.", "CONFLICT");
+    }
+    if (lines.some((line) => items.some((item) => item.variantId === line.variantId))) {
+      throw new CmsError("A bundle component already appears in this cart.", "CONFLICT", {
+        reason: "BUNDLE_VARIANT_CONFLICT",
+      });
+    }
+    for (const line of lines) {
+      const selection = await loadConfiguredCatalogSelection(
+        line.variantId,
+        line.quantity,
+        { requestedCurrency: current.selectedCurrency },
+        line.configuration,
+        pricingExtensions,
+      );
+      const item = await priceConfiguredItem(selection.item, line.configuration, pricingExtensions);
+      if (items.some((other) => other.currency !== item.currency)) {
+        throw new CmsError("A cart can only contain one currency.", "CONFLICT");
+      }
+      if (
+        selection.soldIndividually &&
+        items
+          .filter((other) => other.productId === item.productId)
+          .reduce((count, other) => count + other.quantity, item.quantity) > 1
+      ) {
+        throw new CmsError("This product can only be purchased once per order.", "CONFLICT");
+      }
+      items.push(item);
+    }
+    await validateCommerce(extensions, "cart", items, request);
+    try {
+      await commitCartItems(id, current, items);
+      return await viewUpdatedCart(name, owner, current, items);
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
+/** Replace a complete bundle at the requested quantity in one cart revision. */
+export function setCartBundleQuantity(
+  name: string,
+  owner: string,
+  variantId: string,
+  quantity: number,
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+) {
+  return changeCartBundle(name, owner, undefined, request, bundle, extensions, pricingExtensions, {
+    variantId,
+    quantity,
+  });
+}
+
+/** Remove the entire bundle using one of its cart variants as the handle. */
+export async function removeCartBundle(
+  name: string,
+  owner: string,
+  variantId: string,
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+) {
+  const id = cartId(name, owner);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const current = await readCart(id);
+    const configuration = current.items.find((item) => item.variantId === variantId)
+      ?.configuration?.[bundle.id];
+    if (configuration === undefined) {
+      throw new CmsError("Bundle cart item not found.", "NOT_FOUND");
+    }
+    const key = bundle.groupKey(configuration);
+    const items = current.items.filter((item) => {
+      const value = item.configuration?.[bundle.id];
+      return value === undefined || bundle.groupKey(value) !== key;
+    });
+    try {
+      await commitCartItems(id, current, items);
+      return await viewUpdatedCart(name, owner, current, items);
+    } catch (error) {
+      if (!isCmsError(error) || error.code !== "CONFLICT") {
+        throw error;
+      }
+    }
+  }
+  throw new CmsError("The cart changed. Retry the operation.", "CONFLICT");
+}
+
 export async function addGroupedCartItems(
   name: string,
   owner: string,
@@ -843,6 +1061,7 @@ export async function setCartItem(
   requestedTermIds?: Array<string>,
   pricingExtensions?: Array<CommerceItemPricingExtension>,
   requestedConfiguration?: CommerceItemConfiguration,
+  bundle?: CommerceCartBundleExtension,
 ) {
   const id = cartId(name, owner);
 
@@ -850,6 +1069,11 @@ export async function setCartItem(
     const current = await readCart(id);
     const existingIndex = current.items.findIndex((line) => line.variantId === variantId);
     const existing = current.items[existingIndex];
+    if (bundle && existing?.configuration?.[bundle.id] !== undefined) {
+      throw new CmsError("Update or remove the complete bundle.", "CONFLICT", {
+        reason: "BUNDLE_GROUP_REQUIRED",
+      });
+    }
     if (requestedTermIds && quantity > 0) {
       const parsed = variationTermIdsSchema.safeParse(requestedTermIds);
       const resolved =
@@ -887,10 +1111,16 @@ export async function setCartItem(
     const selection =
       quantity === 0
         ? null
-        : await loadCatalogSelection(variantId, quantity, {
-            attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
-            requestedCurrency: current.selectedCurrency,
-          });
+        : await loadConfiguredCatalogSelection(
+            variantId,
+            quantity,
+            {
+              attributeTermIds: requestedTermIds ?? existing?.attributeTermIds,
+              requestedCurrency: current.selectedCurrency,
+            },
+            requestedConfiguration ?? existing?.configuration,
+            pricingExtensions,
+          );
     const item = selection
       ? await priceConfiguredItem(
           selection.item,
@@ -997,10 +1227,16 @@ export async function setCartCurrency(
       current.items.map(async ({ variantId, quantity, attributeTermIds, configuration }) =>
         priceConfiguredItem(
           (
-            await loadCatalogSelection(variantId, quantity, {
-              attributeTermIds,
-              requestedCurrency: currency,
-            })
+            await loadConfiguredCatalogSelection(
+              variantId,
+              quantity,
+              {
+                attributeTermIds,
+                requestedCurrency: currency,
+              },
+              configuration,
+              pricingExtensions,
+            )
           ).item,
           configuration,
           pricingExtensions,

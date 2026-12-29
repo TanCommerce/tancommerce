@@ -70,6 +70,7 @@ async function changeSavedCartItem(
   request: Request,
   extensions?: TanCommerceOptions["validationExtensions"],
   pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
+  bundleId?: string,
 ) {
   const storage = await getCheckoutStorage();
   const cart = await readOwnedCart(name, owner);
@@ -82,6 +83,9 @@ async function changeSavedCartItem(
     const item = cartItems[cartIndex];
     if (!item) {
       throw new CmsError("Cart item is unavailable.", "NOT_FOUND");
+    }
+    if (bundleId && item.configuration?.[bundleId] !== undefined) {
+      throw new CmsError("Save the complete bundle through its integration.", "CONFLICT");
     }
     const previous = entries[savedIndex];
     if (
@@ -219,6 +223,7 @@ export function savedCartItemOps(
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   extensions?: TanCommerceOptions["validationExtensions"],
   pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
+  bundleId?: string,
 ) {
   return [
     defineOp({
@@ -232,7 +237,14 @@ export function savedCartItemOps(
         return exportSavedCartItems(name, owner);
       },
     }),
-    ...savedCartItemMutations(name, resolveOwner, resolveKind, extensions, pricingExtensions),
+    ...savedCartItemMutations(
+      name,
+      resolveOwner,
+      resolveKind,
+      extensions,
+      pricingExtensions,
+      bundleId,
+    ),
   ] as const;
 }
 
@@ -242,6 +254,7 @@ function savedCartItemMutations(
   resolveKind: TanCommerceOptions["resolveShopperKind"],
   extensions?: TanCommerceOptions["validationExtensions"],
   pricingExtensions?: TanCommerceOptions["itemPricingExtensions"],
+  bundleId?: string,
 ) {
   const input = z.strictObject({ variantId: idSchema });
   async function change(
@@ -258,6 +271,7 @@ function savedCartItemMutations(
       request,
       extensions,
       pricingExtensions,
+      bundleId,
     );
   }
   return [
