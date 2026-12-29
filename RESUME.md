@@ -22,6 +22,10 @@ branch protection or force-push shared branches to reduce the PR count.
 Track implemented, locally verified, host or provider verified, merged and
 released behavior separately.
 
+The private Product Bundles integration now has locally verified cart,
+reservation and order behavior. See the [checkout evidence](./docs/woocommerce-parity/m14-product-bundles-checkout.md)
+for the remaining host, refund and licensed-reference gates.
+
 See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)
 for remaining core gaps.
 

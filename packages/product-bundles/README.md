@@ -1,23 +1,54 @@
 # TanCommerce Product Bundles
 
-This package provides bundle configuration and server-side resolution contracts.
-It is currently a foundation. Bundle checkout, stock reservation, shipping,
-refunds and storefront integration are not yet supported. Core rejects direct
-purchase of bundle parents.
+This private workspace package supplies merchant bundle configuration, server-priced
+previews and opt-in cart checkout. It is not published yet.
 
-Register `productBundlesDefinition` and `productBundlesCms()` to manage private
-bundle configurations and read the visible configuration through
-`tancommerceGetProductBundle`. The `tancommerceQuoteProductBundle` operation
-previews the server-priced selection without reserving stock. Hidden fixed components are resolved on the
-server and cannot be submitted by shoppers. Bundle parents remain excluded
-from the public catalog until checkout integration is available. The package
-is private while this work is incomplete.
+## Host integration
 
-`quoteProductBundle` loads live catalog prices and checks available stock for a
-server-side quote. This does not reserve inventory. The host must supply
-catalog-verified variants to `resolveProductBundle` and
-recheck stock atomically before any future checkout integration. Never use
-shopper-supplied prices. The configuration collection is private CMS content.
+Register `productBundlesDefinition` with the CMS definition and
+`productBundlesCms()` with the CMS runtime. Install the matching checkout
+integration on the TanCommerce plugin.
 
-The [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/)
-is the comparison source. Licensed reference verification remains open.
+```ts
+import {
+  productBundlesDefinition,
+  productBundlesCms,
+  productBundlesCheckout,
+} from "@tancommerce/product-bundles";
+import { tancommerce } from "tancommerce";
+
+// Include productBundlesDefinition in defineCmsDefinition({ plugins: [...] }).
+const plugins = [
+  tancommerce({ cart: true, cartBundles: productBundlesCheckout() }),
+  productBundlesCms(),
+];
+```
+
+Configure a published bundle product with exactly one active parent variant and
+a private product bundle document. The host can read bundle catalog entries with
+`readCatalog({ includeBundles: true })` or
+`readCatalogProduct(id, { includeBundles: true })`. Only enable this option
+when the host routes bundle purchases through the bundle operations.
+
+Use `tancommerceGetProductBundle` for the visible configuration and
+`tancommerceQuoteProductBundle` for a server-priced preview. Submit
+`{ productId, quantity, selection: [{ key, variantId, quantity }] }` to
+`tancommerceAddCartBundle`. Use `tancommerceSetCartBundleQuantity` or
+`tancommerceRemoveCartBundle` with a cart variant ID to change the whole
+bundle. Checkout rechecks configuration, prices and stock. The host provides
+shopper authentication, storefront controls and payment configuration.
+
+## Current limits
+
+Hidden fixed components are reserved and retained in private order records.
+Repeated variants with the same visibility are combined for stock and pricing.
+A variant cannot be both visible and hidden within one bundle. A variant
+already in the cart cannot be added again through another bundle or as a
+standalone item. Remove the conflicting item first. Wildcard variations,
+subscription components, tiered discounts, alternate layouts and shipping modes
+need further work. The reference starter does not yet provide bundle purchase
+controls. Partial refunds and restocking require additional host verification.
+
+See the [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/).
+Licensed release inventory and independent acceptance remain open. No full
+extension parity or release claim is made.
