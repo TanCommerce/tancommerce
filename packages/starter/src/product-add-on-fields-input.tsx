@@ -7,6 +7,7 @@ import {
 } from "@tancommerce/product-add-ons/definition";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { ProductAddOnStructuredFields } from "./product-add-on-structured-fields.tsx";
 
 function formatFields(value: JsonValue) {
   return typeof value === "string" ? value : JSON.stringify(value ?? [], null, 2);
@@ -121,16 +122,27 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
 
   return (
     <div className="grid gap-3">
-      <label className="grid gap-1">
-        Field definitions
-        <textarea
-          value={draft}
-          disabled={disabled}
-          rows={8}
-          onChange={(event) => edit(event.currentTarget.value)}
-          className="rounded-md border border-current/30 bg-transparent p-2 font-mono text-xs"
-        />
-      </label>
+      <ProductAddOnStructuredFields
+        value={value ?? []}
+        disabled={disabled}
+        onChange={(next) => {
+          update(next);
+          setDraft(formatFields(next));
+        }}
+      />
+      <details>
+        <summary>Advanced field JSON</summary>
+        <label className="grid gap-1">
+          Field definitions
+          <textarea
+            value={draft}
+            disabled={disabled}
+            rows={8}
+            onChange={(event) => edit(event.currentTarget.value)}
+            className="rounded-md border border-current/30 bg-transparent p-2 font-mono text-xs"
+          />
+        </label>
+      </details>
       {imageOptions.length > 0 && (
         <div className="grid gap-2">
           <label className="grid gap-1">
