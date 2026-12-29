@@ -138,13 +138,15 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
   }
   for (const component of bundle.components) {
     if (!component.visible && component.variantIds?.[0]) {
+      const variantId = component.variantIds[0];
+      const terms = component.fixedAttributeTermIds;
       if (
-        termsByVariant.has(component.variantIds[0]) &&
-        termsByVariant.get(component.variantIds[0])
+        termsByVariant.has(variantId) &&
+        JSON.stringify(termsByVariant.get(variantId) ?? []) !== JSON.stringify(terms ?? [])
       ) {
-        throw new CmsError("A hidden component cannot share a wildcard selection.", "CONFLICT");
+        throw new CmsError("A bundle variant has conflicting selections.", "CONFLICT");
       }
-      termsByVariant.set(component.variantIds[0], undefined);
+      termsByVariant.set(variantId, terms);
     }
   }
   const variants: Array<BundleVariant> = [];

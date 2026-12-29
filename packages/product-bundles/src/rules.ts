@@ -12,6 +12,14 @@ const componentSchema = z
     productId: id,
     /** An omitted list permits any eligible variant of this product. */
     variantIds: z.array(id).min(1).max(100).optional(),
+    /** Published terms for a fixed hidden wildcard variation. */
+    fixedAttributeTermIds: z
+      .array(id)
+      .min(1)
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length)
+      .transform((ids) => [...ids].sort())
+      .optional(),
     min: quantity,
     max: quantity,
     defaultQuantity: quantity,
@@ -24,6 +32,8 @@ const componentSchema = z
       component.min <= component.defaultQuantity &&
       component.defaultQuantity <= component.max &&
       (component.pricedIndividually || component.discountBps === 0) &&
+      (!component.fixedAttributeTermIds ||
+        (!component.visible && component.variantIds?.length === 1)) &&
       (!component.variantIds ||
         new Set(component.variantIds).size === component.variantIds.length) &&
       (component.visible ||
