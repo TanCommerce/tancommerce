@@ -16,7 +16,13 @@ const option = z.object({
     .optional(),
   price: price.optional(),
 });
-const base = { key, label: z.string().min(1).max(200), required: z.boolean() };
+const base = {
+  key,
+  label: z.string().min(1).max(200),
+  titleStyle: z.enum(["label", "heading", "hidden"]).default("label"),
+  description: z.string().max(1000).optional(),
+  required: z.boolean(),
+};
 const field = z.discriminatedUnion("type", [
   z.object({
     ...base,
@@ -31,7 +37,7 @@ const field = z.discriminatedUnion("type", [
     options: z.array(option).max(100),
     defaultOptions: z.array(key).max(100).default([]),
   }),
-  z.object({ key, label: base.label, type: z.literal("heading") }),
+  z.object({ key, label: base.label, description: base.description, type: z.literal("heading") }),
   z.object({
     ...base,
     type: z.literal("customer-price"),

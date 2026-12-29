@@ -82,12 +82,21 @@ it("renders and submits server-priced product options through the storefront", a
         type: "choice",
         required: true,
         display: "radio",
+        titleStyle: "heading",
+        description: "Choose the wrapping for this gift.",
         defaultOption: "yes",
         options: [
           { key: "yes", label: "Box", price: { mode: "flat", amount: 500, currency: "USD" } },
         ],
       },
-      { key: "message", label: "Message", type: "text", maxLength: 100 },
+      {
+        key: "message",
+        label: "Message",
+        type: "text",
+        maxLength: 100,
+        titleStyle: "hidden",
+        description: "<script>plain text</script>",
+      },
       {
         key: "instructions",
         label: "Instructions",
@@ -113,7 +122,7 @@ it("renders and submits server-priced product options through the storefront", a
           { key: "old", label: "Old", hidden: true },
         ],
       },
-      { key: "section", label: "Delivery", type: "heading" },
+      { key: "section", label: "Delivery", type: "heading", description: "Delivery details" },
       { key: "count", label: "Extra quantity", type: "quantity", min: 1, max: 5 },
       {
         key: "contribution",
@@ -149,6 +158,12 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toContain("Design");
   expect(html).toContain("Blue");
   expect(html).toContain('src="/api/media/blue"');
+  expect(html).toContain("Choose the wrapping for this gift.");
+  expect(html).toContain("Delivery details");
+  expect(html).toContain("&lt;script&gt;plain text&lt;/script&gt;");
+  expect(html).not.toContain("<script>plain text</script>");
+  expect(html).toContain('aria-describedby="add-on-description-');
+  expect(html).toMatch(/<label[^>]*class="[^"]*sr-only[^"]*"[^>]*>Message<\/label>/);
   expect(html).toContain('type="date"');
   expect(html).toContain('type="number"');
   expect(html).toContain(">Delivery</h3>");
