@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
+import { taxClassBundleSchema } from "../../packages/core/src/tax-class-transfer-schema.ts";
 import { isAdditionalTaxClassSlug } from "../../packages/core/src/tax-class.ts";
 
 /** Plan class transfer using explicit target shipping tax priority for each slug. */
@@ -51,7 +52,13 @@ export function planWooTaxClasses(snapshot, priorities) {
       diagnostics.push({ slug, error: "unused_priority" });
     }
   }
-  return { bundle: diagnostics.length ? null : { formatVersion: 1, classes }, diagnostics };
+  const bundle = diagnostics.length
+    ? null
+    : taxClassBundleSchema.safeParse({ formatVersion: 1, classes });
+  if (bundle && !bundle.success) {
+    diagnostics.push({ slug: null, error: "invalid_target_bundle" });
+  }
+  return { bundle: bundle?.success ? bundle.data : null, diagnostics };
 }
 
 async function main() {
