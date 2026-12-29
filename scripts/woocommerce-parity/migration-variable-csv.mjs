@@ -325,7 +325,9 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       tax_status: row.get("tax status"),
       tax_class: row.get("tax class"),
       ...parentStock,
-      low_stock_amount: row.get("low stock amount") ? Number(row.get("low stock amount")) : null,
+      low_stock_amount: row.get("low stock amount")
+        ? nonnegativeCell(row.get("low stock amount"))
+        : null,
       virtual: false,
       downloadable: false,
       sold_individually: booleanCell(row.get("sold individually?")),
@@ -354,7 +356,6 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       if (
         data.get("description") ||
         !["", "visible"].includes(data.get("visibility in catalog")) ||
-        !["", "0"].includes(data.get("low stock amount")) ||
         !["", "0"].includes(data.get("sold individually?")) ||
         !["", "0"].includes(data.get("allow customer reviews?")) ||
         !["", row.get("tax status")].includes(data.get("tax status"))
@@ -391,10 +392,14 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
         reject("variation_name");
       }
       const stock = stockFields(data);
-      if (stock.manage_stock === "parent") {
+      if (
+        stock.manage_stock === "parent" ||
+        (parentStock.manage_stock === true && data.get("stock") === "")
+      ) {
         if (parentStock.manage_stock !== true) {
           reject("stock");
         }
+        stock.manage_stock = "parent";
         stock.stock_quantity = parentStock.stock_quantity;
         stock.stock_status = parentStock.stock_status;
         stock.backorders = parentStock.backorders;
@@ -412,6 +417,9 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
           regular_price: data.get("regular price"),
           sale_price: data.get("sale price"),
           ...stock,
+          low_stock_amount: data.get("low stock amount")
+            ? nonnegativeCell(data.get("low stock amount"))
+            : null,
           virtual: types.includes("virtual"),
           downloadable: false,
           menu_order: nonnegativeCell(data.get("position")),

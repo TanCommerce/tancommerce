@@ -9,10 +9,11 @@ import {
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
 
-async function fixture() {
+async function fixture(change = () => {}) {
   const input = JSON.parse(
     await readFile(new URL("./fixtures/variable-catalog.json", import.meta.url), "utf8"),
   );
+  change(input);
   const plan = planWooVariableCatalog(input.source, input.mappings, input.options);
   const product = plan.request.products[0];
   const productId = variableCatalogImportedId(input.options.sourceKey, "product", product.sourceId);
@@ -161,4 +162,16 @@ void test("checks descriptive values and their published ownership", async () =>
   input.targets.products[0].document.descriptiveAttributeTerms = ["cotton"];
   input.targets.terms.at(-1).published = false;
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
+
+void test("compares explicit low-stock overrides and detects changed values", async () => {
+  const input = await fixture((snapshot) => {
+    snapshot.source.products[0].low_stock_amount = 4;
+    snapshot.source.variations[0].data.low_stock_amount = 0;
+  });
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].variants[0].document.lowStockAmount = 1;
+  assert.ok(reconcileVariableCatalog(input).blockers.includes("variant_mismatch"));
+  input.targets.products[0].document.lowStockAmountOverride.amount = 5;
+  assert.ok(reconcileVariableCatalog(input).blockers.includes("product_mismatch"));
 });

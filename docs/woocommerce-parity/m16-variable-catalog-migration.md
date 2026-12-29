@@ -131,3 +131,15 @@ suites passed with both PGlite and a disposable PostgreSQL 17 instance. They
 cover parent SKU persistence, search, retry and collision rejection. The
 planner and reconciliation tests also passed. Host verification remains
 required.
+
+## Low-stock thresholds
+
+The REST and CSV planners preserve explicit product and variation
+`low_stock_amount` values, including zero. An absent or null value inherits
+the native product or store threshold. The CMS operation stores the product
+override and the variation override separately. Reconciliation compares
+both values and rejects unexpected enabled overrides.
+
+The [WooCommerce 11.4.1 threshold lookup](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/wc-stock-functions.php)
+uses the variation value, then the parent value, then the store setting.
+Verify the destination store threshold and notification settings separately.

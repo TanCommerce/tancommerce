@@ -187,3 +187,16 @@ void test("maps visible descriptive attributes separately from variation choices
   f.source.products[0].default_attributes = [{ id: 3, name: "Material", option: "Cotton" }];
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("maps parent and variation low-stock overrides including zero", async () => {
+  const { source, mappings, options } = await fixture();
+  source.products[0].low_stock_amount = 4;
+  source.variations[0].data.low_stock_amount = 0;
+  const plan = planWooVariableCatalog(source, mappings, options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.equal(plan.request.products[0].lowStockAmount, 4);
+  assert.equal(plan.request.products[0].variants[0].lowStockAmount, 0);
+  assert.equal(plan.request.products[0].variants[1].lowStockAmount, undefined);
+  source.variations[0].data.low_stock_amount = -1;
+  assert.equal(planWooVariableCatalog(source, mappings, options).request, null);
+});

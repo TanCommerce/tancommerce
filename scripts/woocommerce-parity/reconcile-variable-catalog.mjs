@@ -65,8 +65,6 @@ const variantExtras = [
   "width",
   "height",
   "weight",
-  "lowStockAmountOverrideEnabled",
-  "lowStockAmount",
 ];
 
 /** Compare a protected, host-observed snapshot with the bounded import projection. */
@@ -174,7 +172,8 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
             row.document.sharedStockEnabled !== false) ||
           (row.document.sharedStockQuantity !== undefined &&
             row.document.sharedStockQuantity !== 0))) ||
-      (row.document.lowStockAmountOverride !== undefined &&
+      (product.lowStockAmount === undefined &&
+        row.document.lowStockAmountOverride !== undefined &&
         row.document.lowStockAmountOverride?.enabled !== false)
     ) {
       block("product_mismatch");
@@ -210,6 +209,10 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
         (!variant.stockSource &&
           actual.document.stockSource !== undefined &&
           actual.document.stockSource !== "variant") ||
+        (variant.lowStockAmount === undefined &&
+          ((actual.document.lowStockAmountOverrideEnabled !== undefined &&
+            actual.document.lowStockAmountOverrideEnabled !== false) ||
+            !empty(actual.document.lowStockAmount))) ||
         variantExtras.some((key) => !empty(actual.document[key]))
       ) {
         block("variant_mismatch");

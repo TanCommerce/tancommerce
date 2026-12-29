@@ -666,3 +666,35 @@ it("imports a Woo variable CSV plan through the authorized CMS operation", async
   });
   expect((await importCatalog({ ...plan.request, apply: true })).status).toBe(200);
 });
+
+it("persists low-stock overrides and preserves zero through retry", async () => {
+  await attributes();
+  const input = fixture();
+  const product = input.products[0];
+  const request = {
+    ...input,
+    products: [
+      {
+        ...product,
+        lowStockAmount: 4,
+        variants: product.variants.map((variant, index) => ({
+          ...variant,
+          ...(index === 0 ? { lowStockAmount: 0 } : null),
+        })),
+      },
+    ],
+    apply: true,
+  };
+  const response = await importCatalog(request);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const result = responseSchema.parse(await response.json()).result;
+  const storage = await getStorage();
+  const mapping = result.mappings[0];
+  expect(
+    (await storage.getDocument("product", mapping.productId))?.doc.lowStockAmountOverride,
+  ).toEqual({ enabled: true, amount: 4 });
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc,
+  ).toMatchObject({ lowStockAmountOverrideEnabled: true, lowStockAmount: 0 });
+  expect((await importCatalog(request)).status).toBe(200);
+});
