@@ -22,8 +22,10 @@ and supplies purchase controls. Core rejects direct parent purchases.
 | Submit forged selections or mix hidden and visible uses of one variant | The request fails without modifying the cart.                                                 |
 
 These scenarios run in `packages/core/tests/product-bundle-checkout.test.ts`
-against the CMS HTTP handler and PGlite storage. They provide local evidence
+against the CMS HTTP handler and PGlite storage. The starter host scenario runs
+in `packages/starter/tests/product-bundles.test.tsx`. These provide local evidence
 for the implemented subset, including a zero-total order and stock decrement.
+The refund allocation test uses the reserved checkout snapshot.
 The [foundation evidence](./m14-product-bundles-foundation.md) records the
 configuration comparison.
 
@@ -32,7 +34,8 @@ configuration comparison.
 Standalone and other bundle lines sharing a variant currently conflict. Mixed
 visibility for the same variant, wildcard attribute selections, subscription
 components, tiered discounts and alternate shipping modes remain unsupported.
-The starter needs purchase and whole-bundle editing controls. Verify partial
-refunds, restocking, taxes, shipping and paid settlement with an integrated host
-before publishing this package. Confirm the licensed reference inventory
+The workspace starter has purchase and whole-bundle editing controls. Generated
+registry starters omit this private integration. Verify paid settlement,
+refund execution and restocking with an integrated host before publishing
+this package. Confirm the licensed reference inventory
 before any full extension parity claim.
