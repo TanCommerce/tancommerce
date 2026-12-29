@@ -157,6 +157,9 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       !matches(
         {
           ...row.document,
+          customsCommodityCode: row.document.customsCommodityCode ?? "",
+          customsCountryOfOrigin: row.document.customsCountryOfOrigin ?? "",
+          customsDescription: row.document.customsDescription ?? "",
           shortDescription: row.document.shortDescription ?? "",
           featured: row.document.featured ?? false,
           purchaseNote: row.document.purchaseNote ?? "",
@@ -209,7 +212,15 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       const variantId = variableCatalogImportedId(options.sourceKey, "variant", variant.sourceId);
       if (
         actual?.variantId !== variantId ||
-        !matches(actual.document, variableCatalogVariantDocument(variant, productId)) ||
+        !matches(
+          {
+            ...actual.document,
+            customsCommodityCode: actual.document.customsCommodityCode ?? "",
+            customsCountryOfOrigin: actual.document.customsCountryOfOrigin ?? "",
+            customsDescription: actual.document.customsDescription ?? "",
+          },
+          variableCatalogVariantDocument(variant, productId),
+        ) ||
         (!variant.mpn && !empty(actual.document.mpn)) ||
         (!variant.gtin && !empty(actual.document.gtin)) ||
         (!variant.purchaseNote && !empty(actual.document.purchaseNote)) ||

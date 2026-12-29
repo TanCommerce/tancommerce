@@ -1,3 +1,4 @@
+import { productCustomsCsvColumns } from "./product-customs.ts";
 import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
@@ -534,6 +535,11 @@ function mergeExistingProduct(
   if (present.has("Purchase note")) {
     doc.purchaseNote = row.purchaseNote ?? "";
   }
+  for (const [column, field] of Object.entries(productCustomsCsvColumns)) {
+    if (present.has(column)) {
+      doc[field] = row[field] ?? "";
+    }
+  }
   if (present.has("Short description")) {
     doc.shortDescription = row.shortDescription ?? "";
   }
@@ -668,6 +674,9 @@ function newProduct(
     catalogVisibility: row.catalogVisibility ?? "visible",
     description: row.description ?? "",
     purchaseNote: row.purchaseNote ?? "",
+    customsCommodityCode: row.customsCommodityCode ?? "",
+    customsCountryOfOrigin: row.customsCountryOfOrigin ?? "",
+    customsDescription: row.customsDescription ?? "",
     shortDescription: row.shortDescription ?? "",
     featured: row.featured ?? false,
     categories,

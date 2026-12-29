@@ -232,3 +232,44 @@ it("blocks spreadsheet formulas without returning unsafe CSV", async () => {
   expect(response.status).toBe(409);
   expect(await response.text()).not.toContain("HYPERLINK");
 });
+
+it("exports raw customs fields for variable parents and variations", async () => {
+  await seed();
+  const storage = await import("@tanstack/cms-core/server");
+  const store = await storage.getStorage();
+  for (const [collection, id, fields] of [
+    [
+      "product",
+      "csv-shirt",
+      {
+        customsCommodityCode: "001234",
+        customsCountryOfOrigin: "NG",
+        customsDescription: "Cotton shirt",
+      },
+    ],
+    [
+      "product_variant",
+      "csv-red-v",
+      {
+        customsCommodityCode: "00123456",
+        customsCountryOfOrigin: "GB",
+        customsDescription: "Red shirt",
+      },
+    ],
+  ] as const) {
+    const doc = await store.getDocument(collection, id);
+    if (!doc) {
+      throw new Error("Missing fixture");
+    }
+    await commitDocument(collection, id, { ...doc.doc, ...fields });
+  }
+  const response = await op("tancommerceExportVariableProductsCsv", {
+    token: staff,
+    input: { productIds: ["csv-shirt"] },
+  });
+  expect(response.status).toBe(200);
+  const result = resultSchema.parse(await response.json()).result;
+  expect(result.unsupported).toEqual([]);
+  expect(result.csv).toContain("00123456");
+  expect(result.csv).toContain("Red shirt");
+});

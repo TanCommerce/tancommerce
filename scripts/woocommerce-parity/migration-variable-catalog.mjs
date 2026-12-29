@@ -1,3 +1,4 @@
+import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
@@ -25,6 +26,9 @@ const variationFields = new Set([
   "mpn",
   "global_unique_id",
   "purchase_note",
+  "customs_commodity_code",
+  "customs_country_of_origin",
+  "customs_description",
   "status",
   "attributes",
   "regular_price",
@@ -300,6 +304,7 @@ function planVariation(row, attributes, parent, currency, timeZone) {
     }
   }
   return {
+    ...wooProductCustoms(variation),
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
@@ -477,6 +482,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         slug: product.slug,
         description: product.description,
         purchaseNote: product.purchase_note ?? "",
+        ...wooProductCustoms(product),
         shortDescription: product.short_description ?? "",
         featured: product.featured ?? false,
         ...(product.sku ? { sku: product.sku } : null),

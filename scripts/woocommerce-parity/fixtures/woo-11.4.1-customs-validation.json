@@ -1,0 +1,62 @@
+[
+  {
+    "field": "customsCommodityCode",
+    "input": " 0012.34-56 ",
+    "expected": "00123456"
+  },
+  {
+    "field": "customsCommodityCode",
+    "input": "12345",
+    "expected": null
+  },
+  {
+    "field": "customsCommodityCode",
+    "input": "１２３４５６",
+    "expected": null
+  },
+  {
+    "field": "customsCountryOfOrigin",
+    "input": " ng ",
+    "expected": "NG"
+  },
+  {
+    "field": "customsCountryOfOrigin",
+    "input": "XK",
+    "expected": "XK"
+  },
+  {
+    "field": "customsCountryOfOrigin",
+    "input": "ZZ",
+    "expected": null
+  },
+  {
+    "field": "customsDescription",
+    "input": "  Café\n beans ",
+    "expected": "Café beans"
+  },
+  {
+    "field": "customsDescription",
+    "input": "shirt 👕",
+    "expected": null
+  },
+  {
+    "field": "customsDescription",
+    "input": "brand ™",
+    "expected": null
+  },
+  {
+    "field": "customsDescription",
+    "input": "<b>shirt</b>",
+    "expected": null
+  },
+  {
+    "field": "customsDescription",
+    "input": "ééééééééééééééééééééééééééééééééééé",
+    "expected": "ééééééééééééééééééééééééééééééééééé"
+  },
+  {
+    "field": "customsDescription",
+    "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "expected": null
+  }
+]
