@@ -13,7 +13,7 @@ The `@tancommerce/product-add-ons` extension owns its private CMS
 configuration, public field projection and server-side selection and price
 resolution. TanStack CMS supplies authoring and authorization. Core owns cart,
 checkout, tax and order persistence. The current implementation supports
-choice, checkbox, text, date and heading fields and rejects invalid, duplicate, hidden or
+choice, checkbox, text, date, quantity and heading fields and rejects invalid, duplicate, hidden or
 missing required selections. Prices use safe integer arithmetic, with percentage
 rounding once per merchandise line. Currency mismatches and negative totals
 fail closed.
@@ -43,3 +43,7 @@ Date and heading behavior follows the [official field descriptions](https://wooc
 The server validates calendar dates and configured bounds and applies any
 configured price. Headings cannot be submitted as selections. Date bounds are
 a TanCommerce contract pending licensed reference comparison.
+
+Quantity fields validate whole-number selections against merchant bounds. Their
+price modes use the purchased product quantity. The exact quantity pricing
+interaction remains subject to licensed reference comparison.
