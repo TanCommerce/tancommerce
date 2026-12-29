@@ -12,6 +12,7 @@ function run(...args) {
 run("run", "--cache", "--filter", "tancommerce", "build");
 // The starter imports the optional add-on plugin while its Vite config is loaded.
 run("run", "--cache", "--filter", "@tancommerce/product-add-ons", "build");
+run("run", "--cache", "--filter", "@tancommerce/product-bundles", "build");
 run(
   "run",
   "--cache",

@@ -214,6 +214,13 @@ export const cms = defineCms(definition, {
 });
 `,
 );
+// The catalog-only template has no private extension dependencies.
+writeFileSync(
+  join(output, "src/bundle-storefront.server.ts"),
+  'import type { StorefrontBundle } from "./bundle-storefront.ts";\n' +
+    "export function storefrontBundlesEnabled() { return false; }\n" +
+    "export async function loadStorefrontBundle(_id: string): Promise<StorefrontBundle | null> { return null; }\n",
+);
 cpSync(join(root, "LICENSE"), join(output, "LICENSE"));
 cpSync(join(starter, ".gitignore"), join(output, "gitignore"));
 cpSync(join(import.meta.dirname, "prepare-cms.mjs"), join(output, "scripts/prepare-cms.mjs"));
@@ -238,7 +245,8 @@ const standalone = {
   dependencies: {
     ...Object.fromEntries(
       Object.entries(manifest.dependencies).filter(
-        ([name]) => name !== "@tancommerce/product-add-ons",
+        ([name]) =>
+          !["@tancommerce/product-add-ons", "@tancommerce/product-bundles"].includes(name),
       ),
     ),
     tancommerce: "0.1.0",
@@ -290,12 +298,16 @@ if (checkoutRenderersSource.includes("ProductAddOnFieldsInput")) {
 writeFileSync(checkoutRenderers, checkoutRenderersSource);
 const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
   .replace(
+    'import { productBundlesCms, productBundlesCheckout } from "@tancommerce/product-bundles";\n',
+    "",
+  )
+  .replace(
     'import {\n  describeProductAddOnOrderLine,\n  productAddOnsCms,\n  productAddOnsPricing,\n} from "@tancommerce/product-add-ons";\n',
     "",
   )
   .replace(
-    '  ...(process.env.TANCOMMERCE_PRODUCT_ADD_ONS === "true"\n    ? { commercePlugins: [productAddOnsCms()], itemPricingExtensions: [productAddOnsPricing()] }\n    : null),\n',
-    "",
+    / {2}\.\.\.\(process\.env\.TANCOMMERCE_PRODUCT_ADD_ONS === "true"[\s\S]*? {2}saveForLater:/,
+    "  saveForLater:",
   )
   .replace(
     "    // Historical orders remain readable when new add-on sales are disabled.\n    describeOrderLine: describeProductAddOnOrderLine,\n",
@@ -303,14 +315,40 @@ const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
   );
 if (
   checkoutCmsSource.includes("@tancommerce/product-add-ons") ||
+  checkoutCmsSource.includes("@tancommerce/product-bundles") ||
   checkoutCmsSource.includes("productAddOnsPricing") ||
   checkoutCmsSource.includes("describeProductAddOnOrderLine")
 ) {
   throw new Error(
-    "Could not remove the workspace-only add-on registration from the checkout template.",
+    "Could not remove the workspace-only extension registrations from the checkout template.",
   );
 }
 writeFileSync(checkoutCms, checkoutCmsSource);
+const checkoutServer = join(checkoutOutput, "src/checkout-server.ts");
+writeFileSync(
+  checkoutServer,
+  readFileSync(checkoutServer, "utf8")
+    .split("\n")
+    .filter(
+      (line) =>
+        !line.includes('cartBundles?: TanCommerceOptions["cartBundles"]') &&
+        !line.includes("cartBundles: options.cartBundles,"),
+    )
+    .join("\n")
+    .replace(
+      / {2}const hasBundlesPlugin = commercePlugins\.some\([\s\S]*? {2}configureProductAddOns\(/,
+      "  configureProductAddOns(",
+    ),
+);
+
+// The registry template does not depend on the private workspace bundle package.
+writeFileSync(
+  join(checkoutOutput, "src/bundle-storefront.server.ts"),
+  'import type { StorefrontBundle } from "./bundle-storefront.ts";\n' +
+    "export function storefrontBundlesEnabled() { return false; }\n" +
+    "export async function loadStorefrontBundle(_id: string): Promise<StorefrontBundle | null> { return null; }\n",
+);
+
 cpSync(join(root, "LICENSE"), join(checkoutOutput, "LICENSE"));
 cpSync(join(starter, ".gitignore"), join(checkoutOutput, "gitignore"));
 cpSync(
@@ -455,10 +493,16 @@ const stableCheckoutServerSource = readFileSync(stableCheckoutServer, "utf8")
       !line.includes("newsletter?: StorefrontNewsletterOptions") &&
       !line.includes("configureNewsletter(origin, options.newsletter)") &&
       !line.includes("stripeCheckoutTax") &&
+      !line.includes('cartBundles?: TanCommerceOptions["cartBundles"]') &&
+      !line.includes("cartBundles: options.cartBundles,") &&
       !line.includes('itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"]') &&
       !line.includes("itemPricingExtensions: options.itemPricingExtensions,"),
   )
   .join("\n")
+  .replace(
+    / {2}const hasBundlesPlugin = commercePlugins\.some\([\s\S]*? {2}configureProductAddOns\(/,
+    "  configureProductAddOns(",
+  )
   .replace(
     'options.itemPricingExtensions?.some((extension) => extension.id === "product-add-ons") === true',
     "false",
