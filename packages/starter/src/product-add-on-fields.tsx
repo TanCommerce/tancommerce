@@ -179,7 +179,25 @@ export function ProductAddOnFields({ groups }: { groups: ProductAddOnGroups }) {
               {field.label}
               {priceLabel(field.price)}
             </FieldLabel>
-            <Input id={id} name={name} required={field.required} maxLength={field.maxLength} />
+            {field.format === "long" ? (
+              <textarea
+                id={id}
+                name={name}
+                required={field.required}
+                maxLength={field.maxLength}
+                placeholder={field.placeholder}
+                className="rounded-md border border-input bg-background p-2 text-foreground"
+              />
+            ) : (
+              <Input
+                id={id}
+                name={name}
+                type={field.restriction === "email" ? "email" : "text"}
+                required={field.required}
+                maxLength={field.maxLength}
+                placeholder={field.placeholder}
+              />
+            )}
           </Field>
         );
       })}

@@ -85,6 +85,14 @@ it("renders and submits server-priced product options through the storefront", a
       },
       { key: "message", label: "Message", type: "text", maxLength: 100 },
       {
+        key: "instructions",
+        label: "Instructions",
+        type: "text",
+        format: "long",
+        placeholder: "Enter instructions",
+      },
+      { key: "email", label: "Contact", type: "text", restriction: "email" },
+      {
         key: "extras",
         label: "Extras",
         type: "checkbox",
@@ -124,6 +132,9 @@ it("renders and submits server-priced product options through the storefront", a
   expect(html).toContain('checked="" value="yes"');
   expect(html).toContain('checked="" value="card"');
   expect(html).not.toContain(">Old<");
+  expect(html).toContain("<textarea");
+  expect(html).toContain('placeholder="Enter instructions"');
+  expect(html).toContain('type="email"');
   expect(html).toContain('type="date"');
   expect(html).toContain('type="number"');
   expect(html).toContain(">Delivery</h3>");

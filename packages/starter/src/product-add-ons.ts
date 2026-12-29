@@ -48,6 +48,9 @@ const field = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("text"),
+    format: z.enum(["short", "long"]).default("short"),
+    restriction: z.enum(["any", "letters", "numbers", "alphanumeric", "email"]).default("any"),
+    placeholder: z.string().max(200).optional(),
     maxLength: z.int().min(1).max(2000),
     price: price.optional(),
   }),
