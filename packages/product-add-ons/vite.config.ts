@@ -5,7 +5,6 @@ export default defineConfig({
     entry: {
       index: "src/index.ts",
       definition: "src/definition.ts",
-      display: "src/price-display.ts",
     },
     deps: { resolveDepSubpath: true },
     dts: { generator: "tsrs" },

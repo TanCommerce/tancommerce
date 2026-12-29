@@ -2,7 +2,7 @@ import { z } from "zod";
 import {
   addOnPriceDisplaySchema,
   formatAddOnDisplayPrice,
-} from "@tancommerce/product-add-ons/display";
+} from "./product-add-on-price-display.ts";
 
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const id = z.string().min(1).max(200);
