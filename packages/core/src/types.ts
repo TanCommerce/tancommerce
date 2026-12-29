@@ -68,12 +68,13 @@ export type CommerceCartBundleExtension = {
   id: string;
   pricing: CommerceItemPricingExtension;
   validation: CommerceValidationExtension;
-  resolve(input: {
-    productId: string;
-    quantity: number;
-    selection: JsonValue;
-  }): Promise<
-    Array<{ variantId: string; quantity: number; configuration: CommerceItemConfiguration }>
+  resolve(input: { productId: string; quantity: number; selection: JsonValue }): Promise<
+    Array<{
+      variantId: string;
+      quantity: number;
+      attributeTermIds?: Array<string>;
+      configuration: CommerceItemConfiguration;
+    }>
   >;
   groupKey(configuration: JsonValue): string;
   /** Reconstruct a validated bundle request from a server-owned cart line. */
