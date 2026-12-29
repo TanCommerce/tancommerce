@@ -183,3 +183,15 @@ it("maps featured products and short descriptions from Woo REST snapshots", () =
   input.products[0].featured = "yes";
   assert.equal(planWooProductCsv(input, options).csv, null);
 });
+
+it("maps purchase notes from Woo REST and rejects oversized notes", () => {
+  const input = snapshot();
+  input.products[0].purchase_note = "Read first\nThen use";
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.rows[0].purchaseNote, "Read first\nThen use");
+  input.products[0].purchase_note = "x".repeat(2001);
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});

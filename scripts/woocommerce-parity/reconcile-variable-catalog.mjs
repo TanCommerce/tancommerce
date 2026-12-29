@@ -159,6 +159,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
           ...row.document,
           shortDescription: row.document.shortDescription ?? "",
           featured: row.document.featured ?? false,
+          purchaseNote: row.document.purchaseNote ?? "",
         },
         variableCatalogProductDocument(product),
       ) ||

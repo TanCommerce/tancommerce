@@ -462,3 +462,27 @@ it("shows only active public fulfillment tracking to the owning shopper", async 
   const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
   expect(foreign.status).toBe(404);
 });
+
+it("shows purchase notes only to the owner of a confirmed order", async () => {
+  const orderId = await createOrder(owner, "TC-PURCHASE-NOTE");
+  const product = await getAs(context, { collection: "product", id: "mug" });
+  if (!product) {
+    throw new Error("Product missing.");
+  }
+  await commitDocument(
+    "product",
+    "mug",
+    { ...product.doc, purchaseNote: "Private instructions" },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(product.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  const owned = await op("tancommerceGetMyOrder", { token: owner, input: { orderId } });
+  expect(owned.status).toBe(200);
+  expect(await owned.json()).toMatchObject({ result: { purchaseNotes: ["Private instructions"] } });
+  const foreign = await op("tancommerceGetMyOrder", { token: otherShopper, input: { orderId } });
+  expect(foreign.status).not.toBe(200);
+  expect(await foreign.text()).not.toContain("Private instructions");
+}, 30_000);

@@ -736,3 +736,47 @@ it("notifies the saved customer when a refund is recorded and skips subsequent l
   expect(attempts[1]).toEqual(attempts[0]);
   expect(accepted.size).toBe(1);
 }, 20_000);
+
+it("delivers current product purchase notes only to the confirmed purchaser and escapes HTML", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      sent.push(message);
+      return { id: "purchase-note-mail" };
+    },
+  });
+  const orderId = await createOrder({ paymentStatus: "paid", email: "purchase@example.test" });
+  const storage = await getStorage();
+  const attempt = await storage.getDocument(checkoutAttemptCollection.name, orderId);
+  const quote = z
+    .object({
+      items: z.array(z.object({ variantId: z.string() })),
+    })
+    .parse(attempt?.doc.quote);
+  const variant = await storage.getDocument("product_variant", quote.items[0].variantId);
+  const productId = z.string().parse(variant?.doc.product);
+  const product = await storage.getDocument("product", productId);
+  if (!product) {
+    throw new Error("Product missing.");
+  }
+  await commitDocument(
+    "product",
+    productId,
+    {
+      ...product.doc,
+      purchaseNote: "Instructions <private> & safe",
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(product.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  await runEventDispatch();
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({
+    to: "purchase@example.test",
+    text: expect.stringContaining("Instructions <private> & safe"),
+    html: expect.stringContaining("Instructions &lt;private&gt; &amp; safe"),
+  });
+}, 30_000);
