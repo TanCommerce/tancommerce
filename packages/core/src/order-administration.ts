@@ -319,6 +319,13 @@ function readOrderFields(
               z.strictObject({
                 label: z.string().min(1).max(200),
                 value: z.string().max(10_000),
+                attachment: z
+                  .strictObject({
+                    extensionId: z.literal("product-add-ons"),
+                    groupId: idSchema,
+                    fieldKey: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
+                  })
+                  .optional(),
               }),
             )
             .max(100)
@@ -889,5 +896,46 @@ export async function markAuthorizedStoreOrderFulfilled(value: {
       },
     );
     return { status: "fulfilled" as const };
+  });
+}
+
+/** Read one extension's stored line data after the host authorizes the order. */
+export async function readAuthorizedOrderLineConfiguration(input: {
+  orderId: string;
+  lineIndex: number;
+  extensionId: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const orderId = idSchema.parse(input.orderId);
+  const lineIndex = z.int().min(0).max(499).parse(input.lineIndex);
+  const extensionId = z.string().min(1).max(100).parse(input.extensionId);
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    const order = await transaction.getDocument(orderCollection.name, orderId);
+    if (!order || order.deletedAt || order.doc.published === true) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    let allowed: boolean;
+    try {
+      allowed = (await input.authorize({ transaction, orderId })) === true;
+    } catch {
+      throw new CmsError("Order authorization is unavailable.", "INTERNAL");
+    }
+    if (!allowed) {
+      throw new CmsError("Order not found.", "NOT_FOUND");
+    }
+    const items = z
+      .array(
+        orderLineSchema.extend({
+          configuration: z.record(z.string(), z.json()).optional(),
+        }),
+      )
+      .max(500)
+      .safeParse(order.doc.items);
+    const item = items.success ? items.data[lineIndex] : undefined;
+    if (!item || item.configuration?.[extensionId] === undefined) {
+      throw new CmsError("Order line not found.", "NOT_FOUND");
+    }
+    return item.configuration[extensionId];
   });
 }

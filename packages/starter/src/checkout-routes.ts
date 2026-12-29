@@ -22,6 +22,7 @@ export const checkoutRoutes = [
   route("/account/addresses", "./account.addresses.tsx"),
   route("/account/orders", "./account.orders.tsx"),
   route("/account/downloads", "./account.downloads.tsx"),
+  route("/admin/order-attachment", "./admin.order-attachment.ts"),
   route("/api/private-download-files", "./api.private-download-files.ts"),
   route("/api/downloads/$grantId", "./api.downloads.$grantId.ts"),
   route("/seller/orders", "./seller.orders.tsx"),

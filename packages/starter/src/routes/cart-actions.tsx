@@ -7,12 +7,14 @@ import { useState } from "react";
 
 export function CartAction({
   variantId,
+  productId,
   showQuantity = false,
   initialQuantity = 1,
   editing = false,
   addOnGroups = [],
 }: {
   variantId: string;
+  productId?: string;
   showQuantity?: boolean;
   initialQuantity?: number;
   editing?: boolean;
@@ -23,6 +25,7 @@ export function CartAction({
   return (
     <form
       method="post"
+      encType="multipart/form-data"
       action="/checkout/cart"
       className="flex flex-wrap items-end gap-3"
       aria-label={editing ? `Update quantity for ${variantId}` : `Add ${variantId} to cart`}
@@ -60,6 +63,7 @@ export function CartAction({
           .finally(() => setBusy(false));
       }}
     >
+      {productId && <input type="hidden" name="productId" value={productId} />}
       {!editing && <ProductAddOnFields groups={addOnGroups} />}
       {showQuantity && (
         <Field className="w-24">

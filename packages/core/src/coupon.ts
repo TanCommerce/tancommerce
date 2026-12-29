@@ -910,6 +910,8 @@ export async function applyCouponToCart(
             selection.item,
             configuration,
             options.itemPricingExtensions,
+            undefined,
+            owner,
           ),
         };
       }),

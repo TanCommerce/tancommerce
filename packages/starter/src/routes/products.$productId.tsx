@@ -270,7 +270,12 @@ function ProductDetail() {
                       ),
                     )}
                     {variant.inStock && addOnGroups !== null && (
-                      <CartAction variantId={variant.id} showQuantity addOnGroups={addOnGroups} />
+                      <CartAction
+                        variantId={variant.id}
+                        productId={product.id}
+                        showQuantity
+                        addOnGroups={addOnGroups}
+                      />
                     )}
                     {variant.inStock && addOnGroups === null && (
                       <p role="status">Product options are unavailable. Please try again.</p>

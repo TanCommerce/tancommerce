@@ -25,8 +25,8 @@ totals when explicitly enabled. Group changes invalidate quotes. Other hosts
 provide their own selection form. Configured marketplace, point-of-sale and UCP handoffs are unsupported
 and reject the operation.
 
-Shopper file uploads, unrestricted HTML descriptions, WooCommerce import and
-extension-specific edge cases remain open. Staff order presentation is covered
+Private shopper file uploads and a safe subset of HTML descriptions are
+covered below. WooCommerce import and extension-specific edge cases remain open. Staff order presentation is covered
 for stored selections as described below. Provider-backed refund verification
 remains open.
 A safe subset of HTML descriptions is covered in
@@ -160,3 +160,59 @@ cover independent display settings, unchanged totals, historical labels,
 forged values and currency precision. The display uses en-US currency
 formatting in the starter. Independent host and licensed-reference verification
 remain open.
+
+## Private file uploads
+
+The [WooCommerce field guide](https://woocommerce.com/document/product-add-ons/#file-upload)
+describes a file upload field. TanCommerce supports JPEG, PNG and PDF uploads,
+with a merchant-selected maximum of up to 5 MiB and the usual optional
+add-on price. Other formats remain unsupported.
+
+The host supplies an `AddOnUploadAdapter` to
+`productAddOnsPricing({ uploads: adapter })`. Its private storage must issue
+cryptographically random 32-byte base64url IDs, keep records and bytes
+immutable, scan files, and return `clean` only after a successful scan.
+Pending and rejected files cannot be purchased. The host owns storage
+security, retention, deletion, scanner operation and request rate limits.
+The adapter must enforce the supplied owner, product, group and field scope.
+The server checks those values, file signatures, allowed MIME types and size
+again during cart changes and checkout. File signatures do not replace scanning.
+
+Use `stageProductAddOnUpload` with the host-authenticated cart owner and the
+submitted file. Never take the owner from a form field. The workspace starter
+supports a host-configured `configureProductAddOnUploadStager` callback in
+`product-add-on-uploads.server.ts`. Configure it alongside the pricing
+extension, passing the same adapter to `stageProductAddOnUpload`. The starter
+bounds multipart bodies to 6 MiB. Deployments should also enforce request and
+rate limits at the host boundary. Without a configured stager, uploads fail
+closed. Generated starters omit the workspace extension.
+
+For the workspace starter, configure both the upload stager and reader in the
+host's server initialization alongside the pricing extension. For example,
+given a host-owned `privateUploads` adapter
+
+```ts
+configureProductAddOnUploadStager((input) =>
+  stageProductAddOnUpload({ ...input, adapter: privateUploads }),
+);
+configureProductAddOnUploadReader((input) =>
+  readAuthorizedProductAddOnUpload({ ...input, adapter: privateUploads }),
+);
+const pricing = productAddOnsPricing({ uploads: privateUploads });
+```
+
+The starter displays authorized download links in order details and serves
+them through its staff-only attachment route. For other hosts, call
+`readAuthorizedProductAddOnUpload` with the order,
+line index, group and field and a host authorization callback. The helper
+checks order access before requesting private bytes through `readForOrder`.
+Serve the result as an attachment with a safely encoded filename,
+`Cache-Control: private, no-store` and `X-Content-Type-Options: nosniff`.
+Do not expose a public storage URL. The starter uses its authorized route when the reader is configured.
+
+[Upload policy tests](../../packages/product-add-ons/tests/uploads.test.ts),
+[CMS checkout and authorization tests](../../packages/core/tests/product-add-on-uploads.test.ts)
+and [starter tests](../../packages/starter/tests/product-add-on-uploads.test.tsx)
+cover scope isolation, rejected files, revocation, repricing, request limits
+and authorized retrieval. A real private storage and scanner integration,
+host authorization and licensed reference verification remain open.

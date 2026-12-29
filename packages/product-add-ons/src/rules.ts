@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { addOnPriceDisplaySchema, formatAddOnDisplayPrice } from "./price-display.ts";
 
+export const addOnUploadMimeTypes = ["image/jpeg", "image/png", "application/pdf"] as const;
+export const addOnUploadId = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const id = z.string().min(1).max(200);
 const price = z.strictObject({
@@ -48,6 +50,20 @@ const field = z.discriminatedUnion("type", [
     label: base.label,
     description: base.description,
     type: z.literal("heading"),
+  }),
+  z.strictObject({
+    ...base,
+    type: z.literal("file"),
+    maxBytes: z
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+    mimeTypes: z
+      .array(z.enum(addOnUploadMimeTypes))
+      .min(1)
+      .max(3)
+      .refine((values) => new Set(values).size === values.length),
+    price: price.optional(),
   }),
   z.strictObject({
     ...base,
@@ -243,6 +259,7 @@ export function resolveAddOns(
   groups: ReadonlyArray<AddOnGroup>,
   input: unknown,
   line: { unitAmount: number; quantity: number; currency: string },
+  verifiedUploads?: ReadonlyMap<string, { id: string; filename: string }>,
 ) {
   const selections = addOnSelectionsSchema.parse(input);
   if (
@@ -284,7 +301,19 @@ export function resolveAddOns(
         }
         continue;
       }
-      if (field.type === "customer-price") {
+      if (field.type === "file") {
+        const upload = verifiedUploads?.get(key);
+        if (!addOnUploadId.safeParse(value).success || !upload || upload.id !== value) {
+          throw new Error("Invalid or unavailable add-on upload.");
+        }
+        adjustment += priceAmount(field.price, line.unitAmount, line.quantity, line.currency);
+        result.push({
+          groupId: group.id,
+          fieldKey: field.key,
+          label: field.label,
+          value: upload.id,
+        });
+      } else if (field.type === "customer-price") {
         if (field.currency !== line.currency) {
           throw new Error("Customer price currency does not match the product.");
         }
@@ -407,6 +436,7 @@ const selectionSnapshotSchema = z
       label: z.string().min(1).max(200).optional(),
       displayValue: z.string().max(21_000).optional(),
       priceDisplay: addOnPriceDisplaySchema.optional(),
+      uploadedFile: z.literal(true).optional(),
     }),
   )
   .max(100);
@@ -425,6 +455,7 @@ export function snapshotAddOnSelections(
     cart: boolean;
     order: boolean;
   },
+  verifiedUploads?: ReadonlyMap<string, { id: string; filename: string }>,
 ) {
   return selectionSnapshotSchema.parse(
     selections.map((selection) => {
@@ -433,13 +464,16 @@ export function snapshotAddOnSelections(
         ?.fields.find((field) => field.key === selection.fieldKey);
       const value = selection.value;
       const displayValue =
-        field && (field.type === "choice" || field.type === "checkbox")
-          ? (Array.isArray(value) ? value : [value])
-              .map((key) => field.options.find((option) => option.key === key)?.label ?? key)
-              .join(", ")
-          : Array.isArray(value)
-            ? value.join(", ")
-            : value;
+        field?.type === "file"
+          ? (verifiedUploads?.get(JSON.stringify([selection.groupId, selection.fieldKey]))
+              ?.filename ?? "Upload unavailable")
+          : field && (field.type === "choice" || field.type === "checkbox")
+            ? (Array.isArray(value) ? value : [value])
+                .map((key) => field.options.find((option) => option.key === key)?.label ?? key)
+                .join(", ")
+            : Array.isArray(value)
+              ? value.join(", ")
+              : value;
       let priceDisplay: z.infer<typeof addOnPriceDisplaySchema> | undefined;
       if (display && (display.cart || display.order) && field) {
         const { unitAmount, quantity, currency } = display.line;
@@ -455,7 +489,12 @@ export function snapshotAddOnSelections(
               currency,
             );
           }
-        } else if (field.type === "text" || field.type === "date" || field.type === "quantity") {
+        } else if (
+          field.type === "text" ||
+          field.type === "date" ||
+          field.type === "quantity" ||
+          field.type === "file"
+        ) {
           amount = priceAmount(field.price, unitAmount, quantity, currency);
         }
         if (amount < BigInt(Number.MIN_SAFE_INTEGER) || amount > BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -476,6 +515,10 @@ export function snapshotAddOnSelections(
         value,
         label: selection.label,
         displayValue,
+        ...(field?.type === "file" &&
+        verifiedUploads?.has(JSON.stringify([selection.groupId, selection.fieldKey]))
+          ? { uploadedFile: true as const }
+          : null),
         ...(priceDisplay ? { priceDisplay } : null),
       };
     }),
@@ -492,11 +535,29 @@ export function describeProductAddOnOrderLine(configuration: unknown) {
   if (!selections.success) {
     return [{ label: "Product add-ons", value: "Details unavailable" }];
   }
-  return selections.data.map(({ fieldKey, label, value, displayValue, priceDisplay }) => {
-    const text = displayValue ?? (Array.isArray(value) ? value.join(", ") : value);
-    return {
-      label: label ?? fieldKey,
-      value: priceDisplay?.order ? text + " (" + formatAddOnDisplayPrice(priceDisplay) + ")" : text,
-    };
-  });
+  return selections.data.map(
+    ({ groupId, fieldKey, label, value, displayValue, priceDisplay, uploadedFile }) => {
+      const text = displayValue ?? (Array.isArray(value) ? value.join(", ") : value);
+      return {
+        label: label ?? fieldKey,
+        value: priceDisplay?.order
+          ? text + " (" + formatAddOnDisplayPrice(priceDisplay) + ")"
+          : text,
+        ...(uploadedFile
+          ? { attachment: { extensionId: "product-add-ons" as const, groupId, fieldKey } }
+          : null),
+      };
+    },
+  );
+}
+
+/** Return an upload reference only from a server-captured file selection. */
+export function purchasedAddOnUpload(value: unknown, groupId: string, fieldKey: string) {
+  const parsed = selectionSnapshotSchema.safeParse(value);
+  const selections = parsed.success ? parsed.data : [];
+  const selection = selections.find(
+    (entry) =>
+      entry.groupId === groupId && entry.fieldKey === fieldKey && entry.uploadedFile === true,
+  );
+  return addOnUploadId.safeParse(selection?.value);
 }

@@ -151,6 +151,8 @@ async function changeSavedCartItem(
         selection.item,
         entry.configuration,
         pricingExtensions,
+        undefined,
+        owner,
       );
       if (cartIndex < 0) {
         cartItems.push(priced);

@@ -44,7 +44,8 @@ The `fields` JSON contains stable field keys, labels and optional required flags
 ]
 ```
 
-Supported field types are `choice`, `checkbox`, `text`, `date`, `quantity`, `customer-price` and `heading`.
+Supported field types are `choice`, `checkbox`, `text`, `date`, `quantity`,
+`customer-price`, `file` and `heading`.
 A date accepts an ISO calendar date and optional `minDate` and `maxDate`
 bounds. A heading groups fields and cannot be selected. Date selections can
 carry a price using the same modes as text. Checkbox values are
@@ -60,7 +61,7 @@ each visible option. The starter uses the CMS media picker to select images.
 Use option labels to identify the choice for shoppers using assistive technology.
 Fields also accept `titleStyle` values `label`, `heading` or `hidden` and an
 optional plain-text `description`. Hidden titles remain accessible to screen
-readers. HTML in descriptions is displayed as text.
+readers. A safe subset of description formatting is rendered in the starter.
 
 The public `tancommerceGetProductAddOns` operation returns applicable fields for
 a published product. On the server, `loadProductAddOnGroups` loads the same
@@ -116,3 +117,24 @@ current merchant configuration. Order administration can register
 `describeProductAddOnOrderLine` as its `describeOrderLine` callback to show
 the purchased labels even after a group is renamed or disabled. Older orders
 without label snapshots display their stored keys and values.
+
+## Private uploads
+
+File fields require a host-owned `AddOnUploadAdapter` passed to
+`productAddOnsPricing({ uploads: adapter })`. Set `maxBytes` up to 5 MiB and
+`mimeTypes` to a nonempty subset of `image/jpeg`, `image/png` and
+`application/pdf`. The adapter must store immutable private files under
+cryptographically random 32-byte base64url IDs and mark only scanned files
+clean. It must enforce owner and product, group and field scope.
+
+Call `stageProductAddOnUpload` with the authenticated cart owner and file.
+The returned ID is the field selection value. Checkout resolves it again for
+the current owner. To retrieve a purchased file, call
+`readAuthorizedProductAddOnUpload` with the order, line index, group, field
+and a host authorization callback. Implement `readForOrder` on the adapter
+to return the private bytes and their immutable record. Serve downloads as
+attachments with private, no-store caching and nosniff headers.
+
+The host owns request limits, scanning, storage lifecycle and authorization.
+See the [parity evidence](../../docs/woocommerce-parity/m14-product-add-ons.md)
+for the workspace starter integration and verification limits.

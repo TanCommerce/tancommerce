@@ -72,6 +72,19 @@ const field = z.discriminatedUnion("type", [
   }),
   z.object({
     ...base,
+    type: z.literal("file"),
+    maxBytes: z
+      .int()
+      .positive()
+      .max(5 * 1024 * 1024),
+    mimeTypes: z
+      .array(z.enum(["image/jpeg", "image/png", "application/pdf"]))
+      .min(1)
+      .max(3),
+    price: price.optional(),
+  }),
+  z.object({
+    ...base,
     type: z.literal("customer-price"),
     currency: z.string().regex(/^[A-Z]{3}$/),
     minAmount: z.int().nonnegative().safe(),
@@ -109,7 +122,7 @@ export const productAddOnGroupsSchema = z
 export type ProductAddOnGroups = z.infer<typeof productAddOnGroupsSchema>;
 
 export function addOnFieldName(
-  type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price",
+  type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price" | "file",
   groupId: string,
   fieldKey: string,
 ) {
@@ -125,7 +138,7 @@ export function parseAddOnForm(form: FormData): Array<{
   const values = new Map<
     string,
     {
-      type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price";
+      type: "choice" | "checkbox" | "text" | "date" | "quantity" | "customer-price" | "file";
       groupId: string;
       fieldKey: string;
       values: Array<string>;
@@ -135,7 +148,9 @@ export function parseAddOnForm(form: FormData): Array<{
     if (!name.startsWith("addOn:")) {
       continue;
     }
-    const match = /^addOn:(choice|checkbox|text|date|quantity|customer-price):(.+)$/.exec(name);
+    const match = /^addOn:(choice|checkbox|text|date|quantity|customer-price|file):(.+)$/.exec(
+      name,
+    );
     if (!match || typeof value !== "string" || value.length > 2000 || values.size >= 100) {
       return null;
     }
@@ -151,7 +166,7 @@ export function parseAddOnForm(form: FormData): Array<{
     }
     const [groupId, fieldKey] = parsed.data;
     const type = z
-      .enum(["choice", "checkbox", "text", "date", "quantity", "customer-price"])
+      .enum(["choice", "checkbox", "text", "date", "quantity", "customer-price", "file"])
       .parse(match[1]);
     const identityKey = JSON.stringify(parsed.data);
     const entry = values.get(identityKey);

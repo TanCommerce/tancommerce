@@ -96,6 +96,8 @@ export type CommerceItemPricingExtension = {
     item: Readonly<CartItem>;
     configuration: unknown;
     transaction?: StorageOps;
+    /** Server-resolved cart owner. Never supplied by the shopper. */
+    cartOwner?: string;
   }): Promise<{
     adjustment: number;
     configuration?: JsonValue;
@@ -1026,7 +1028,11 @@ export type HistoricalPaidMigrationGrant = {
 };
 
 /** Safe, plain-text descriptions explicitly selected by a commerce extension. */
-export type OrderLineDescription = { label: string; value: string };
+export type OrderLineDescription = {
+  label: string;
+  value: string;
+  attachment?: { extensionId: "product-add-ons"; groupId: string; fieldKey: string };
+};
 
 export type OrderAdministrationConfig = {
   /** Project stored extension configuration for authorized staff order detail views only. */

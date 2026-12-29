@@ -24,6 +24,7 @@ export async function priceConfiguredItem(
   input: unknown,
   extensions: ReadonlyArray<CommerceItemPricingExtension> | undefined,
   transaction?: StorageOps,
+  cartOwner?: string,
 ): Promise<CartItem> {
   const parsed = itemConfigurationSchema.safeParse(input ?? {});
   if (!parsed.success || (extensions?.length ?? 0) > 20) {
@@ -51,6 +52,7 @@ export async function priceConfiguredItem(
       },
       configuration: remaining.get(extension.id),
       transaction,
+      cartOwner,
     });
     remaining.delete(extension.id);
     const version = z.string().min(1).max(512).safeParse(result.version);

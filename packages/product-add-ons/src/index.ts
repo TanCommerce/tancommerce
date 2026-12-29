@@ -2,7 +2,9 @@ import { CmsError, defineOp, definePlugin } from "@tanstack/cms-core";
 import { getAs, listAs, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { createHash } from "node:crypto";
+import { readAuthorizedOrderLineConfiguration } from "tancommerce";
 import type { CommerceItemPricingExtension } from "tancommerce";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { addOnGroupCollection, productAddOnsDefinition } from "./definition.ts";
 import { addOnDescriptionText, parseAddOnDescription } from "./description.ts";
 import {
@@ -11,8 +13,16 @@ import {
   resolveAddOns,
   readAddOnPricingSelections,
   snapshotAddOnSelections,
+  purchasedAddOnUpload,
 } from "./rules.ts";
 import type { AddOnGroup } from "./rules.ts";
+import {
+  readScopedOrderUpload,
+  resolveScopedAddOnUpload,
+  stageScopedAddOnUpload,
+} from "./uploads.ts";
+import type { AddOnUploadAdapter } from "./uploads.ts";
+export type { AddOnUploadAdapter, AddOnUploadRecord } from "./uploads.ts";
 
 const context = systemContext("Read merchant product add-on configuration");
 const live = systemContext("Verify the public product for add-ons", { mode: "live" });
@@ -125,6 +135,7 @@ export function productAddOnsCms() {
 /** Register with TanCommerce to validate and reprice add-ons on the server. */
 export function productAddOnsPricing(options?: {
   displayPrices?: { cart?: boolean; order?: boolean };
+  uploads?: AddOnUploadAdapter;
 }): CommerceItemPricingExtension {
   const display = {
     cart: options?.displayPrices?.cart === true,
@@ -138,18 +149,48 @@ export function productAddOnsPricing(options?: {
       }
       await transaction.lockCollection(addOnGroupCollection.name);
     },
-    async resolve({ item, configuration }) {
+    async resolve({ item, configuration, cartOwner }) {
       const groups = await loadProductAddOnGroups(item.productId);
       try {
-        const result = resolveAddOns(groups, readAddOnPricingSelections(configuration ?? []), item);
+        const selections = readAddOnPricingSelections(configuration ?? []);
+        const uploads = new Map<string, { id: string; filename: string }>();
+        for (const selection of selections) {
+          const field = groups
+            .find((group) => group.id === selection.groupId)
+            ?.fields.find((field) => field.key === selection.fieldKey);
+          if (field?.type !== "file") {
+            continue;
+          }
+          if (!options?.uploads || !cartOwner) {
+            throw new Error("Upload storage is unavailable.");
+          }
+          const upload = await resolveScopedAddOnUpload(
+            options.uploads,
+            {
+              owner: cartOwner,
+              productId: item.productId,
+              groupId: selection.groupId,
+              fieldKey: selection.fieldKey,
+            },
+            field,
+            selection.value,
+          );
+          uploads.set(JSON.stringify([selection.groupId, selection.fieldKey]), upload);
+        }
+        const result = resolveAddOns(groups, selections, item, uploads);
         return {
           adjustment: result.adjustment,
           ...(result.selections.length
             ? {
-                configuration: snapshotAddOnSelections(groups, result.selections, {
-                  ...display,
-                  line: item,
-                }),
+                configuration: snapshotAddOnSelections(
+                  groups,
+                  result.selections,
+                  {
+                    ...display,
+                    line: item,
+                  },
+                  uploads,
+                ),
               }
             : null),
           version: createHash("sha256")
@@ -174,3 +215,68 @@ export {
 export type { AddOnGroup } from "./rules.ts";
 
 export { describeProductAddOnOrderLine } from "./rules.ts";
+
+/** Stage an upload for an enabled field after the host authenticates the cart owner. */
+export async function stageProductAddOnUpload(input: {
+  adapter: AddOnUploadAdapter;
+  owner: string;
+  productId: string;
+  groupId: string;
+  fieldKey: string;
+  file: File;
+}) {
+  const groups = await loadProductAddOnGroups(input.productId);
+  const field = groups
+    .find((group) => group.id === input.groupId)
+    ?.fields.find((field) => field.key === input.fieldKey);
+  if (field?.type !== "file" || !input.owner) {
+    throw new CmsError("Product add-on upload is unavailable.", "CONFLICT");
+  }
+  try {
+    return await stageScopedAddOnUpload(
+      input.adapter,
+      {
+        owner: input.owner,
+        productId: input.productId,
+        groupId: input.groupId,
+        fieldKey: input.fieldKey,
+      },
+      field,
+      input.file,
+    );
+  } catch {
+    throw new CmsError("Product add-on upload is invalid or unavailable.", "CONFLICT");
+  }
+}
+
+/** Retrieve a purchased upload for an independently authorized staff order. */
+export async function readAuthorizedProductAddOnUpload(input: {
+  adapter: AddOnUploadAdapter;
+  orderId: string;
+  lineIndex: number;
+  groupId: string;
+  fieldKey: string;
+  authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
+}) {
+  const configuration = await readAuthorizedOrderLineConfiguration({
+    orderId: input.orderId,
+    lineIndex: input.lineIndex,
+    extensionId: "product-add-ons",
+    authorize: input.authorize,
+  });
+  const upload = purchasedAddOnUpload(configuration, input.groupId, input.fieldKey);
+  if (!upload.success) {
+    throw new CmsError("Order upload not found.", "NOT_FOUND");
+  }
+  try {
+    return await readScopedOrderUpload(
+      input.adapter,
+      input.orderId,
+      upload.data,
+      input.groupId,
+      input.fieldKey,
+    );
+  } catch {
+    throw new CmsError("Order upload not found.", "NOT_FOUND");
+  }
+}

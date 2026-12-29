@@ -688,7 +688,13 @@ async function changeCartBundle(
         line.configuration,
         pricingExtensions,
       );
-      const item = await priceConfiguredItem(selection.item, line.configuration, pricingExtensions);
+      const item = await priceConfiguredItem(
+        selection.item,
+        line.configuration,
+        pricingExtensions,
+        undefined,
+        owner,
+      );
       if (items.some((other) => other.currency !== item.currency)) {
         throw new CmsError("A cart can only contain one currency.", "CONFLICT");
       }
@@ -960,6 +966,8 @@ async function addSimpleCartItems(
         resolved.item,
         index >= 0 ? items[index].configuration : undefined,
         pricingExtensions,
+        undefined,
+        owner,
       );
       const child = await getAs(
         systemContext("Verify simple cart product type", { mode: "live" }),
@@ -1126,6 +1134,8 @@ export async function setCartItem(
           selection.item,
           requestedConfiguration ?? existing?.configuration,
           pricingExtensions,
+          undefined,
+          owner,
         )
       : null;
     const items = current.items.filter((line) => line.variantId !== variantId);
@@ -1240,6 +1250,8 @@ export async function setCartCurrency(
           ).item,
           configuration,
           pricingExtensions,
+          undefined,
+          owner,
         ),
       ),
     );

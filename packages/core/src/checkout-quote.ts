@@ -573,6 +573,7 @@ export async function priceCheckoutCart(
           configuration,
           itemPricingExtensions,
           transaction,
+          owner,
         ),
       };
     }),
