@@ -18,6 +18,41 @@ export type OrderQuantityRule = {
   currency?: string;
 };
 
+/** Resolve each variation field independently when the parent is not combined. */
+export function individualQuantityRule(variant?: QuantityRule, product?: QuantityRule) {
+  if (!variant) {
+    return product?.combineVariations ? undefined : product;
+  }
+  const parent = product?.combineVariations ? undefined : product;
+  return {
+    ...variant,
+    min: variant.min ?? parent?.min,
+    max: variant.max ?? parent?.max,
+    step: variant.step ?? parent?.step,
+  };
+}
+
+export function preferredCategoryRule(
+  categories: ReadonlyArray<QuantityRule>,
+  field: "min" | "max" | "step",
+) {
+  return categories.reduce<QuantityRule | undefined>((best, rule) => {
+    const value = rule[field];
+    const prior = best?.[field];
+    if (value === undefined) {
+      return best;
+    }
+    if (
+      prior === undefined ||
+      (field === "max" ? value > prior : value < prior) ||
+      (value === prior && rule.id.localeCompare(best?.id ?? "") < 0)
+    ) {
+      return rule;
+    }
+    return best;
+  }, undefined);
+}
+
 export type QuantityIssue = {
   code:
     | "MIN_QUANTITY"
@@ -88,8 +123,7 @@ export function evaluateQuantityRules(
       }
     }
 
-    const individualRule =
-      variantRule ?? (productRule?.combineVariations ? undefined : productRule);
+    const individualRule = individualQuantityRule(variantRule, productRule);
     if (individualRule) {
       const individualIssue = appendRuleIssues(individualRule, item, item.quantity);
       if (individualIssue) {
@@ -99,73 +133,93 @@ export function evaluateQuantityRules(
   }
 
   const categoryRules = rules.filter((rule) => rule.scope === "category");
-  for (const categoryRule of categoryRules) {
-    const categoryItems = items.flatMap((item) => {
-      if (!item.categories?.includes(categoryRule.id)) {
-        return [];
+  // Category bounds are inherited per product or variation. Multiple categories
+  // use the lowest minimum and highest maximum. Category multiples also apply
+  // to the combined quantity of eligible cart lines below.
+  const combinedCategoryBounds = new Set<string>();
+  for (const item of items) {
+    const productRule = rules.find(
+      (rule) => rule.scope === "product" && rule.id === item.productId,
+    );
+    const variantRule = rules.find(
+      (rule) => rule.scope === "variant" && rule.id === item.variantId,
+    );
+    if (productRule?.excludeFromCategoryRules) {
+      continue;
+    }
+    const applicable = categoryRules.filter((rule) => item.categories?.includes(rule.id));
+    for (const field of ["min", "max"] as const) {
+      if (variantRule?.[field] !== undefined || productRule?.[field] !== undefined) {
+        continue;
       }
+      const selected = preferredCategoryRule(applicable, field);
+      if (!selected) {
+        continue;
+      }
+      const combined =
+        productRule?.combineVariations === true && variantRule?.[field] === undefined;
+      const key = `${item.productId}:${field}`;
+      if (combined && combinedCategoryBounds.has(key)) {
+        continue;
+      }
+      if (combined) {
+        combinedCategoryBounds.add(key);
+      }
+      const quantity = combined
+        ? items
+            .filter((entry) => entry.productId === item.productId)
+            .reduce((sum, entry) => sum + entry.quantity, 0)
+        : item.quantity;
+      const limit = selected[field]!;
+      if (
+        (field === "min" && stage === "checkout" && quantity < limit) ||
+        (field === "max" && quantity > limit)
+      ) {
+        issues.push({
+          code: field === "min" ? "MIN_QUANTITY" : "MAX_QUANTITY",
+          scope: "category",
+          productId: item.productId,
+          variantId: item.variantId,
+          categoryId: selected.id,
+          limit,
+        });
+      }
+    }
+  }
+  for (const categoryRule of categoryRules) {
+    if (categoryRule.step === undefined) {
+      continue;
+    }
+    const matchingItems = items.filter((item) => {
       const productRule = rules.find(
         (rule) => rule.scope === "product" && rule.id === item.productId,
       );
-      return productRule?.excludeFromCategoryRules === true ? [] : [item];
-    });
-    const ruleIssue = (
-      code: QuantityIssue["code"],
-      limit: number,
-      matchingItems: ReadonlyArray<(typeof items)[number]>,
-    ): QuantityIssue | null => {
-      const categoryContext = matchingItems[0];
-      if (!categoryContext) {
-        return null;
-      }
-      const total = matchingItems.reduce((sum, item) => sum + item.quantity, 0);
-      const issue: QuantityIssue = {
-        code,
-        scope: "category",
-        productId: categoryContext.productId,
-        variantId: categoryContext.variantId,
-        limit,
-        categoryId: categoryRule.id,
-      };
+      const variantRule = rules.find(
+        (rule) => rule.scope === "variant" && rule.id === item.variantId,
+      );
       if (
-        (code === "MAX_QUANTITY" && total > limit) ||
-        (code === "MIN_QUANTITY" && stage === "checkout" && total < limit) ||
-        (code === "QUANTITY_STEP" && total % limit !== 0)
+        productRule?.excludeFromCategoryRules ||
+        productRule?.excludeFromCategoryGroupRules ||
+        variantRule?.excludeFromCategoryGroupRules ||
+        productRule?.step !== undefined ||
+        variantRule?.step !== undefined
       ) {
-        return issue;
+        return false;
       }
-      return null;
-    };
-    const matchingQuantityType = (type: "min" | "max" | "step") =>
-      categoryItems.flatMap((item) => {
-        const variantRule = rules.find(
-          (rule) => rule.scope === "variant" && rule.id === item.variantId,
-        );
-        const productRule = rules.find(
-          (rule) => rule.scope === "product" && rule.id === item.productId,
-        );
-        const hasProductLimit =
-          variantRule?.[type] !== undefined || productRule?.[type] !== undefined;
-        const excludedFromGroupOf =
-          type === "step" && productRule?.excludeFromCategoryGroupRules === true;
-        return !hasProductLimit && !excludedFromGroupOf ? [item] : [];
+      const applicable = categoryRules.filter((rule) => item.categories?.includes(rule.id));
+      return preferredCategoryRule(applicable, "step")?.id === categoryRule.id;
+    });
+    const first = matchingItems[0];
+    const total = matchingItems.reduce((sum, item) => sum + item.quantity, 0);
+    if (first && total % categoryRule.step !== 0) {
+      issues.push({
+        code: "QUANTITY_STEP",
+        scope: "category",
+        productId: first.productId,
+        variantId: first.variantId,
+        categoryId: categoryRule.id,
+        limit: categoryRule.step,
       });
-    const maxItems = matchingQuantityType("max");
-    const minItems = matchingQuantityType("min");
-    const stepItems = matchingQuantityType("step");
-    const maxIssue =
-      categoryRule.max === undefined ? null : ruleIssue("MAX_QUANTITY", categoryRule.max, maxItems);
-    const minIssue =
-      categoryRule.min === undefined || stage !== "checkout"
-        ? null
-        : ruleIssue("MIN_QUANTITY", categoryRule.min, minItems);
-    const stepIssue =
-      categoryRule.step === undefined
-        ? null
-        : ruleIssue("QUANTITY_STEP", categoryRule.step, stepItems);
-    const categoryIssue = maxIssue ?? minIssue ?? stepIssue;
-    if (categoryIssue) {
-      issues.push(categoryIssue);
     }
   }
 
@@ -174,9 +228,16 @@ export function evaluateQuantityRules(
       rule.scope === "product" && rule.excludeFromOrderRules ? [rule.id] : [],
     ),
   );
-  const includedItems = items.filter((item) => !excludedProducts.has(item.productId));
+  const excludedVariants = new Set(
+    rules.flatMap((rule) =>
+      rule.scope === "variant" && rule.excludeFromOrderRules ? [rule.id] : [],
+    ),
+  );
+  const includedItems = items.filter(
+    (item) => !excludedProducts.has(item.productId) && !excludedVariants.has(item.variantId),
+  );
   const totalOrderQuantity = includedItems.reduce((total, item) => total + item.quantity, 0);
-  const orderContext = includedItems[0] ?? items[0];
+  const orderContext = includedItems[0];
   if (orderContext) {
     const orderIssue = (code: QuantityIssue["code"], limit: number): QuantityIssue => ({
       code,
