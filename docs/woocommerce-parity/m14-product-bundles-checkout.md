@@ -55,8 +55,8 @@ The workspace CMS editor searches published simple and variable products
 and loads public catalog variants for the selected product. Changing the
 product clears its old variant restrictions. Empty restrictions permit any
 eligible variant. Hidden products or variants unavailable through the public
-catalog can still be entered by ID and are validated by the server when the
-bundle is saved and quoted. Search returns up to 50 published results per
+catalog can still be entered by ID. The server validates configuration
+structure on save and checks catalog references when quoting the bundle. Search returns up to 50 published results per
 query, so refine the search to find other products.
 
 The [editor tests](../../packages/starter/tests/product-bundle-components-input.test.tsx)
