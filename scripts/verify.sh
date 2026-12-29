@@ -74,6 +74,7 @@ case "${1:-all}" in
     ;;
   starter-tests)
     vp run --cache --filter tancommerce build
+    vp run --cache --filter @tancommerce/product-add-ons build
     vp run --filter @tancommerce/starter test
     ;;
   smoke)
