@@ -30,6 +30,9 @@ const importPreviewResult = z.object({
   errors: z.array(
     z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }),
   ),
+  warnings: z
+    .array(z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }))
+    .default([]),
 });
 const importResultSchema = z.object({
   status: z.enum(["imported", "invalid"]),
@@ -39,6 +42,9 @@ const importResultSchema = z.object({
   errors: z.array(
     z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }),
   ),
+  warnings: z
+    .array(z.object({ row: z.number().int().positive(), field: z.string(), message: z.string() }))
+    .default([]),
 });
 const fallbackCurrencies = ["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR", "JPY"] as const;
 const PRODUCT_CSV_IMPORT_MAX_BYTES = 1_048_576;
@@ -333,6 +339,15 @@ function ProductCsv() {
           {importResult?.errors.length ? (
             <ul aria-label="Product CSV import errors">
               {importResult.errors.map((item, index) => (
+                <li key={`${item.row}-${item.field}-${index}`}>
+                  Row {item.row}, {item.field}: {item.message}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {(importResult?.warnings ?? importPreview?.warnings ?? []).length ? (
+            <ul aria-label="Product CSV import warnings">
+              {(importResult?.warnings ?? importPreview?.warnings ?? []).map((item, index) => (
                 <li key={`${item.row}-${item.field}-${index}`}>
                   Row {item.row}, {item.field}: {item.message}
                 </li>

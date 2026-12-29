@@ -122,8 +122,21 @@ it("downloads the supported CSV and displays skipped products and omitted fields
 it("previews the selected file and imports the exact previewed bytes", async () => {
   const requests: Array<{ url: URL; options: RequestInit | undefined }> = [];
   const results: Array<unknown> = [
-    { status: "ready", count: 1, existing: 0, errors: [] },
-    { status: "imported", imported: 1, updated: 0, skipped: 0, errors: [] },
+    {
+      status: "ready",
+      count: 1,
+      existing: 0,
+      errors: [],
+      warnings: [{ row: 2, field: "Upsells", message: "Skipped missing SKU." }],
+    },
+    {
+      status: "imported",
+      imported: 1,
+      updated: 0,
+      skipped: 0,
+      errors: [],
+      warnings: [{ row: 2, field: "Upsells", message: "Skipped missing SKU." }],
+    },
   ];
   const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
     requests.push({ url: new URL(String(input)), options });
@@ -154,6 +167,9 @@ it("previews the selected file and imports the exact previewed bytes", async () 
 
   fireEvent.click(screen.getByRole("button", { name: "Preview product CSV import" }));
   await waitFor(() => expect(screen.getByText(/1 row validated\./)).toBeTruthy());
+  expect(screen.getByLabelText("Product CSV import warnings").textContent).toContain(
+    "Row 2, Upsells: Skipped missing SKU.",
+  );
   const previewRequest = requests[0];
   expect(previewRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommercePreviewProductsCsvImport");
   expect(previewRequest?.options).toMatchObject({ method: "POST", cache: "no-store" });
@@ -167,6 +183,9 @@ it("previews the selected file and imports the exact previewed bytes", async () 
     expect(screen.getByRole("status", { name: "Product import status" }).textContent).toContain(
       "Imported 1, updated 0, and skipped 0",
     ),
+  );
+  expect(screen.getByLabelText("Product CSV import warnings").textContent).toContain(
+    "Skipped missing SKU.",
   );
   const importRequest = requests[1];
   expect(importRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommerceImportProductsCsv");
