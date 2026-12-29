@@ -342,6 +342,16 @@ async function smoke() {
   } else {
     run(process.execPath, ["scripts/prepare-cms.mjs"]);
   }
+  const generatedDependencies = JSON.parse(readFileSync(join(project, "package.json"), "utf8"));
+  for (const spec of Object.values({
+    ...generatedDependencies.dependencies,
+    ...generatedDependencies.devDependencies,
+  })) {
+    assert.ok(
+      typeof spec === "string" && !spec.startsWith("workspace:"),
+      "Generated projects must not depend on workspace packages",
+    );
+  }
   run("pnpm", ["install", "--no-frozen-lockfile"]);
   if (publishedCatalog) {
     const lockfile = readFileSync(join(project, "pnpm-lock.yaml"), "utf8");
