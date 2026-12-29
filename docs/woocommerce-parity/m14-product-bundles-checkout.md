@@ -35,6 +35,20 @@ provider refund leaves the selected component stock unchanged.
 The [foundation evidence](./m14-product-bundles-foundation.md) records the
 configuration comparison.
 
+## Staff order details
+
+The workspace starter combines bundle and add-on descriptions for authorized
+staff. Bundle descriptions use the stored product identity and component
+selection, including the combined quantity for repeated visible variants.
+They remain available when new bundle sales are disabled. Hidden fixed
+components are identified as included in the staff view. Raw extension
+configuration is excluded from the order response.
+
+The [description tests](../../packages/product-bundles/tests/order-description.test.ts)
+and [checkout integration test](../../packages/core/tests/product-bundle-checkout.test.ts)
+cover historical data, malformed snapshots and denied staff access. Generated
+registry starters omit the private extension registrations.
+
 ## Remaining gates
 
 Standalone and other bundle lines sharing a variant currently conflict. Mixed

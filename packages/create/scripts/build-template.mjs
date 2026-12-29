@@ -298,7 +298,7 @@ if (checkoutRenderersSource.includes("ProductAddOnFieldsInput")) {
 writeFileSync(checkoutRenderers, checkoutRenderersSource);
 const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
   .replace(
-    'import { productBundlesCms, productBundlesCheckout } from "@tancommerce/product-bundles";\n',
+    'import {\n  describeProductBundleOrderLine,\n  productBundlesCms,\n  productBundlesCheckout,\n} from "@tancommerce/product-bundles";\n',
     "",
   )
   .replace(
@@ -310,14 +310,15 @@ const checkoutCmsSource = readFileSync(checkoutCms, "utf8")
     "  saveForLater:",
   )
   .replace(
-    "    // Historical orders remain readable when new add-on sales are disabled.\n    describeOrderLine: describeProductAddOnOrderLine,\n",
+    "    // Historical orders remain readable when new extension sales are disabled.\n    describeOrderLine: (configuration) => [\n      ...describeProductAddOnOrderLine(configuration),\n      ...describeProductBundleOrderLine(configuration),\n    ],\n",
     "",
   );
 if (
   checkoutCmsSource.includes("@tancommerce/product-add-ons") ||
   checkoutCmsSource.includes("@tancommerce/product-bundles") ||
   checkoutCmsSource.includes("productAddOnsPricing") ||
-  checkoutCmsSource.includes("describeProductAddOnOrderLine")
+  checkoutCmsSource.includes("describeProductAddOnOrderLine") ||
+  checkoutCmsSource.includes("describeProductBundleOrderLine")
 ) {
   throw new Error(
     "Could not remove the workspace-only extension registrations from the checkout template.",

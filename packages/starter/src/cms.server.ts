@@ -1,4 +1,8 @@
-import { productBundlesCms, productBundlesCheckout } from "@tancommerce/product-bundles";
+import {
+  describeProductBundleOrderLine,
+  productBundlesCms,
+  productBundlesCheckout,
+} from "@tancommerce/product-bundles";
 import {
   describeProductAddOnOrderLine,
   productAddOnsCms,
@@ -35,8 +39,11 @@ export const cms = createStorefrontCms({
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
   orderAdministration: {
     ...starterOrderAdministration,
-    // Historical orders remain readable when new add-on sales are disabled.
-    describeOrderLine: describeProductAddOnOrderLine,
+    // Historical orders remain readable when new extension sales are disabled.
+    describeOrderLine: (configuration) => [
+      ...describeProductAddOnOrderLine(configuration),
+      ...describeProductBundleOrderLine(configuration),
+    ],
   },
   orderRefunds: starterOrderRefunds,
   paymentException: starterPaymentExceptions,
