@@ -28,7 +28,16 @@ it("loads public Min/Max guidance only when its CMS and validation extensions ar
     dataDir,
     resolveShopperOwner: () => "shopper",
     commercePlugins: [minMaxQuantityCms()],
-    validationExtensions: [minMaxQuantity()],
+    validationExtensions: [
+      minMaxQuantity({
+        resolveOrderValue: async ({ items }) =>
+          items.map((item) => ({
+            variantId: item.variantId,
+            amount: item.unitAmount * item.quantity,
+            currency: item.currency,
+          })),
+      }),
+    ],
   });
   await commitDocument("product", "mug", { title: "Mug", published: true });
   await commitDocument("product_variant", "sand", {
