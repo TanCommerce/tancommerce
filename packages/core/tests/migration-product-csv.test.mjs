@@ -170,3 +170,16 @@ it("preserves literal Woo description escapes through REST migration", () => {
   assert.deepEqual(parsed.errors, []);
   assert.equal(parsed.rows[0].description, input.products[0].description);
 });
+
+it("maps featured products and short descriptions from Woo REST snapshots", () => {
+  const input = snapshot();
+  Object.assign(input.products[0], { featured: true, short_description: "Brief\nSecond" });
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.equal(parsed.rows[0].featured, true);
+  assert.equal(parsed.rows[0].shortDescription, "Brief\nSecond");
+  input.products[0].featured = "yes";
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});
