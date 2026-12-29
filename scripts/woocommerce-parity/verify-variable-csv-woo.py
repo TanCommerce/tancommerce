@@ -182,7 +182,7 @@ const doc=(id,doc,published=true)=>({id,doc,published});
 const result=variableProductCsvRows({
  product:doc('p',{title:'Shirt',sku:'TC-SHIRT',mpn:'000123',description:'First\\nSecond',attributeTerms:['red','blue'],defaultVariationTerms:['red'],sharedStockEnabled:true,sharedStockQuantity:7,backorders:'notify',lowStockAmountOverride:{enabled:true,amount:4}}),
  variants:[
- doc('v1',{product:'p',sku:'TC-RED',currency:'USD',priceCents:1200,inventory:0,trackInventory:false,stockSource:'product',backorders:'no',isActive:true,variationAttributeTerms:['red']}),
+ doc('v1',{product:'p',sku:'TC-RED',currency:'USD',priceCents:1200,salePriceEnabled:true,salePriceCents:'1000',saleStartsOn:'2026-03-08',saleEndsOn:'2026-03-08',inventory:0,trackInventory:false,stockSource:'product',backorders:'no',isActive:true,variationAttributeTerms:['red']}),
  doc('v2',{product:'p',sku:'TC-ANY',currency:'USD',priceCents:1500,inventory:2,trackInventory:true,isActive:true,lowStockAmountOverrideEnabled:true,lowStockAmount:0,variationAttributeTerms:[],variationAnyAttributes:['color']})],
  attributes:[doc('color',{name:'Color'})],
  terms:[doc('red',{name:'Red',attribute:'color'}),doc('blue',{name:'Blue',attribute:'color'})]
@@ -203,6 +203,7 @@ process.stdout.write(serializeVariableProductCsv(result.headers,result.rows));""
             """<?php
 define('DISABLE_WP_CRON', true); define('WP_HTTP_BLOCK_EXTERNAL', true);
 require '/var/www/html/wp-load.php';
+update_option('timezone_string', 'America/New_York');
 require_once WC_ABSPATH . 'includes/import/abstract-wc-product-importer.php';
 require_once WC_ABSPATH . 'includes/import/class-wc-product-csv-importer.php';
 $mapping=['ID'=>'id','Type'=>'type','SKU'=>'sku','MPN'=>'mpn','Name'=>'name','Published'=>'published',
@@ -222,7 +223,10 @@ $out=['version'=>WC_VERSION,'result'=>$result,'parent'=>$parent_id,'type'=>$p?$p
  'description'=>$p?$p->get_description():null,'defaults'=>$p?$p->get_default_attributes():null,
  'red_parent'=>$red?$red->get_parent_id():null,'red_attributes'=>$red?$red->get_attributes():null,
  'any_parent'=>$any?$any->get_parent_id():null,'any_attributes'=>$any?$any->get_attributes():null,
- 'price'=>$red?$red->get_regular_price():null,'red_stock_source'=>$red?$red->get_manage_stock():null,'red_stock'=>$red?$red->get_stock_quantity():null,'low_parent'=>$p?$p->get_low_stock_amount():null,'low_any'=>$any?$any->get_low_stock_amount():null];
+ 'price'=>$red?$red->get_regular_price():null,'sale_price'=>$red?$red->get_sale_price('edit'):null,
+ 'sale_start_utc'=>$red&&$red->get_date_on_sale_from('edit')?gmdate('Y-m-d H:i:s',$red->get_date_on_sale_from('edit')->getTimestamp()):null,
+ 'sale_end_utc'=>$red&&$red->get_date_on_sale_to('edit')?gmdate('Y-m-d H:i:s',$red->get_date_on_sale_to('edit')->getTimestamp()):null,
+ 'red_stock_source'=>$red?$red->get_manage_stock():null,'red_stock'=>$red?$red->get_stock_quantity():null,'low_parent'=>$p?$p->get_low_stock_amount():null,'low_any'=>$any?$any->get_low_stock_amount():null];
 echo json_encode($out);
 """
         )
@@ -240,6 +244,9 @@ echo json_encode($out);
         assert observed["red_attributes"] == {"color": "Red"}, observed
         assert observed["any_attributes"] == {"color": ""}, observed
         assert observed["price"] == "12.00", observed
+        assert observed["sale_price"] == "10.00", observed
+        assert observed["sale_start_utc"] == "2026-03-08 05:00:00", observed
+        assert observed["sale_end_utc"] == "2026-03-09 03:59:59", observed
         assert observed["red_stock_source"] == "parent", observed
         assert observed["red_stock"] == 7, observed
         assert observed["low_parent"] == 4, observed
