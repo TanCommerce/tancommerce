@@ -85,6 +85,7 @@ export function createTancommerceRuntime(
     itemPricingExtensions?: TanCommerceOptions["itemPricingExtensions"];
     marketplace?: TanCommerceOptions["marketplace"];
     marketplaceAudit?: TanCommerceOptions["marketplaceAudit"];
+    marketplacePrivateNotes?: TanCommerceOptions["marketplacePrivateNotes"];
     marketplaceFulfillment?: TanCommerceOptions["marketplaceFulfillment"];
     marketplaceRefund?: TanCommerceOptions["marketplaceRefund"];
     paymentException?: TanCommerceOptions["paymentException"];

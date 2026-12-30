@@ -18,6 +18,7 @@ import {
   marketplacePolicyCollection,
   marketplaceSellerApplicationCollection,
   marketplaceSellerCollection,
+  marketplacePrivateNoteCollection,
   marketplaceAuditCollection,
   marketplaceAuditHoldCollection,
   marketplaceSellerAccountCollection,
@@ -117,6 +118,7 @@ export function createTancommerceDefinition(
           marketplaceSellerCollection,
           marketplaceSellerAccountCollection,
           stripeConnectPayoutCollection,
+          marketplacePrivateNoteCollection,
           marketplaceAuditCollection,
           marketplaceAuditHoldCollection,
         ] as const)

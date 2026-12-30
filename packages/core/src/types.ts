@@ -566,6 +566,19 @@ export type MarketplacePolicyManagementConfig = {
   }) => string | null | Promise<string | null>;
 };
 
+/** Host authorization for private vendor and product notes. */
+export type MarketplacePrivateNotesConfig = {
+  marketplaceId: string;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "read" | "create" | "edit" | "delete" | "solve";
+    targetType: "seller" | "product";
+    targetId: string;
+  }) => boolean | Promise<boolean>;
+};
+
 /** Staff-scoped access and retention policy for the private marketplace audit ledger. */
 export type MarketplaceAuditConfig = {
   marketplaceId: string;
@@ -1318,6 +1331,7 @@ export type TanCommerceOptions = {
   itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   marketplaceAudit?: MarketplaceAuditConfig;
+  marketplacePrivateNotes?: MarketplacePrivateNotesConfig;
   marketplaceFulfillment?: MarketplaceFulfillmentConfig;
   marketplaceRefund?: MarketplaceRefundConfig;
   paymentException?: PaymentExceptionConfig;
