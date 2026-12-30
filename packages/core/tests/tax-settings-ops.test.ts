@@ -8,6 +8,7 @@ import { op, staff, viewer } from "./checkout-fixture.ts";
 import { taxSettingsOps } from "../src/tax-settings-ops.ts";
 
 const taxSettingsResultSchema = z.object({
+  enabled: z.boolean(),
   calculationBasedOn: z.enum(["shipping", "billing", "base"]),
   shopTaxAddress: z
     .object({
@@ -34,6 +35,7 @@ it("reads and atomically saves private store tax settings with an aggregate revi
     .object({ result: taxSettingsResultSchema })
     .parse(await initialResponse.json()).result;
   expect(initial).toEqual({
+    enabled: true,
     calculationBasedOn: "shipping",
     shopTaxAddress: null,
     priceBasis: "exclusive",
@@ -69,6 +71,7 @@ it("reads and atomically saves private store tax settings with an aggregate revi
   expect(saveResponse.status, await saveResponse.clone().text()).toBe(200);
   expect(await saveResponse.json()).toEqual({
     result: {
+      enabled: true,
       calculationBasedOn: "base",
       shopTaxAddress: {
         country: "US",
@@ -340,4 +343,43 @@ it("rejects non-atomic storage before saving tax settings", async () => {
       Reflect.deleteProperty(storage, "transactionMode");
     }
   }
+});
+
+it("allows an authorized switch off without a base address and requires it on re-enable", async () => {
+  const response = await op("tancommerceGetTaxSettings", { token: staff });
+  const initial = z.object({ result: taxSettingsResultSchema }).parse(await response.json()).result;
+  const input = {
+    enabled: false,
+    calculationBasedOn: "base",
+    shopTaxAddress: null,
+    priceBasis: "inclusive",
+    rounding: "line",
+    taxDisplayShop: "inclusive",
+    taxDisplayCart: "inclusive",
+    taxTotalDisplay: "itemized",
+    priceDisplaySuffix: "",
+    expectedVersion: initial.version,
+  };
+  const saved = await op("tancommerceSaveTaxSettings", { token: staff, method: "POST", input });
+  expect(saved.status, await saved.clone().text()).toBe(200);
+  const result = z.object({ result: taxSettingsResultSchema }).parse(await saved.json()).result;
+  expect(result).toMatchObject({ enabled: false, checkoutReady: true });
+  const storage = await getStorage();
+  expect(
+    (await storage.getDocument(storeSettingsCollection.name, "tax-enabled"))?.doc,
+  ).toMatchObject({
+    key: "tax_enabled",
+    valueJson: "no",
+    published: false,
+  });
+  const reenable = await op("tancommerceSaveTaxSettings", {
+    token: staff,
+    method: "POST",
+    input: { ...input, enabled: true, expectedVersion: result.version },
+  });
+  expect(reenable.status).toBe(409);
+  const stale = await op("tancommerceSaveTaxSettings", { token: staff, method: "POST", input });
+  expect(stale.status).toBe(409);
+  const denied = await op("tancommerceSaveTaxSettings", { token: viewer, method: "POST", input });
+  expect(denied.status).toBe(403);
 });
