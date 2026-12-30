@@ -12,8 +12,4 @@ if (docsVite.name !== bundledVite.name || docsVite.version !== bundledVite.versi
     `Docs Vite compatibility check failed. vite-plus@${vitePlus.version} uses ${bundledVite.name}@${bundledVite.version}, but the docs site resolves ${docsVite.name}@${docsVite.version}. Update docs-site/package.json and regenerate docs-site/pnpm-lock.yaml together.`,
   );
   process.exitCode = 1;
-} else {
-  console.log(
-    `Docs Vite compatibility check passed with ${bundledVite.name}@${bundledVite.version}.`,
-  );
 }
