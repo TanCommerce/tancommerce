@@ -1,0 +1,36 @@
+# POS custom amounts
+
+The [WooCommerce mobile POS guide](https://woocommerce.com/document/woo-mobile-app-point-of-sale-mode/#adding-a-custom-amount)
+describes one-off amounts, an optional name, a tax toggle and exclusion from
+coupons. The guide identifies Android and iOS/iPad app version 26.2 availability
+for the latter. The comparison target is WooCommerce 11.4.1, reviewed
+2026-12-30. The mobile app behavior is a reference outcome, not a TanCommerce
+device integration.
+
+A host opts in with `pointOfSale.resolveCustomAmount`. The staff action
+`custom_amount` must also be authorized for the location. A quote or cash sale
+can include up to ten `customAmounts` with a positive amount in currency minor
+units, an optional name and a taxable flag. The amount is before tax. The host
+resolves the tax class, rates and policy revision. The starter exports
+`createCmsPosCustomAmountResolver({ taxClass: "" })` to use published CMS
+tax rates and the location destination. Hosts remain responsible for authorizing
+the action and choosing the correct class.
+
+The server includes each charge as a separate fee in the quote and order
+pricing snapshot. Coupons apply to merchandise only. A custom-only sale is
+supported without a coupon. Cash confirmation reprices and binds the policy
+revision, charge details and cash to the reviewed quote and retry identity.
+POS receipts include the fee amounts.
+
+| Scenario                                                         | Local evidence                                                                   |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Standalone and mixed charges                                     | CMS integration tests check fee totals, tax, cash change and persisted receipts. |
+| Coupon with merchandise and charges                              | Only merchandise is discounted.                                                  |
+| Changed tax policy or modified retry                             | Confirmation rejects stale or substituted input.                                 |
+| Missing grant, disabled host, invalid amount or forged tax class | Requests fail before payment.                                                    |
+| Destination tax                                                  | Starter CMS test checks published rates for two countries.                       |
+
+Taxable charges require a matching checkout tax breakdown when tax is due.
+The host supplies per-charge tax resolution. Cross-line subtotal rounding for
+custom charges and independent host/device verification remain open. Card
+reader, offline, and released-consumer verification remain separate gates.

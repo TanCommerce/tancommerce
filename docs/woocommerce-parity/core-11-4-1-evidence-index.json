@@ -2092,8 +2092,8 @@
       "acceptance": "The host obtains the same server quote as online checkout. A cashier can add a permitted one-off amount; tax applicability, coupon exclusion for custom amounts, rounding and discount allocation follow server policy. Forged price/tax/coupon data, stale catalog and unauthorized custom charges fail before payment.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m03-pos-quote-cash.md"],
-      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Custom amounts, verified shopper identity for restricted coupons and host/release evidence remain open.",
+      "evidenceFiles": ["m03-pos-custom-amounts.md", "m03-pos-quote-cash.md"],
+      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Authorized custom amounts have bounded local quote, cash, coupon and CMS tax evidence. Cross-line subtotal rounding, verified shopper identity for restricted coupons and host/release evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

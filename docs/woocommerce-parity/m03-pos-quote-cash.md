@@ -41,7 +41,7 @@ stale quotes, insufficient cash, coupon restrictions, retry identity and
 competition with an online stock reservation. The fixture uses local storage
 and a host tax resolver; it does not verify a physical till or a production host.
 
-Custom amounts, card readers, provider and regional support, unknown card
+[Custom amounts](./m03-pos-custom-amounts.md) have bounded local evidence. Card readers, provider and regional support, unknown card
 outcomes, receipt delivery and printing, granular cashier permissions,
 location-specific stock and offline operation remain open. Location currently
 attributes the sale and supplies the tax destination; it does not partition stock.
