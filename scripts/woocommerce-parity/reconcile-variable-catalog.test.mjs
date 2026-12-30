@@ -272,3 +272,18 @@ void test("reconciles measurements against observed target units and rejects unv
   delete input.targets.measurementUnits;
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("verifies shipping class identity and publication during reconciliation", async () => {
+  const input = await fixture((f) => {
+    f.source.shippingClassMappings = [
+      { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+    ];
+    for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+      Object.assign(row, { shipping_class: "bulky", shipping_class_id: 4 });
+    }
+  });
+  input.targets.shippingClasses = [{ id: "bulky", name: "Bulky", published: true }];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.shippingClasses[0].published = false;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

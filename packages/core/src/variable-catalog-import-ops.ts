@@ -577,6 +577,7 @@ export function variableCatalogImportOps(
               : []),
             ...(input.products.some((product) => product.tags !== undefined)
               ? [productTagCollection]
+              : []),
             ...(input.products.some(
               (product) =>
                 product.shippingClass !== undefined ||

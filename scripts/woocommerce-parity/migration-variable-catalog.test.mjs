@@ -359,3 +359,20 @@ void test("maps parent and variation measurements with explicit source units", a
     assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
   }
 });
+
+void test("maps reviewed shipping classes and preserves variation inheritance", async () => {
+  const f = await fixture();
+  f.source.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+    Object.assign(row, { shipping_class: "", shipping_class_id: 0 });
+  }
+  Object.assign(f.source.products[0], { shipping_class: "bulky", shipping_class_id: 4 });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  f.source.variations[0].data.shipping_class_id = 4;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});

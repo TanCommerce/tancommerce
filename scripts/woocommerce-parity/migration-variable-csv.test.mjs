@@ -534,3 +534,19 @@ void test("maps unit-bearing variable CSV measurements and rejects mixed units",
   input.csv = input.csv.replace("Width (in)", "Width (cm)");
   assert.throws(() => planWooVariableCsv(input), /measurement_units/);
 });
+
+void test("maps exact shipping class slugs in variable CSV", async () => {
+  const input = await fixture();
+  input.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) => encode([...cells, i === 0 ? "Shipping class" : i === 1 ? "bulky" : ""]))
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  input.csv = input.csv.replace("bulky", "unknown");
+  assert.throws(() => planWooVariableCsv(input), /unmapped_shipping_class/);
+});

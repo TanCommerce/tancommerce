@@ -50,7 +50,6 @@ const neutral = new Map([
   ["cross-sells", new Set([""])],
   ["external url", new Set([""])],
   ["button text", new Set([""])],
-  ["shipping class", new Set([""])],
   ["download limit", new Set(["", "-1"])],
   ["download expiry days", new Set(["", "-1"])],
 ]);
@@ -261,6 +260,7 @@ export function planWooVariableCsv({
   imageMappings,
   categoryMappings,
   tagMappings,
+  shippingClassMappings,
 }) {
   const media = productMediaMappings({ imageMappings });
   const byUrl = new Map([...media.values()].map((entry) => [entry.sourceUrl, entry]));
@@ -321,6 +321,7 @@ export function planWooVariableCsv({
     } else if (quantityHeaders.has(name) && options.includeQuantityRules === true) {
       continue;
     } else if (
+      name !== "shipping class" &&
       name !== "images" &&
       name !== "categories" &&
       name !== "tags" &&
@@ -342,6 +343,20 @@ export function planWooVariableCsv({
   ) {
     reject("measurement_units");
   }
+  const shippingFields = (row) => {
+    if (!row.has("shipping class")) {
+      return {};
+    }
+    const slug = row.get("shipping class");
+    if (!slug) {
+      return { shipping_class: "", shipping_class_id: 0 };
+    }
+    const matches = (shippingClassMappings ?? []).filter((entry) => entry.sourceSlug === slug);
+    if (matches.length !== 1) {
+      reject("unmapped_shipping_class");
+    }
+    return { shipping_class: slug, shipping_class_id: matches[0].sourceId };
+  };
   const measurementFields = (row) => ({
     ...(measurements.has("weight") ? { weight: row.get(measurements.get("weight").name) } : null),
     ...(dimensionUnits.size
@@ -477,6 +492,7 @@ export function planWooVariableCsv({
     }
     const common = {
       ...measurementFields(row),
+      ...shippingFields(row),
       ...(row.has("images") ? { images: csvImages(row.get("images")) } : null),
       ...(row.has("categories")
         ? { categories: taxonomy(row.get("categories"), categoryMappings, true) }
@@ -591,6 +607,7 @@ export function planWooVariableCsv({
         parentId: parent.id,
         data: {
           ...measurementFields(data),
+          ...shippingFields(data),
           id: child.id,
           ...(images ? { image: images[0] ?? null } : null),
           sku: data.get("sku"),
@@ -627,6 +644,7 @@ export function planWooVariableCsv({
       imageMappings,
       categoryMappings,
       tagMappings,
+      shippingClassMappings,
       products,
       variations: sourceVariations,
     },

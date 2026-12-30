@@ -7,6 +7,7 @@ import {
   variableMeasurementColumns,
   variableMeasurements,
 } from "./migration-variable-measurements.mjs";
+import { variableShippingClass } from "./migration-variable-shipping.mjs";
 import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 import { variableTaxonomyBindings } from "./migration-variable-taxonomy.mjs";
 
@@ -217,6 +218,7 @@ function planVariation(
   mediaMappings,
   source,
   measurementColumns,
+  hasShippingClass,
 ) {
   const variation = row?.data;
   const shared = variation?.manage_stock === "parent";
@@ -275,7 +277,7 @@ function planVariation(
     }
   }
   for (const [key, value] of Object.entries(variation)) {
-    if (key === "image" || key === "weight" || key === "dimensions") {
+    if (["image", "weight", "dimensions", "shipping_class", "shipping_class_id"].includes(key)) {
       continue;
     } else if (!variationFields.has(key) && meaningful(value)) {
       reject("unsupported_variation_field");
@@ -330,6 +332,9 @@ function planVariation(
   }
   return {
     ...wooProductCustoms(variation),
+    ...(hasShippingClass
+      ? { shippingClass: variableShippingClass(variation, source, true) }
+      : null),
     ...(images ? { images } : null),
     ...(measurementColumns.length
       ? { measurements: variableMeasurements(variation, source, measurementColumns) }
@@ -383,6 +388,10 @@ export function planWooVariableCatalog(source, mappings, options) {
     source.products.some((product) => Object.hasOwn(product ?? {}, field)),
   );
   const measurementColumns = variableMeasurementColumns(source);
+  const hasShippingClass = [...source.products, ...source.variations.map((row) => row.data)].some(
+    (row) =>
+      Object.hasOwn(row ?? {}, "shipping_class") || Object.hasOwn(row ?? {}, "shipping_class_id"),
+  );
   const products = [];
   const diagnostics = [];
   const seenProducts = new Set();
@@ -491,6 +500,7 @@ export function planWooVariableCatalog(source, mappings, options) {
           mediaMappings,
           source,
           measurementColumns,
+          hasShippingClass,
         );
         if (
           seenVariations.has(variant.sourceId) ||
@@ -525,6 +535,9 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("product_image");
       }
       products.push({
+        ...(hasShippingClass
+          ? { shippingClass: variableShippingClass(product, source, true) }
+          : null),
         ...(images ? { images } : null),
         ...(categories ? { categories } : null),
         ...(tags ? { tags } : null),
