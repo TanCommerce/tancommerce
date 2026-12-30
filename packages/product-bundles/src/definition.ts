@@ -6,6 +6,7 @@ import { productBundleSchema } from "./rules.ts";
 export function parseProductBundleDocument(doc: {
   currency?: JsonValue;
   baseAmount?: JsonValue;
+  layout?: JsonValue;
   minItems?: JsonValue;
   maxItems?: JsonValue;
   shipping?: JsonValue;
@@ -14,6 +15,9 @@ export function parseProductBundleDocument(doc: {
   return productBundleSchema.parse({
     currency: doc.currency,
     baseAmount: doc.baseAmount,
+    ...(doc.layout !== undefined && doc.layout !== null && doc.layout !== ""
+      ? { layout: doc.layout }
+      : null),
     ...(doc.minItems !== null && doc.minItems !== undefined ? { minItems: doc.minItems } : null),
     // CMS number fields default to zero. Zero means no combined maximum.
     ...(doc.maxItems !== null && doc.maxItems !== undefined && doc.maxItems !== 0
@@ -68,6 +72,17 @@ export const productBundleCollection = defineCollection({
       label: "Maximum combined items",
       type: "number",
       description: "Use 0 for no combined maximum.",
+    },
+    {
+      name: "layout",
+      label: "Storefront layout",
+      type: "select",
+      options: [
+        { value: "standard", label: "Standard" },
+        { value: "tabular", label: "Tabular" },
+        { value: "grid", label: "Grid" },
+      ],
+      defaultValue: "standard",
     },
     {
       name: "shipping",

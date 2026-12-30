@@ -273,6 +273,7 @@ export function productBundlesCms() {
               .reduce((sum, component) => sum + component.min, 0);
             return {
               currency: bundle.currency,
+              layout: bundle.layout,
               baseAmount: bundle.baseAmount,
               minItems:
                 bundle.minItems === undefined ? null : Math.max(0, bundle.minItems - hiddenUnits),
