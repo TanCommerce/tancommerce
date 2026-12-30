@@ -8,6 +8,7 @@ import {
 } from "../../packages/core/src/variable-catalog-import-ops.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { productMediaPaths } from "../../packages/core/src/product-media.ts";
+import { normalizeProductMeasurements } from "../../packages/core/src/product-measurements.ts";
 
 const ref = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
@@ -48,10 +49,6 @@ const productExtras = [
   "downloadExpiryDays",
   "groupedProducts",
   "shippingClass",
-  "length",
-  "width",
-  "height",
-  "weight",
   "externalCurrency",
   "externalSalePriceCents",
   "externalSaleStartsOn",
@@ -65,10 +62,6 @@ const variantExtras = [
   "costCents",
   "additionalCurrencyPrices",
   "shippingClass",
-  "length",
-  "width",
-  "height",
-  "weight",
 ];
 
 /** Compare a protected, host-observed snapshot with the bounded import projection. */
@@ -180,7 +173,26 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     observed.set(row.sourceId, row);
     targetIds.add(row.productId);
   }
-  for (const product of plan.request.products) {
+  const normalize = (entry) => {
+    if (!entry.measurements) {
+      return entry;
+    }
+    const measurements = normalizeProductMeasurements(
+      entry.measurements,
+      plan.request.measurementUnits ?? {},
+      targets.measurementUnits ?? {},
+    );
+    if (!measurements) {
+      return null;
+    }
+    return { ...entry, measurements };
+  };
+  for (const sourceProduct of plan.request.products) {
+    const product = normalize(sourceProduct);
+    if (!product) {
+      block("measurement_units_unverified");
+      continue;
+    }
     report.counts.products++;
     report.counts.variants += product.variants.length;
     const row = observed.get(product.sourceId);
@@ -240,7 +252,12 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     if (variants.size !== product.variants.length) {
       block("variant_set_mismatch");
     }
-    for (const variant of product.variants) {
+    for (const sourceVariant of product.variants) {
+      const variant = normalize(sourceVariant);
+      if (!variant) {
+        block("measurement_units_unverified");
+        continue;
+      }
       const actual = variants.get(variant.sourceId);
       const variantId = variableCatalogImportedId(options.sourceKey, "variant", variant.sourceId);
       if (
