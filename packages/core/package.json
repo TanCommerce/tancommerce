@@ -23,6 +23,9 @@
     "url": "git+https://github.com/TanCommerce/tancommerce.git",
     "directory": "packages/core"
   },
+  "bin": {
+    "tancommerce": "./scripts/cli.mjs"
+  },
   "files": [
     "dist",
     "scripts",
