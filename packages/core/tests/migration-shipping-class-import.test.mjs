@@ -14,6 +14,10 @@ it("imports a reviewed shipping class and reconciles its exported name", async (
     woocommerceVersion: "11.4.1",
     currencyDecimals: { USD: 2 },
     shippingClassMappings: [{ sourceId: 8, sourceSlug: "bulky", targetName: "Large parcel" }],
+    categoryMappings: [
+      { sourceId: 17, sourceName: "Boxes", sourceSlug: "boxes", path: ["Home", "Boxes"] },
+    ],
+    tagMappings: [{ sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift" }],
     products: [
       {
         id: 1,
@@ -39,6 +43,8 @@ it("imports a reviewed shipping class and reconciles its exported name", async (
         menu_order: 0,
         shipping_class_id: 8,
         shipping_class: "bulky",
+        categories: [{ id: 17, name: "Boxes", slug: "boxes" }],
+        tags: [{ id: 21, name: "Gift", slug: "gift" }],
       },
     ],
   };

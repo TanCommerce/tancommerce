@@ -3,6 +3,11 @@ import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
 import { productShippingClass, shippingClassMappings } from "./migration-shipping-class.mjs";
+import {
+  categoryMappings,
+  productCategoryCell,
+  tagMappings,
+} from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
@@ -170,7 +175,16 @@ export function planWooProductCsv(snapshot, options = {}) {
       Object.hasOwn(product ?? {}, "shipping_class_id"),
   );
   const shippingClasses = shippingClassMappings(snapshot);
-  const outputHeaders = includeShipping ? [...headers, "Shipping class"] : headers;
+  const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
+  const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
+  const mappings = categoryMappings(snapshot);
+  const tags = tagMappings(snapshot);
+  const outputHeaders = [
+    ...headers,
+    ...(includeCategories ? ["Categories"] : []),
+    ...(includeTags ? ["Tags"] : []),
+    ...(includeShipping ? ["Shipping class"] : []),
+  ];
   const idCounts = new Map();
   const skuCounts = new Map();
   const slugCounts = new Map();
@@ -359,9 +373,21 @@ export function planWooProductCsv(snapshot, options = {}) {
     if (includeShipping && shippingClass === null) {
       errors.push("unmapped_or_invalid_shipping_class");
     }
+    const categoryCell = includeCategories
+      ? productCategoryCell(product?.categories, mappings)
+      : undefined;
+    if (includeCategories && categoryCell === null) {
+      errors.push("unmapped_or_invalid_categories");
+    }
+    const tagCell = includeTags ? productCategoryCell(product?.tags, tags) : undefined;
+    if (includeTags && tagCell === null) {
+      errors.push("unmapped_or_invalid_tags");
+    }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
         (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
+        (key === "categories" && includeCategories) ||
+        (key === "tags" && includeTags) ||
         mapped.has(key) ||
         readOnly.has(key) ||
         /^date_(created|modified)(?:_gmt)?$/.test(key)
@@ -414,6 +440,12 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.menu_order ?? "",
       slug,
     ];
+    if (includeCategories) {
+      cells.push(categoryCell ?? "");
+    }
+    if (includeTags) {
+      cells.push(tagCell ?? "");
+    }
     if (includeShipping) {
       cells.push(shippingClass ?? "");
     }
