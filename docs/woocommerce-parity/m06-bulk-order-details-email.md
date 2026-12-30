@@ -6,4 +6,4 @@ Core checks staff access and the host's per-order grant in the transaction. Each
 
 An uncertain result can be retried with the same IDs while the page remains open. Reloading the page loses the browser's pending IDs. Check the order audit record before submitting a new request after a reload. A queued result confirms the request was recorded, not that the email was delivered.
 
-Local tests cover authorization, duplicate requests, inaccessible orders, dispatch deduplication and browser retries. Independent host delivery and released-artifact verification remain open.
+Local tests cover authorization, duplicate requests, inaccessible orders, dispatch deduplication and browser retries. After building core, run `pnpm --dir packages/starter run bulk-order-details:verify-host` to exercise the built package through CMS HTTP operations with PGlite. The host check verifies staff denial, confirmation, mixed results, replay and one delivery to the test adapter. Independent host delivery and released-artifact verification remain open.
