@@ -122,6 +122,8 @@ const productInput = z
     csvMeta,
     sourceId: z.int().positive().safe(),
     images: mediaPaths.optional(),
+    upsellSourceIds: z.array(z.int().positive().safe()).max(100).optional(),
+    crossSellSourceIds: z.array(z.int().positive().safe()).max(100).optional(),
     categories: taxonomyBindings.optional(),
     tags: taxonomyBindings.refine((rows) => rows.every((row) => row.path.length === 1)).optional(),
     measurements: measurements.optional(),
@@ -192,6 +194,17 @@ const inputSchema = z
     (input) => input.products.reduce((count, product) => count + product.variants.length, 0) <= 500,
     "Import at most 500 variants per batch.",
   )
+  .refine((input) => {
+    const ids = new Set(input.products.map((product) => product.sourceId));
+    return input.products.every((product) =>
+      [product.upsellSourceIds, product.crossSellSourceIds].every(
+        (links) =>
+          !links ||
+          (new Set(links).size === links.length &&
+            links.every((id) => id !== product.sourceId && ids.has(id))),
+      ),
+    );
+  }, "Recommendations must reference distinct other variable products in this batch.")
   .refine(
     (input) =>
       Boolean(input.saleTimeZone) ||
@@ -277,10 +290,20 @@ function mediaDocument(images: Array<string> | undefined) {
     : {};
 }
 
-export function variableCatalogProductDocument(product: ProductInput) {
+export function variableCatalogProductDocument(product: ProductInput, sourceKey?: string) {
+  const links = (ids: Array<number>) => {
+    if (!sourceKey) {
+      throw new Error("A source key is required to resolve recommendations.");
+    }
+    return ids.map((id) => variableCatalogImportedId(sourceKey, "product", id));
+  };
   return {
     ...normalizeProductCustoms(product),
     ...mediaDocument(product.images),
+    ...(product.upsellSourceIds?.length ? { upsells: links(product.upsellSourceIds) } : null),
+    ...(product.crossSellSourceIds?.length
+      ? { crossSells: links(product.crossSellSourceIds) }
+      : null),
     ...(product.categories ? { categories: product.categories.map((row) => row.id) } : null),
     ...(product.tags ? { tags: product.tags.map((row) => row.id) } : null),
     ...product.measurements,
@@ -367,7 +390,16 @@ function matches(
 ) {
   return (
     !document.deletedAt &&
-    document.doc._revision === 1 &&
+    document.doc._revision ===
+      (("upsells" in expected && expected.upsells?.length) ||
+      ("crossSells" in expected && expected.crossSells?.length)
+        ? 2
+        : 1) &&
+    isDeepStrictEqual(document.doc.upsells ?? [], "upsells" in expected ? expected.upsells : []) &&
+    isDeepStrictEqual(
+      document.doc.crossSells ?? [],
+      "crossSells" in expected ? expected.crossSells : [],
+    ) &&
     (document.doc.shippingClass ?? "") === (expected.shippingClass ?? "") &&
     (["weight", "length", "width", "height"] as const).every(
       (field) => (document.doc[field] ?? "") === (expected[field] ?? ""),
@@ -728,7 +760,7 @@ export function variableCatalogImportOps(
               "product",
               product.sourceId,
             );
-            const document = variableCatalogProductDocument(product);
+            const document = variableCatalogProductDocument(product, input.sourceKey);
             const existing = await tx.getDocument(productCollection.name, productId);
             if (
               (product.sku &&
@@ -792,6 +824,22 @@ export function variableCatalogImportOps(
               );
             }
             planned.push({ id: productId, doc: document, existing: Boolean(existing), entries });
+          }
+          const plannedBySource = new Map(
+            input.products.map((product, index) => [product.sourceId, planned[index]]),
+          );
+          for (const [index, product] of input.products.entries()) {
+            if (
+              planned[index].existing &&
+              [...(product.upsellSourceIds ?? []), ...(product.crossSellSourceIds ?? [])].some(
+                (id) => !plannedBySource.get(id)?.existing,
+              )
+            ) {
+              throw new CmsError(
+                "An imported recommendation target changed. Reconcile the catalog before retrying.",
+                "CONFLICT",
+              );
+            }
           }
           const metadata = input.products.flatMap((product, index) => {
             const target = planned[index];
@@ -871,7 +919,11 @@ export function variableCatalogImportOps(
               if (product.existing) {
                 continue;
               }
-              await commitDocument(productCollection.name, product.id, product.doc, options);
+              // CMS relations require their target documents to exist, including cycles.
+              const initial = { ...product.doc };
+              delete initial.upsells;
+              delete initial.crossSells;
+              await commitDocument(productCollection.name, product.id, initial, options);
               for (const variant of product.entries) {
                 await commitDocument(
                   productVariantCollection.name,
@@ -880,6 +932,19 @@ export function variableCatalogImportOps(
                   options,
                 );
               }
+            }
+            for (const product of planned) {
+              if (
+                product.existing ||
+                (!product.doc.upsells?.length && !product.doc.crossSells?.length)
+              ) {
+                continue;
+              }
+              await commitDocument(productCollection.name, product.id, product.doc, {
+                ...options,
+                expectedRevision: 1,
+                summary: "Linked imported variable catalog recommendations.",
+              });
             }
             for (const { extension, entry, fields } of metadataImports) {
               await extension.importFields({

@@ -287,3 +287,50 @@ void test("verifies shipping class identity and publication during reconciliatio
   input.targets.shippingClasses[0].published = false;
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("rejects unexpected recommendation links in observed products", async () => {
+  const input = await fixture();
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].document.upsells = ["unexpected-product"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  delete input.targets.products[0].document.upsells;
+  input.targets.products[0].document.crossSells = ["unexpected-product"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
+
+void test("reconciles ordered variable recommendations against actual target identities", async () => {
+  const input = await fixture();
+  const second = structuredClone(input.source.products[0]);
+  Object.assign(second, { id: 20, slug: "shirt-two", sku: "SHIRT-TWO", variations: [21, 22] });
+  input.source.products.push(second);
+  input.mappings.push({ ...structuredClone(input.mappings[0]), sourceProductId: 20 });
+  for (const [index, variation] of structuredClone(input.source.variations).entries()) {
+    variation.parentId = 20;
+    variation.data.id = 21 + index;
+    variation.data.sku += "-TWO";
+    input.source.variations.push(variation);
+  }
+  Object.assign(input.source.products[0], { upsell_ids: [20], cross_sell_ids: [] });
+  Object.assign(second, { upsell_ids: [], cross_sell_ids: [10] });
+  const plan = planWooVariableCatalog(input.source, input.mappings, input.options);
+  input.targets.products = plan.request.products.map((product) => {
+    const productId = variableCatalogImportedId(
+      input.options.sourceKey,
+      "product",
+      product.sourceId,
+    );
+    return {
+      sourceId: product.sourceId,
+      productId,
+      document: variableCatalogProductDocument(product, input.options.sourceKey),
+      variants: product.variants.map((variant) => ({
+        sourceId: variant.sourceId,
+        variantId: variableCatalogImportedId(input.options.sourceKey, "variant", variant.sourceId),
+        document: variableCatalogVariantDocument(variant, productId),
+      })),
+    };
+  });
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].document.upsells = [input.targets.products[0].productId];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

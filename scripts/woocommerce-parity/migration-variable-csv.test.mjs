@@ -550,3 +550,55 @@ void test("maps exact shipping class slugs in variable CSV", async () => {
   input.csv = input.csv.replace("bulky", "unknown");
   assert.throws(() => planWooVariableCsv(input), /unmapped_shipping_class/);
 });
+
+void test("resolves recommendation columns by exact SKU or source ID and rejects variation links", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  const addLinks = (parent, variation = "") =>
+    records
+      .map(({ cells }, index) =>
+        encode([
+          ...cells,
+          ...(index === 0 ? ["Upsells", "Cross-sells"] : [index === 1 ? parent : variation, ""]),
+        ]),
+      )
+      .join("\n");
+  for (const reference of ["SHIRT-RED", "id:999"]) {
+    assert.throws(() => planWooVariableCsv({ ...input, csv: addLinks(reference) }));
+  }
+  assert.equal(planWooVariableCsv({ ...input, csv: addLinks("SHIRT, id:10") }).request, null);
+  assert.throws(() => planWooVariableCsv({ ...input, csv: addLinks("", "SHIRT") }));
+  const plan = planWooVariableCsv({ ...input, csv: addLinks("") });
+  assert.deepEqual(plan.request.products[0].upsellSourceIds, []);
+  assert.deepEqual(plan.request.products[0].crossSellSourceIds, []);
+});
+
+void test("maps forward and reverse CSV links without treating variation SKUs as products", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  const [header, ...rows] = records.map(({ cells }) => cells);
+  const second = rows.map((row, index) => {
+    const copy = [...row];
+    copy[0] = String(Number(row[0]) + 10);
+    copy[2] += "-TWO";
+    if (index === 0) {
+      copy[3] = "Second shirt";
+    } else {
+      copy[5] = "id:20";
+    }
+    return copy;
+  });
+  input.sourceProducts.push({ id: 20, slug: "second-shirt", variationIds: [21, 22] });
+  input.mappings.push({ ...structuredClone(input.mappings[0]), sourceProductId: 20 });
+  input.csv = [
+    [...header, "Upsells", "Cross-sells"],
+    ...rows.map((row, index) => [...row, index === 0 ? "SHIRT-TWO" : "", ""]),
+    ...second.map((row, index) => [...row, "", index === 0 ? "id:10" : ""]),
+  ]
+    .map(encode)
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].upsellSourceIds, [20]);
+  assert.deepEqual(plan.request.products[1].crossSellSourceIds, [10]);
+});

@@ -384,6 +384,10 @@ export function planWooVariableCatalog(source, mappings, options) {
     throw new Error("Invalid variable catalog inputs.");
   }
   const mediaMappings = productMediaMappings(source);
+  const linkFields = ["upsell_ids", "cross_sell_ids"].filter((field) =>
+    source.products.some((product) => Object.hasOwn(product ?? {}, field)),
+  );
+  const sourceIds = new Set(source.products.map((product) => product?.id));
   const taxonomyFields = ["categories", "tags"].filter((field) =>
     source.products.some((product) => Object.hasOwn(product ?? {}, field)),
   );
@@ -453,6 +457,20 @@ export function planWooVariableCatalog(source, mappings, options) {
       delete parent.attributes;
       delete parent.variations;
       delete parent.default_attributes;
+      const links = {};
+      for (const field of linkFields) {
+        const ids = product[field];
+        if (
+          !Array.isArray(ids) ||
+          ids.length > 100 ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !positiveId(id) || id === sourceId || !sourceIds.has(id))
+        ) {
+          reject("invalid_product_links");
+        }
+        links[field === "upsell_ids" ? "upsellSourceIds" : "crossSellSourceIds"] = ids;
+        delete parent[field];
+      }
       Object.assign(parent, {
         type: "simple",
         sku: `VARIABLE-${sourceId}`,
@@ -535,6 +553,7 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("product_image");
       }
       products.push({
+        ...links,
         ...(hasShippingClass
           ? { shippingClass: variableShippingClass(product, source, true) }
           : null),

@@ -954,3 +954,66 @@ it("validates published shipping classes for variable products and variants", as
   ).toBe("");
   expect((await importCatalog(request)).status).toBe(200);
 });
+
+it("imports cyclic variable recommendations atomically and detects changed links on retry", async () => {
+  await attributes();
+  const input = fixture();
+  const first = { ...input.products[0], upsellSourceIds: [20], crossSellSourceIds: [] };
+  const second = {
+    ...input.products[0],
+    sourceId: 20,
+    title: "Second shirt",
+    slug: "second-shirt",
+    upsellSourceIds: [],
+    crossSellSourceIds: [10],
+    variants: input.products[0].variants.map((variant) => ({
+      ...variant,
+      sourceId: variant.sourceId + 10,
+      sku: variant.sku + "-TWO",
+    })),
+  };
+  const request = { ...input, products: [first, second], apply: true };
+  for (const links of [[10], [99], [20, 20]]) {
+    expect(
+      (
+        await importCatalog({
+          ...request,
+          products: [{ ...first, upsellSourceIds: links }, second],
+        })
+      ).status,
+    ).not.toBe(200);
+  }
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const { mappings } = responseSchema.parse(await applied.json()).result;
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mappings[0].productId))?.doc.upsells).toEqual([
+    mappings[1].productId,
+  ]);
+  expect((await storage.getDocument("product", mappings[1].productId))?.doc.crossSells).toEqual([
+    mappings[0].productId,
+  ]);
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (await importCatalog({ ...request, products: [{ ...first, upsellSourceIds: [] }, second] }))
+      .status,
+  ).toBe(409);
+});
+
+it("retries an explicitly empty recommendation inventory without creating revisions", async () => {
+  await attributes();
+  const input = fixture();
+  const request = {
+    ...input,
+    products: [{ ...input.products[0], upsellSourceIds: [], crossSellSourceIds: [] }],
+    apply: true,
+  };
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const { mappings } = responseSchema.parse(await applied.json()).result;
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (await (await getStorage()).getDocument("product", mappings[0].productId))?.doc._revision,
+  ).toBe(1);
+});

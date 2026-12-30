@@ -46,8 +46,6 @@ const optional = new Set([
 const neutral = new Map([
   ["cost of goods", new Set(["", "0", "0.00"])],
   ["grouped products", new Set([""])],
-  ["upsells", new Set([""])],
-  ["cross-sells", new Set([""])],
   ["external url", new Set([""])],
   ["button text", new Set([""])],
   ["download limit", new Set(["", "-1"])],
@@ -325,6 +323,8 @@ export function planWooVariableCsv({
       name !== "images" &&
       name !== "categories" &&
       name !== "tags" &&
+      name !== "upsells" &&
+      name !== "cross-sells" &&
       name !== "gtin, upc, ean, or isbn" &&
       !required.includes(name) &&
       !optional.has(name) &&
@@ -405,6 +405,22 @@ export function planWooVariableCsv({
     reject("unsupported_type");
   }
   const byId = new Map(parents.map((parent) => [parent.id, parent]));
+  function linkIds(cell) {
+    const references = values(cell);
+    if (references.length > 100) {
+      reject("product_links");
+    }
+    return references.map((reference) => {
+      const idReference = /^id:([1-9]\d*)$/.exec(reference);
+      const matches = idReference
+        ? rows.filter((row) => row.id === Number(idReference[1]))
+        : rows.filter((row) => row.data.get("sku") === reference);
+      if (matches.length !== 1 || !byId.has(matches[0].id)) {
+        reject("product_links");
+      }
+      return matches[0].id;
+    });
+  }
   const bySku = new Map();
   for (const parent of parents) {
     const sku = parent.data.get("sku");
@@ -498,6 +514,8 @@ export function planWooVariableCsv({
         ? { categories: taxonomy(row.get("categories"), categoryMappings, true) }
         : null),
       ...(row.has("tags") ? { tags: taxonomy(row.get("tags"), tagMappings, false) } : null),
+      ...(row.has("upsells") ? { upsell_ids: linkIds(row.get("upsells")) } : null),
+      ...(row.has("cross-sells") ? { cross_sell_ids: linkIds(row.get("cross-sells")) } : null),
       id: parent.id,
       type: "variable",
       sku: row.get("sku"),
@@ -546,6 +564,8 @@ export function planWooVariableCsv({
       }
       if (
         data.get("description") ||
+        data.get("upsells") ||
+        data.get("cross-sells") ||
         data.get("short description") ||
         data.get("categories") ||
         data.get("tags") ||
