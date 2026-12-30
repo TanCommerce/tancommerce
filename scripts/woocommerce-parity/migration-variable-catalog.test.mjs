@@ -237,3 +237,45 @@ void test("preserves validated parent and variation customs data", async () => {
   f.source.variations[0].data.customs_description = "<invalid>";
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("maps reviewed parent galleries and variation images without fetching source URLs", async () => {
+  const f = await fixture();
+  f.source.imageMappings = [
+    {
+      sourceId: 1,
+      sourceUrl: "https://shop.example/front.jpg",
+      targetPath: "/api/media/front.jpg",
+    },
+    {
+      sourceId: 2,
+      sourceUrl: "https://shop.example/back.jpg",
+      targetPath: "/api/media/back.jpg",
+      sourceAlt: "Back",
+      targetAltVerified: true,
+    },
+  ];
+  f.source.products[0].images = [
+    { id: 2, src: "https://shop.example/back.jpg", alt: "Back", position: 1 },
+    { id: 1, src: "https://shop.example/front.jpg", position: 0 },
+  ];
+  f.source.variations[0].data.image = { id: 2, src: "https://shop.example/back.jpg", alt: "Back" };
+  f.source.variations[1].data.image = null;
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].images, [
+    "/api/media/front.jpg",
+    "/api/media/back.jpg",
+  ]);
+  assert.deepEqual(plan.request.products[0].variants[0].images, ["/api/media/back.jpg"]);
+  assert.deepEqual(plan.request.products[0].variants[1].images, []);
+  for (const change of [
+    (x) => (x.source.variations[0].data.image.alt = "Changed"),
+    (x) => (x.source.products[0].images[0].src = "https://other.example/back.jpg"),
+    (x) => (x.source.products[0].images[0].position = 0),
+    (x) => (x.source.variations[0].data.image.id = 99),
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
