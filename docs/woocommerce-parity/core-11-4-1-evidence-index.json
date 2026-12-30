@@ -1989,7 +1989,8 @@
       "id": "PAY-16",
       "reference": "Bundled PayPal gateway",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php"
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
@@ -1999,7 +2000,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-paypal-availability.md"],
-      "remainingGaps": "Unconfigured or unregistered PayPal routes fail explicitly without fallback. A PayPal adapter, historical order reconciliation, merchant setup, provider and released-host verification remain open.",
+      "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2007,7 +2008,8 @@
       "id": "PAY-17",
       "reference": "PayPal Standard loading policy; provider integration ownership unresolved",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L915"
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L915",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L935-L965"
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
@@ -2017,7 +2019,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-paypal-availability.md"],
-      "remainingGaps": "Unconfigured or unregistered PayPal routes fail explicitly without fallback. A PayPal adapter, historical order reconciliation, merchant setup, provider and released-host verification remain open.",
+      "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

@@ -37,6 +37,7 @@ if (process.argv[2] === "--ready") {
       "scripts/verify-published-packages.test.mjs",
       "scripts/woocommerce-parity/core-evidence-index.test.mjs",
       "scripts/woocommerce-parity/migration-preview.test.mjs",
+      "scripts/woocommerce-parity/assess-paypal-migration.test.mjs",
       "scripts/woocommerce-parity/migration-rehearsal.test.mjs",
       "scripts/woocommerce-parity/migration-historical-guest-orders.test.mjs",
       "scripts/woocommerce-parity/migration-historical-paid-orders.test.mjs",
