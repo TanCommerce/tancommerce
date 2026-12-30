@@ -1,5 +1,19 @@
 # @tancommerce/create
 
+## 0.2.3
+
+### Patch Changes
+
+- 81f244b: Add catalog-assisted product bundle editing to the starter.
+- 5e7120d: Keep private workspace bundle and add-on order descriptions out of generated
+  storefront templates.
+- 31f1bf9: Keep the private workspace Product Bundles integration out of generated
+  storefront dependencies and preserve the standalone checkout template.
+- 30fe32c: Add confirmed single and bulk order download permission regeneration. Preserve existing usage, expiry and revocations, and report ineligible orders independently.
+- 6318896: Queue staff-requested order details emails for confirmed single-store orders, with recipient validation and request deduplication.
+- f917e3c: Preview and apply SKU-matched MPN updates to existing products and variations from CSV. Preserve MPN text and reject stale or ambiguous matches.
+- 02cd982: Align public category guidance with checkout precedence and distinguish combined limits from individual variation limits.
+
 ## 0.2.2
 
 ### Patch Changes
