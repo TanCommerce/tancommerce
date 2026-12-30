@@ -251,7 +251,9 @@ async function checkImport(
           errors.push(issue(row.row, "Categories", "A category path is ambiguous or unpublished."));
           break;
         }
-        if (!matches[0]) break;
+        if (!matches[0]) {
+          break;
+        }
         parent = matches[0].id;
       }
     }

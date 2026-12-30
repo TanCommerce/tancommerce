@@ -356,7 +356,12 @@ export function planWooProductCsv(snapshot, options = {}) {
       errors.push("unmapped_or_invalid_categories");
     }
     for (const [key, value] of Object.entries(product ?? {})) {
-      if ((key === "categories" && includeCategories) || mapped.has(key) || readOnly.has(key) || /^date_(created|modified)(?:_gmt)?$/.test(key)) {
+      if (
+        (key === "categories" && includeCategories) ||
+        mapped.has(key) ||
+        readOnly.has(key) ||
+        /^date_(created|modified)(?:_gmt)?$/.test(key)
+      ) {
         continue;
       }
       if (isWooDefault(key, value, product)) {
@@ -405,7 +410,9 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.menu_order ?? "",
       slug,
     ];
-    if (includeCategories) cells.push(categoryCell ?? "");
+    if (includeCategories) {
+      cells.push(categoryCell ?? "");
+    }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
     }

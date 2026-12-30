@@ -291,9 +291,11 @@ it("rejects ambiguous or unsafe category mappings before producing CSV", () => {
   const input = snapshot();
   input.categoryMappings = [
     { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Mugs"] },
-    { sourceId: 18, sourceName: "Cups", sourceSlug: "cups", path: ["home", "mugs"] },
+    { sourceId: 18, sourceName: "Cups", sourceSlug: "cups", path: ["Home", "Mugs"] },
   ];
   assert.throws(() => planWooProductCsv(input, options), /distinct target paths/);
+  input.categoryMappings[1].path = ["home", "Cups"];
+  assert.throws(() => planWooProductCsv(input, options), /consistent capitalization/);
   input.categoryMappings.pop();
   input.categoryMappings[0].path = ["Home > Other"];
   assert.throws(() => planWooProductCsv(input, options), /Invalid or duplicate/);
