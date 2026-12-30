@@ -16,6 +16,8 @@ import {
   catalogCurrencies,
   productAttributeCollection,
   productAttributeTermCollection,
+  productCategoryCollection,
+  productTagCollection,
   productCollection,
   productVariantCollection,
 } from "./collections/index.ts";
@@ -48,6 +50,13 @@ const mediaPaths = z
   .array(z.string().refine(isProductMediaPath, "Use a public CMS media path."))
   .max(100)
   .refine((paths) => new Set(paths).size === paths.length, "Duplicate media paths.");
+const taxonomyBindings = z
+  .array(z.strictObject({ id, path: z.array(z.string().min(1).max(200)).min(1).max(32) }))
+  .max(100)
+  .refine(
+    (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
+    "Duplicate taxonomy IDs.",
+  );
 const csvMeta = z.record(z.string().min(1).max(150), z.string().max(2000)).optional();
 const variantInput = z
   .strictObject({
@@ -93,6 +102,8 @@ const productInput = z
     csvMeta,
     sourceId: z.int().positive().safe(),
     images: mediaPaths.optional(),
+    categories: taxonomyBindings.optional(),
+    tags: taxonomyBindings.refine((rows) => rows.every((row) => row.path.length === 1)).optional(),
     title: z.string().trim().min(1).max(200),
     slug: z
       .string()
@@ -204,6 +215,9 @@ async function requireStaff(context: CmsOpContext) {
   ]) {
     assertCollectionAccess(session, collection.name, "read");
   }
+  for (const collection of [productCategoryCollection, productTagCollection]) {
+    assertCollectionAccess(session, collection.name, "read");
+  }
   for (const collection of [productCollection, productVariantCollection]) {
     assertCollectionAccess(session, collection.name, "create");
     assertCollectionAccess(session, collection.name, "publish");
@@ -243,6 +257,8 @@ export function variableCatalogProductDocument(product: ProductInput) {
   return {
     ...normalizeProductCustoms(product),
     ...mediaDocument(product.images),
+    ...(product.categories ? { categories: product.categories.map((row) => row.id) } : null),
+    ...(product.tags ? { tags: product.tags.map((row) => row.id) } : null),
     title: product.title,
     slug: product.slug,
     description: product.description,
@@ -328,6 +344,9 @@ function matches(
       productMediaPaths(document.doc.image, document.doc.galleryImages),
       productMediaPaths(expected.image, expected.galleryImages),
     ) &&
+    (!("attributeTerms" in expected) ||
+      (isDeepStrictEqual(document.doc.categories ?? [], expected.categories ?? []) &&
+        isDeepStrictEqual(document.doc.tags ?? [], expected.tags ?? []))) &&
     (!("attributeTerms" in expected) ||
       "lowStockAmountOverride" in expected ||
       document.doc.lowStockAmountOverride === undefined ||
@@ -521,6 +540,12 @@ export function variableCatalogImportOps(
           for (const collection of [
             productAttributeCollection,
             productAttributeTermCollection,
+            ...(input.products.some((product) => product.categories !== undefined)
+              ? [productCategoryCollection]
+              : []),
+            ...(input.products.some((product) => product.tags !== undefined)
+              ? [productTagCollection]
+              : []),
             productCollection,
             productVariantCollection,
           ]) {
@@ -530,6 +555,31 @@ export function variableCatalogImportOps(
           const variants = await readCollection(tx, productVariantCollection.name);
           const attributeRows = await readCollection(tx, productAttributeCollection.name);
           const termRows = await readCollection(tx, productAttributeTermCollection.name);
+          const categoryRows = input.products.some((product) => product.categories !== undefined)
+            ? await readCollection(tx, productCategoryCollection.name)
+            : [];
+          const tagRows = input.products.some((product) => product.tags !== undefined)
+            ? await readCollection(tx, productTagCollection.name)
+            : [];
+          const categories = new Map(categoryRows.map((row) => [row.id, row.doc]));
+          const tags = new Map(tagRows.map((row) => [row.id, row.doc]));
+          const validTaxonomy = (bindings: ProductInput["categories"], tag: boolean) =>
+            (bindings ?? []).every(({ id, path }) => {
+              let current: string | undefined = id;
+              const seen = new Set<string>();
+              for (let index = path.length - 1; index >= 0; index--) {
+                if (!current || seen.has(current)) {
+                  return false;
+                }
+                seen.add(current);
+                const row = (tag ? tags : categories).get(current);
+                if (row?.published !== true || row.name !== path[index]) {
+                  return false;
+                }
+                current = typeof row.parent === "string" && row.parent ? row.parent : undefined;
+              }
+              return current === undefined;
+            });
           const taxClasses = await loadPublishedTaxClassSlugs(tx);
           const attributes = new Set(
             attributeRows.filter((row) => row.doc.published === true).map((row) => row.id),
@@ -562,6 +612,8 @@ export function variableCatalogImportOps(
               productIds.has(product.sourceId) ||
               slugs.has(product.slug) ||
               (product.taxClass && !taxClasses.has(product.taxClass)) ||
+              !validTaxonomy(product.categories, false) ||
+              !validTaxonomy(product.tags, true) ||
               !validateSelections(product, terms, attributes)
             ) {
               throw new CmsError("Invalid or ambiguous variable product mapping.", "CONFLICT");
