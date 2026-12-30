@@ -477,3 +477,54 @@ export function createCmsMinMaxOrderValueResolver(
     }));
   };
 }
+
+/** Resolve one-off POS charge tax using the store's published rates and destination policy. */
+export function createCmsPosCustomAmountResolver(options: { taxClass: string }) {
+  const resolveTax = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: ({ checkoutDestination }) => checkoutDestination ?? null,
+    resolveShippingAmount: () => 0,
+  });
+  return async (
+    input: Parameters<
+      NonNullable<NonNullable<TanCommerceOptions["pointOfSale"]>["resolveCustomAmount"]>
+    >[0],
+  ) => {
+    if (!input.taxable) {
+      return { taxClass: null, taxes: [], version: "non-taxable" };
+    }
+    const result = await resolveTax({
+      request: input.request,
+      currency: input.currency,
+      subtotal: input.amount,
+      checkoutDestination: input.destination,
+      billingDestination: input.destination,
+      shippingTaxClass: { mode: "none" },
+      items: [
+        {
+          variantId: "pos_custom_tax",
+          productId: "pos_custom_tax",
+          quantity: 1,
+          unitAmount: input.amount,
+          currency: input.currency,
+          lineSubtotal: input.amount,
+          requiresShipping: false,
+          taxStatus: "taxable",
+          taxClass: options.taxClass,
+        },
+      ],
+    });
+    if (!result || !result.adjustmentVersion) {
+      return null;
+    }
+    const line = result.taxBreakdown?.lines.find(({ variantId }) => variantId === "pos_custom_tax");
+    if (result.tax !== (line?.taxAmount ?? 0)) {
+      return null;
+    }
+    return {
+      taxClass: options.taxClass,
+      taxes: line?.taxes ?? [],
+      version: result.adjustmentVersion,
+    };
+  };
+}

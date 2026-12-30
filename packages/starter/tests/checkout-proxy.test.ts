@@ -7,6 +7,7 @@ import { calculateCheckoutTax } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
 import type { TanCommerceOptions } from "tancommerce";
 import {
+  createCmsPosCustomAmountResolver,
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
   createCmsMinMaxOrderValueResolver,
@@ -1587,4 +1588,46 @@ it("uses entered prices without tax or location when the store tax switch is off
   expect(catalog.products).toEqual(products);
   expect(catalog.priceDisplaySuffix).toBe("");
   expect(catalog.taxDisplayUnavailable).toBe(false);
+});
+
+it("resolves POS custom amount tax from the published destination rates", async () => {
+  await commitDocument("tax_rate", "pos-us", {
+    name: "US",
+    country: "US",
+    rateBps: 1000,
+    priority: 1,
+    taxClass: "",
+    published: true,
+  });
+  await commitDocument("tax_rate", "pos-ca", {
+    name: "Canada",
+    country: "CA",
+    rateBps: 1500,
+    priority: 1,
+    taxClass: "",
+    published: true,
+  });
+  const resolve = createCmsPosCustomAmountResolver({ taxClass: "" });
+  const input = {
+    request: new Request(origin),
+    session: { isAuthenticated: false, isAdmin: false, user: null, role: null, permissions: [] },
+    locationId: "store-us",
+    destination: { country: "US" },
+    currency: "USD",
+    amount: 1000,
+    taxable: true,
+  };
+  expect(await resolve(input)).toMatchObject({
+    taxClass: "",
+    taxes: [{ rateId: "pos-us", amount: 100 }],
+  });
+  expect(await resolve({ ...input, destination: { country: "CA" } })).toMatchObject({
+    taxClass: "",
+    taxes: [{ rateId: "pos-ca", amount: 150 }],
+  });
+  expect(await resolve({ ...input, taxable: false })).toEqual({
+    taxClass: null,
+    taxes: [],
+    version: "non-taxable",
+  });
 });
