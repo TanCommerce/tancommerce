@@ -20,6 +20,7 @@ import type {
   CheckoutAdjustmentItem,
   CheckoutCoupon,
   CheckoutCouponPricingResolution,
+  CheckoutFee,
   CheckoutQuote,
   MarketplaceCheckoutConfig,
   StripeCheckoutOptions,
@@ -263,8 +264,12 @@ export type CheckoutPricing = {
     resolveCouponShopper?: (
       transaction?: StorageOps,
     ) => Promise<{ key: string; billingEmail?: string }>;
-    resolveCustomAmounts?: () => Promise<{
+    resolveCustomAmounts?: (hostFees: ReadonlyArray<CheckoutFee>) => Promise<{
       fees: Array<z.infer<typeof checkoutFeeSchema>>;
+      hostFeeTaxes?: Array<{
+        id: string;
+        taxes: Array<{ rateId: string | number; amount: number }>;
+      }>;
       version: string;
     }>;
   };
@@ -1099,7 +1104,7 @@ export async function priceCheckoutCart(
     );
   }
   const customAmounts = pointOfSale?.resolveCustomAmounts
-    ? await pointOfSale.resolveCustomAmounts()
+    ? await pointOfSale.resolveCustomAmounts(parsed.data.fees ?? [])
     : undefined;
   if (customAmounts) {
     if (parsed.data.discount !== 0) {
@@ -1107,9 +1112,22 @@ export async function priceCheckoutCart(
         reason: "POS_CUSTOM_AMOUNT_DISCOUNT_UNSUPPORTED",
       });
     }
+    const hostFees = parsed.data.fees ?? [];
+    if (!validCheckoutFees(hostFees)) {
+      throw new CmsError("Checkout fees are unavailable.", "CONFLICT", {
+        reason: "CHECKOUT_FEES_INVALID",
+      });
+    }
+    const taxableHostFees = hostFees.filter(({ taxable }) => taxable);
+    const jointTax =
+      customAmounts.fees.some(({ taxable }) => taxable) && taxableHostFees.length > 0;
+    const allocations = customAmounts.hostFeeTaxes;
     if (
-      customAmounts.fees.some(({ taxable }) => taxable) &&
-      parsed.data.fees?.some(({ taxable }) => taxable)
+      (jointTax && !allocations) ||
+      (allocations &&
+        (!jointTax ||
+          allocations.length !== taxableHostFees.length ||
+          new Set(allocations.map(({ id }) => id)).size !== allocations.length))
     ) {
       throw new CmsError(
         "Custom amounts cannot be combined with separately taxed host fees.",
@@ -1119,13 +1137,45 @@ export async function priceCheckoutCart(
         },
       );
     }
+    const updatedHostFees = hostFees.map((fee) => {
+      if (!jointTax || !fee.taxable) {
+        return fee;
+      }
+      const allocation = allocations?.find(({ id }) => id === fee.id);
+      const originalRates = new Set(fee.taxes.map(({ rateId }) => String(rateId)));
+      const taxAmount = allocation
+        ? safeSum(allocation.taxes.map(({ amount }) => amount))
+        : undefined;
+      const grossAmount = taxAmount === undefined ? undefined : safeSum([fee.amount, taxAmount]);
+      if (
+        !allocation ||
+        taxAmount === undefined ||
+        grossAmount === undefined ||
+        allocation.taxes.length !== originalRates.size ||
+        new Set(allocation.taxes.map(({ rateId }) => String(rateId))).size !== originalRates.size ||
+        allocation.taxes.some(({ rateId }) => !originalRates.has(String(rateId)))
+      ) {
+        throw new CmsError("POS fee tax allocation is unavailable.", "CONFLICT", {
+          reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
+        });
+      }
+      return { ...fee, taxes: allocation.taxes, taxAmount, grossAmount };
+    });
+    const previousHostTax = safeSum(hostFees.map(({ taxAmount }) => taxAmount));
+    const updatedHostTax = safeSum(updatedHostFees.map(({ taxAmount }) => taxAmount));
     const customTax = safeSum(customAmounts.fees.map(({ taxAmount }) => taxAmount));
-    const totalTax = customTax === undefined ? undefined : safeSum([parsed.data.tax, customTax]);
+    const totalTax =
+      previousHostTax === undefined ||
+      updatedHostTax === undefined ||
+      customTax === undefined ||
+      previousHostTax > parsed.data.tax
+        ? undefined
+        : safeSum([parsed.data.tax - previousHostTax, updatedHostTax, customTax]);
     if (
       totalTax === undefined ||
-      (parsed.data.fees?.length ?? 0) + customAmounts.fees.length > 100 ||
-      (customTax !== 0 && !parsed.data.taxBreakdown) ||
-      (parsed.data.fees ?? []).some(({ id }) => id.startsWith("pos_custom_"))
+      hostFees.length + customAmounts.fees.length > 100 ||
+      ((customTax !== 0 || totalTax !== parsed.data.tax) && !parsed.data.taxBreakdown) ||
+      hostFees.some(({ id }) => id.startsWith("pos_custom_"))
     ) {
       throw new CmsError("POS custom amount tax is unavailable.", "CONFLICT", {
         reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
@@ -1134,7 +1184,7 @@ export async function priceCheckoutCart(
     parsed.data = {
       ...parsed.data,
       tax: totalTax,
-      fees: [...(parsed.data.fees ?? []), ...customAmounts.fees],
+      fees: [...updatedHostFees, ...customAmounts.fees],
       ...(parsed.data.taxBreakdown
         ? { taxBreakdown: { ...parsed.data.taxBreakdown, taxAmount: totalTax } }
         : null),

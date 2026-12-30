@@ -496,41 +496,94 @@ export function createCmsPosCustomAmountResolver(options: { taxClass: string }) 
         version: "non-taxable",
       };
     }
-    const result = await resolveTax({
-      request: input.request,
+    const hostFees = (input.hostFees ?? []).filter(({ taxable }) => taxable);
+    const makeItem = (variantId: string, amount: number, taxable: boolean, taxClass: string) => ({
+      variantId,
+      productId: "pos_custom_tax",
+      quantity: 1,
+      unitAmount: amount,
       currency: input.currency,
-      subtotal: input.charges.reduce((sum, charge) => sum + charge.amount, 0),
-      checkoutDestination: input.destination,
-      billingDestination: input.destination,
-      shippingTaxClass: { mode: "none" },
-      items: input.charges.map((charge, index) => ({
-        variantId: `pos_custom_tax_${index}`,
-        productId: "pos_custom_tax",
-        quantity: 1,
-        unitAmount: charge.amount,
-        currency: input.currency,
-        lineSubtotal: charge.amount,
-        requiresShipping: false,
-        taxStatus: charge.taxable ? ("taxable" as const) : ("none" as const),
-        taxClass: options.taxClass,
-      })),
+      lineSubtotal: amount,
+      requiresShipping: false,
+      taxStatus: taxable ? ("taxable" as const) : ("none" as const),
+      taxClass,
     });
-    if (!result || !result.adjustmentVersion) {
-      return null;
+    const hostItems = hostFees.map((fee, index) =>
+      makeItem(`pos_host_tax_${index}`, fee.amount, true, fee.taxClass ?? ""),
+    );
+    const customItems = input.charges.map((charge, index) =>
+      makeItem(`pos_custom_tax_${index}`, charge.amount, charge.taxable, options.taxClass),
+    );
+    async function resolveItems(items: typeof customItems) {
+      const subtotal = items.reduce((sum, item) => sum + BigInt(item.lineSubtotal), 0n);
+      if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+        return null;
+      }
+      const result = await resolveTax({
+        request: input.request,
+        currency: input.currency,
+        subtotal: Number(subtotal),
+        checkoutDestination: input.destination,
+        billingDestination: input.destination,
+        shippingTaxClass: { mode: "none" },
+        items,
+      });
+      if (!result?.adjustmentVersion) {
+        return null;
+      }
+      const lines = result.taxBreakdown?.lines;
+      if (
+        (!lines && result.tax !== 0) ||
+        (lines &&
+          (lines.length !== items.length ||
+            result.tax !== lines.reduce((sum, line) => sum + line.taxAmount, 0)))
+      ) {
+        return null;
+      }
+      return { lines: lines ?? [], version: result.adjustmentVersion };
     }
-    const lines = result.taxBreakdown?.lines ?? [];
-    if (
-      result.tax !== lines.reduce((sum, line) => sum + line.taxAmount, 0) ||
-      (result.taxBreakdown && lines.length !== input.charges.length)
-    ) {
+    if (hostFees.length) {
+      // Preserve the host's tax policy. Only redistribute rounding when its
+      // original fee taxes agree with the CMS rate calculation.
+      const baseline = await resolveItems(hostItems);
+      if (
+        !baseline ||
+        hostFees.some((fee, index) => {
+          const taxes = baseline.lines[index]?.taxes ?? [];
+          return (
+            taxes.length !== fee.taxes.length ||
+            taxes.some(
+              (tax) =>
+                !fee.taxes.some(
+                  (original) =>
+                    String(original.rateId) === String(tax.rateId) &&
+                    original.amount === tax.amount,
+                ),
+            )
+          );
+        })
+      ) {
+        return null;
+      }
+    }
+    const result = await resolveItems([...hostItems, ...customItems]);
+    if (!result) {
       return null;
     }
     return {
       charges: input.charges.map((charge, index) => ({
         taxClass: charge.taxable ? options.taxClass : null,
-        taxes: lines[index]?.taxes ?? [],
+        taxes: result.lines[hostItems.length + index]?.taxes ?? [],
       })),
-      version: result.adjustmentVersion,
+      ...(hostFees.length
+        ? {
+            hostFeeTaxes: hostFees.map((fee, index) => ({
+              id: fee.id,
+              taxes: result.lines[index]?.taxes ?? [],
+            })),
+          }
+        : null),
+      version: result.version,
     };
   };
 }

@@ -11,7 +11,12 @@ import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { priceCheckoutCart } from "./checkout-quote.ts";
 import { confirmCheckout } from "./checkout-store.ts";
 import { requirePosCatalogStaff } from "./pos-catalog.ts";
-import type { PointOfSaleOptions, PosStaffAction, TanCommerceOptions } from "./types.ts";
+import type {
+  CheckoutFee,
+  PointOfSaleOptions,
+  PosStaffAction,
+  TanCommerceOptions,
+} from "./types.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 
@@ -169,7 +174,7 @@ async function resolvePosCart(
       }
     : undefined;
   const resolveCustomAmounts = input.customAmounts.length
-    ? async () => {
+    ? async (hostFees: ReadonlyArray<CheckoutFee>) => {
         let result: Awaited<ReturnType<NonNullable<PointOfSaleOptions["resolveCustomAmounts"]>>>;
         try {
           result =
@@ -179,6 +184,10 @@ async function resolvePosCart(
               locationId: input.locationId,
               destination: location,
               currency,
+              hostFees: hostFees.map((fee) => ({
+                ...fee,
+                taxes: fee.taxes.map((tax) => ({ ...tax })),
+              })),
               charges: input.customAmounts.map(({ amount, taxable }) => ({ amount, taxable })),
             })) ?? null;
         } catch {
@@ -203,6 +212,22 @@ async function resolvePosCart(
                 }),
               )
               .max(10),
+            hostFeeTaxes: z
+              .array(
+                z.strictObject({
+                  id: z.string().min(1).max(200),
+                  taxes: z
+                    .array(
+                      z.strictObject({
+                        rateId: z.union([z.string().min(1).max(200), z.int().positive().safe()]),
+                        amount: z.int().nonnegative().safe(),
+                      }),
+                    )
+                    .max(100),
+                }),
+              )
+              .max(100)
+              .optional(),
             version: z.string().min(1).max(512),
           })
           .safeParse(result);
@@ -241,7 +266,11 @@ async function resolvePosCart(
             grossAmount: Number(gross),
           };
         });
-        return { fees, version: policy.data.version };
+        return {
+          fees,
+          ...(policy.data.hostFeeTaxes ? { hostFeeTaxes: policy.data.hostFeeTaxes } : null),
+          version: policy.data.version,
+        };
       }
     : undefined;
   const cashierId = session.user.id;
