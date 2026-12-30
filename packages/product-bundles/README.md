@@ -54,3 +54,11 @@ additional verification.
 See the [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/).
 Licensed release inventory and independent acceptance remain open. No full
 extension parity or release claim is made.
+
+## Reviewed WooCommerce migration
+
+Use `importWooProductBundle` to convert a REST product with explicit catalog
+mappings. Hosts can opt into preview and private configuration creation with
+`productBundlesCms({ authorizeImport })`. The host must authorize each source
+and destination pair. See the [migration guide](../../docs/woocommerce-parity/m16-bundle-import.md)
+for draft requirements, retries and verification limits.

@@ -123,7 +123,9 @@ it("stores the selected CMS media reference on the chosen option only", () => {
 
 it("converts WooCommerce fields for review before explicitly replacing the draft", () => {
   render(<Editor />);
-  const source = screen.getByRole("textbox", { name: "WooCommerce edit-context add-ons array" });
+  const source = screen.getByRole("textbox", {
+    name: "WooCommerce edit-context JSON array or decoded _product_addons CSV cell",
+  });
   const currency = screen.getByRole("textbox", { name: "Source store currency" });
   fireEvent.change(currency, { target: { value: "USD" } });
   fireEvent.change(source, {
@@ -145,4 +147,26 @@ it("converts WooCommerce fields for review before explicitly replacing the draft
   fireEvent.change(source, { target: { value: '[{"name":"Unknown","type":"unknown"}]' } });
   fireEvent.click(screen.getByRole("button", { name: "Convert to transfer data" }));
   expect(screen.getByRole("status").textContent).toContain("Conversion rejected");
+});
+
+it("previews a decoded WooCommerce CSV metadata cell before applying it", () => {
+  render(<Editor />);
+  fireEvent.change(screen.getByRole("textbox", { name: "Source store currency" }), {
+    target: { value: "USD" },
+  });
+  fireEvent.change(
+    screen.getByRole("textbox", {
+      name: "WooCommerce edit-context JSON array or decoded _product_addons CSV cell",
+    }),
+    {
+      target: { value: 'a:1:{i:0;a:2:{s:4:"name";s:4:"Note";s:4:"type";s:7:"heading";}}' },
+    },
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Convert to transfer data" }));
+  expect(screen.getByRole("status").textContent).toContain("Review");
+  fireEvent.click(screen.getByRole("button", { name: "Replace fields with import" }));
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
+    "value",
+    expect.stringContaining("Note"),
+  );
 });
