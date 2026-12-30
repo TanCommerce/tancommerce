@@ -40,8 +40,6 @@ const empty = (value) =>
 
 const productExtras = [
   "brands",
-  "upsells",
-  "crossSells",
   "externalUrl",
   "externalButtonText",
   "externalPriceEnabled",
@@ -232,7 +230,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
           featured: row.document.featured ?? false,
           purchaseNote: row.document.purchaseNote ?? "",
         },
-        variableCatalogProductDocument(product),
+        variableCatalogProductDocument(product, options.sourceKey),
       ) ||
       !isDeepStrictEqual(
         row.document.descriptiveAttributeTerms ?? [],
@@ -242,6 +240,18 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       !isDeepStrictEqual(
         row.document.defaultVariationTerms ?? [],
         [...(product.defaultTermIds ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      ) ||
+      !isDeepStrictEqual(
+        row.document.upsells ?? [],
+        (product.upsellSourceIds ?? []).map((id) =>
+          variableCatalogImportedId(options.sourceKey, "product", id),
+        ),
+      ) ||
+      !isDeepStrictEqual(
+        row.document.crossSells ?? [],
+        (product.crossSellSourceIds ?? []).map((id) =>
+          variableCatalogImportedId(options.sourceKey, "product", id),
+        ),
       ) ||
       productExtras.some((key) => !empty(row.document[key])) ||
       (!product.sharedStock &&

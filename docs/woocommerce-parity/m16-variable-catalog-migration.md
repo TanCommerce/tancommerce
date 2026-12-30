@@ -169,3 +169,25 @@ Reconciliation compares the ordered parent gallery and each variation image,
 including unexpected images when the source has none. The host must verify
 actual asset availability and accessibility metadata. This workflow does not
 transfer files or establish production asset availability.
+
+## Recommendations between variable products
+
+The [WooCommerce 11.4.1 CSV exporter](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php#L475-L486)
+uses a linked product's SKU or an `id:` reference. The REST product fields
+`upsell_ids` and `cross_sell_ids` contain source product IDs. These references
+were checked on 2026-12-31.
+
+Include each field for every variable parent if it appears anywhere in the
+REST snapshot. Use an empty array for a verified absence of links. The CSV
+planner accepts Upsells and Cross-sells on parent rows and resolves exact
+SKUs or `id:123` references against the export. It rejects ambiguous,
+missing, self-referencing and duplicate links, including variation links.
+
+The bounded import supports links between variable parents in the same batch.
+The staff operation creates the products and variations first, then writes
+their native product relations in the same transaction, including cycles.
+An identical retry checks the saved relations and revisions. Reconciliation
+compares the ordered destination IDs against the source mappings. Links to
+simple products, external batches or other product types require a separate
+reviewed migration and currently block the plan. Verify actual storefront
+recommendations on the destination host before claiming equivalence.
