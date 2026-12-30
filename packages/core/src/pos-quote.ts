@@ -5,6 +5,7 @@ import { z } from "zod";
 import { catalogCurrencies } from "./collections/index.ts";
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { shippingContinentForCountryCode } from "./shipping-zone-continents.ts";
+import { resolveCatalogVariation } from "./catalog.ts";
 import { cartId, loadCatalogSelection } from "./cart-store.ts";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
@@ -279,6 +280,14 @@ async function resolvePosCart(
     const items = await Promise.all(
       input.items.map(async ({ variantId, quantity, attributeTermIds }) => {
         const { item } = await loadCatalogSelection(variantId, quantity, { attributeTermIds });
+        if (attributeTermIds) {
+          const match = await resolveCatalogVariation(item.productId, attributeTermIds);
+          if (!match || match.id !== variantId) {
+            throw new CmsError("This POS variation selection is unavailable.", "CONFLICT", {
+              reason: "POS_VARIATION_UNAVAILABLE",
+            });
+          }
+        }
         return item;
       }),
     );
