@@ -23,6 +23,7 @@ import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { posBarcodeSchema } from "./pos-barcode.ts";
+import { isProductMediaPath, productMediaPaths } from "./product-media.ts";
 
 const id = z
   .string()
@@ -43,12 +44,17 @@ const customsInput = {
   customsCountryOfOrigin: customsValue("customsCountryOfOrigin"),
   customsDescription: customsValue("customsDescription"),
 };
+const mediaPaths = z
+  .array(z.string().refine(isProductMediaPath, "Use a public CMS media path."))
+  .max(100)
+  .refine((paths) => new Set(paths).size === paths.length, "Duplicate media paths.");
 const csvMeta = z.record(z.string().min(1).max(150), z.string().max(2000)).optional();
 const variantInput = z
   .strictObject({
     ...customsInput,
     csvMeta,
     sourceId: z.int().positive().safe(),
+    images: mediaPaths.max(1).optional(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
     gtin: posBarcodeSchema.optional(),
@@ -86,6 +92,7 @@ const productInput = z
     ...customsInput,
     csvMeta,
     sourceId: z.int().positive().safe(),
+    images: mediaPaths.optional(),
     title: z.string().trim().min(1).max(200),
     slug: z
       .string()
@@ -226,9 +233,16 @@ async function readCollection(storage: StorageOps, collection: string) {
   }
 }
 
+function mediaDocument(images: Array<string> | undefined) {
+  return images
+    ? { image: images[0] ?? "", galleryImages: images.slice(1).map((image) => ({ image })) }
+    : {};
+}
+
 export function variableCatalogProductDocument(product: ProductInput) {
   return {
     ...normalizeProductCustoms(product),
+    ...mediaDocument(product.images),
     title: product.title,
     slug: product.slug,
     description: product.description,
@@ -272,6 +286,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
 export function variableCatalogVariantDocument(variant: VariantInput, productId: string) {
   return {
     ...normalizeProductCustoms(variant),
+    ...mediaDocument(variant.images),
     product: productId,
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
@@ -309,6 +324,10 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    isDeepStrictEqual(
+      productMediaPaths(document.doc.image, document.doc.galleryImages),
+      productMediaPaths(expected.image, expected.galleryImages),
+    ) &&
     (!("attributeTerms" in expected) ||
       "lowStockAmountOverride" in expected ||
       document.doc.lowStockAmountOverride === undefined ||
