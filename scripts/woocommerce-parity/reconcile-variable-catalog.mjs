@@ -7,6 +7,7 @@ import {
   variableCatalogVariantDocument,
 } from "../../packages/core/src/variable-catalog-import-ops.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
+import { productMediaPaths } from "../../packages/core/src/product-media.ts";
 
 const ref = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
@@ -15,7 +16,12 @@ const timestamp = (value) =>
   Number.isFinite(Date.parse(value)) &&
   new Date(value).toISOString() === value;
 const matches = (doc, expected) =>
-  doc && Object.entries(expected).every(([key, value]) => isDeepStrictEqual(doc[key], value));
+  doc &&
+  isDeepStrictEqual(
+    productMediaPaths(doc.image, doc.galleryImages),
+    productMediaPaths(expected.image, expected.galleryImages),
+  ) &&
+  Object.entries(expected).every(([key, value]) => isDeepStrictEqual(doc[key], value));
 const empty = (value) =>
   value === undefined ||
   value === null ||
@@ -25,8 +31,6 @@ const empty = (value) =>
   (Array.isArray(value) && value.length === 0);
 
 const productExtras = [
-  "image",
-  "galleryImages",
   "categories",
   "tags",
   "brands",

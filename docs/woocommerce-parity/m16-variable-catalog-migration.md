@@ -53,7 +53,7 @@ ambiguous boundaries are blocked. The [WooCommerce 11.4.1 CSV importer](https://
 defines the date-only end-of-day convention. The [REST variation properties](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-variation-properties)
 describe the local and GMT fields.
 
-It blocks downloads, images,
+It blocks downloads, unmapped media,
 unmapped attributes and other unsupported populated fields. The host must verify
 source completeness, attribute identities, storefront selection and target
 exports. The operation does not migrate orders or authorize cutover.
@@ -148,3 +148,24 @@ both values and rejects unexpected enabled overrides.
 The [WooCommerce 11.4.1 threshold lookup](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/wc-stock-functions.php)
 uses the variation value, then the parent value, then the store setting.
 Verify the destination store threshold and notification settings separately.
+
+## Reviewed product and variation media
+
+The REST planner accepts the same `imageMappings` as the
+[product media migration](./m16-product-media-migration.md). Supply the mappings
+in the source snapshot. Parent `images` retain their primary and gallery order.
+A variation's `image` may identify one reviewed asset or be null. The importer
+accepts public CMS media paths only. It never downloads source URLs.
+
+For CSV, supply `imageMappings` at the manifest root and include an Images
+column with exact source URLs. Parent rows may contain an ordered list.
+Variation rows may contain one URL. Duplicate source URLs in the mapping,
+unmapped URLs and multiple variation images block the plan. CSV does not carry
+alt text. Verify the source alt and destination asset metadata independently
+before attesting the mapping.
+
+The staff-only operation writes native image fields and checks them on retry.
+Reconciliation compares the ordered parent gallery and each variation image,
+including unexpected images when the source has none. The host must verify
+actual asset availability and accessibility metadata. This workflow does not
+transfer files or establish production asset availability.
