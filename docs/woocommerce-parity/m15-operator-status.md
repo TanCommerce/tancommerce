@@ -34,6 +34,13 @@ dispatch. It checks staff denial, a disabled handler, a cron schedule, redaction
 denial for an unlisted handler, and enabling without replay. Starter CI runs
 this check after building the package. It passed locally on 2026-12-30.
 
-This establishes behavior in the source-pinned local host. A separately
-installed release artifact and an independently deployed host remain
-unverified. The check does not establish full WooCommerce system status parity.
+On 2026-12-30, the isolated consumer check also passed with registry-installed
+`tancommerce@0.15.0` and locally packed CMS packages from revision
+`41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The script records SHA256 hashes
+of the CMS archives and removes the temporary consumer afterward. Run
+`node scripts/woocommerce-parity/verify-operator-status-published-consumer.mjs`
+after preparing that CMS revision to reproduce it.
+
+This verifies the published TanCommerce artifact in a local host with source-built
+CMS packages. An independently deployed host remains unverified. The check does
+not establish full WooCommerce system status parity.
