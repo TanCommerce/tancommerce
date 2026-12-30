@@ -99,7 +99,7 @@ it("does not render policy controls when the staff policy operation is unavailab
   expect(html).not.toContain("Save policy");
 });
 
-it("submits the revisioned marketplace policy operation from the Start screen", async () => {
+it("submits fixed vendor earnings in the revisioned marketplace policy operation", async () => {
   const { Route } = await import("../src/routes/admin.marketplace-policy.tsx");
   const session = normalizeSession({
     id: "admin",
@@ -123,6 +123,7 @@ it("submits the revisioned marketplace policy operation from the Start screen", 
       result: {
         marketplaceId: "market-a",
         defaultCommissionBps: 3200,
+        defaultVendorFixedCommission: { currency: "USD", amount: 750 },
         feeBearer: "platform",
         routing: "payment",
         revision: 3,
@@ -149,8 +150,14 @@ it("submits the revisioned marketplace policy operation from the Start screen", 
       }),
     }),
   );
-  fireEvent.change(screen.getByLabelText("Default commission (basis points)"), {
-    target: { value: "3200" },
+  fireEvent.change(screen.getByLabelText("Default commission type"), {
+    target: { value: "fixed" },
+  });
+  fireEvent.change(screen.getByLabelText("Currency code"), {
+    target: { value: "USD" },
+  });
+  fireEvent.change(screen.getByLabelText("Vendor earnings per unit (minor units)"), {
+    target: { value: "750" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save policy" }));
 
@@ -163,7 +170,8 @@ it("submits the revisioned marketplace policy operation from the Start screen", 
       method: "POST",
       body: JSON.stringify({
         expectedRevision: 2,
-        defaultCommissionBps: 3200,
+        defaultCommissionBps: 3000,
+        defaultVendorFixedCommission: { currency: "USD", amount: 750 },
         feeBearer: "platform",
         routing: "payment",
       }),

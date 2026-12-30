@@ -1,3 +1,4 @@
+import type { VendorFixedCommission } from "./marketplace-commission.ts";
 import type { ManagedWebhooksOptions } from "./managed-webhooks.ts";
 import type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
 import type { OrderWebhookOptions } from "./order-webhooks.ts";
@@ -459,6 +460,7 @@ export type MarketplaceCheckoutConfig = {
     marketplaceId: string;
     policyRevision: string;
     defaultCommissionBps: number;
+    defaultVendorFixedCommission?: VendorFixedCommission;
     feeBearer: "platform" | "seller" | "customer";
     routing: "payment" | "fulfillment";
     lines: Array<{
@@ -468,6 +470,8 @@ export type MarketplaceCheckoutConfig = {
       commissionBps?: number;
       /** Trusted product-level percentage override; takes precedence over seller and store rates. */
       productCommissionBps?: number;
+      /** Trusted fixed vendor earnings per unit, mutually exclusive with productCommissionBps. */
+      productVendorFixedCommission?: VendorFixedCommission;
     }>;
     discounts: Array<{ id: string; amount: number; eligibleLineIds: Array<string> }>;
   }>;
@@ -477,6 +481,7 @@ export type MarketplaceCheckoutConfig = {
 export type MarketplacePolicy = {
   marketplaceId: string;
   defaultCommissionBps: number;
+  defaultVendorFixedCommission?: VendorFixedCommission;
   feeBearer: "platform" | "seller" | "customer";
   routing: "payment" | "fulfillment";
   revision: number;
@@ -492,6 +497,7 @@ export type MarketplaceSeller = {
   status: "pending" | "active" | "restricted" | "disabled";
   /** `0` is an explicit override; only undefined inherits the marketplace default. */
   commissionOverrideBps?: number;
+  vendorFixedCommissionOverride?: VendorFixedCommission;
   revision: number;
   updatedAt: number;
   updatedBy: string;
@@ -514,7 +520,7 @@ export type MarketplaceSellerProviderAccount = {
 
 export type MarketplacePolicyValues = Pick<
   MarketplacePolicy,
-  "defaultCommissionBps" | "feeBearer" | "routing"
+  "defaultCommissionBps" | "defaultVendorFixedCommission" | "feeBearer" | "routing"
 >;
 
 /** Least-privilege transaction view needed to verify a host seller binding. */

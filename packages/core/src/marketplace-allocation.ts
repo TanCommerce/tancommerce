@@ -1,8 +1,11 @@
+import { vendorFixedCommissionSchema } from "./marketplace-commission.ts";
+import type { VendorFixedCommission } from "./marketplace-commission.ts";
 /** Server-derived input only. The resulting snapshot must be persisted with the accepted quote. */
 export type MarketplaceAllocationInput = {
   currency: string;
   marketplaceId: string;
   defaultCommissionBps: number;
+  defaultVendorFixedCommission?: VendorFixedCommission;
   policyRevision: string;
   feeBearer: "platform" | "seller" | "customer";
   routing: "payment" | "fulfillment";
@@ -18,6 +21,7 @@ export type MarketplaceAllocationInput = {
     quantity: number;
     unitAmount: number;
     commissionBps?: number;
+    vendorFixedCommission?: VendorFixedCommission;
   }>;
   discounts: ReadonlyArray<{
     id: string;
@@ -34,6 +38,7 @@ export type MarketplaceAllocationRange = {
   end: number;
   unitAmount: number;
   commissionBps: number;
+  vendorFixedCommissionAmount?: number;
   commission: number;
   sellerFundedDiscount?: number;
   inclusivePriceAdjustment?: number;
@@ -124,6 +129,9 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     !validId(input.policyRevision) ||
     !nonnegative(input.defaultCommissionBps) ||
     input.defaultCommissionBps > 10_000 ||
+    (input.defaultVendorFixedCommission !== undefined &&
+      (!vendorFixedCommissionSchema.safeParse(input.defaultVendorFixedCommission).success ||
+        input.defaultVendorFixedCommission.currency !== input.currency)) ||
     !nonnegative(input.shipping) ||
     !nonnegative(input.tax) ||
     !nonnegative(input.payableAmount) ||
@@ -148,18 +156,23 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       line.quantity < 1 ||
       !nonnegative(line.unitAmount) ||
       (line.sellerId !== undefined && !validId(line.sellerId)) ||
-      (line.sellerId === undefined && line.commissionBps !== undefined)
+      (line.sellerId === undefined &&
+        (line.commissionBps !== undefined || line.vendorFixedCommission !== undefined)) ||
+      (line.vendorFixedCommission !== undefined &&
+        (!vendorFixedCommissionSchema.safeParse(line.vendorFixedCommission).success ||
+          line.vendorFixedCommission.currency !== input.currency ||
+          line.commissionBps !== undefined))
     ) {
       throw new Error("Invalid marketplace allocation line");
     }
     lines.set(line.id, line.sellerId);
+    const fixed = line.sellerId
+      ? (line.vendorFixedCommission ??
+        (line.commissionBps === undefined ? input.defaultVendorFixedCommission : undefined))
+      : undefined;
     const rate =
-      line.sellerId === undefined ? 0 : (line.commissionBps ?? input.defaultCommissionBps);
-    if (
-      !nonnegative(rate) ||
-      rate > 10_000 ||
-      (line.sellerId && sellerRates.has(line.sellerId) && sellerRates.get(line.sellerId) !== rate)
-    ) {
+      line.sellerId === undefined || fixed ? 0 : (line.commissionBps ?? input.defaultCommissionBps);
+    if (!nonnegative(rate) || rate > 10_000) {
       throw new Error("Invalid seller commission");
     }
     if (line.sellerId) {
@@ -173,6 +186,7 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
       end: line.quantity,
       unitAmount: line.unitAmount,
       commissionBps: rate,
+      ...(fixed ? { vendorFixedCommissionAmount: fixed.amount } : null),
       commission: 0,
       discounts: [],
       paid: line.unitAmount,
@@ -214,13 +228,18 @@ export function createMarketplaceAllocation(input: MarketplaceAllocationInput) {
     for (const groups of groupsBySeller.values()) {
       let exact = 0n;
       let floorTotal = 0n;
-      const ranked = groups.map((range) => {
-        const value = BigInt(marketplaceCommissionBasis(range)) * BigInt(range.commissionBps);
+      const ranked = groups.flatMap((range) => {
+        const basis = marketplaceCommissionBasis(range);
+        if (range.vendorFixedCommissionAmount !== undefined) {
+          range.commission = Math.max(0, basis - range.vendorFixedCommissionAmount);
+          return [];
+        }
+        const value = BigInt(basis) * BigInt(range.commissionBps);
         range.commission = Number(value / denominator);
         const quantity = BigInt(range.end - range.start);
         exact += value * quantity;
         floorTotal += BigInt(range.commission) * quantity;
-        return { range, remainder: value % denominator };
+        return [{ range, remainder: value % denominator }];
       });
       let remaining = (exact + denominator / 2n) / denominator - floorTotal;
       ranked.sort((a, b) =>

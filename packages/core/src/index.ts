@@ -940,3 +940,5 @@ export type { CommerceOperatorStatusOptions } from "./commerce-operator-status.t
 export type { CommerceCartBundleExtension } from "./types.ts";
 
 export { readAuthorizedOrderLineConfiguration } from "./order-administration.ts";
+
+export type { VendorFixedCommission } from "./marketplace-commission.ts";

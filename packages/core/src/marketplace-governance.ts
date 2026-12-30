@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
+import { vendorFixedCommissionSchema } from "./marketplace-commission.ts";
+import type { VendorFixedCommission } from "./marketplace-commission.ts";
 import { marketplacePolicyCollection, marketplaceSellerCollection } from "./collections/index.ts";
 import type {
   MarketplaceGovernanceTransaction,
@@ -16,22 +18,31 @@ const id = z
 const policySchema = z.strictObject({
   marketplaceId: id,
   defaultCommissionBps: z.int().min(0).max(10_000),
+  defaultVendorFixedCommission: vendorFixedCommissionSchema.optional(),
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
   revision: z.int().nonnegative(),
   updatedAt: z.int().nonnegative(),
   updatedBy: id,
 });
-const sellerSchema = z.strictObject({
-  marketplaceId: id,
-  sellerId: id,
-  hostIdentityHash: z.hash("sha256"),
-  status: z.enum(["pending", "active", "restricted", "disabled"]),
-  commissionOverrideBps: z.int().min(0).max(10_000).optional(),
-  revision: z.int().nonnegative(),
-  updatedAt: z.int().nonnegative(),
-  updatedBy: id,
-});
+const sellerSchema = z
+  .strictObject({
+    marketplaceId: id,
+    sellerId: id,
+    hostIdentityHash: z.hash("sha256"),
+    status: z.enum(["pending", "active", "restricted", "disabled"]),
+    commissionOverrideBps: z.int().min(0).max(10_000).optional(),
+    vendorFixedCommissionOverride: vendorFixedCommissionSchema.optional(),
+    revision: z.int().nonnegative(),
+    updatedAt: z.int().nonnegative(),
+    updatedBy: id,
+  })
+  .refine(
+    (seller) =>
+      seller.commissionOverrideBps === undefined ||
+      seller.vendorFixedCommissionOverride === undefined,
+    "Choose one seller commission override.",
+  );
 
 export function marketplacePolicyRecordId(marketplaceId: string) {
   return `policy-${createHash("sha256").update(marketplaceId).digest("hex")}`;
@@ -103,6 +114,7 @@ export async function resolveMarketplaceGovernance(input: {
     sellerId?: string;
     commissionBps?: number;
     productCommissionBps?: number;
+    productVendorFixedCommission?: VendorFixedCommission;
   }>;
   request: Request;
   transaction?: MarketplaceGovernanceTransaction;
@@ -168,6 +180,9 @@ export async function resolveMarketplaceGovernance(input: {
   return {
     policyRevision: String(policy.revision),
     defaultCommissionBps: policy.defaultCommissionBps,
+    ...(policy.defaultVendorFixedCommission
+      ? { defaultVendorFixedCommission: policy.defaultVendorFixedCommission }
+      : null),
     feeBearer: policy.feeBearer,
     routing: policy.routing,
     lines: lines.map((line) => {
@@ -175,11 +190,25 @@ export async function resolveMarketplaceGovernance(input: {
         return { variantId: line.variantId };
       }
       const seller = sellers.get(line.sellerId);
+      const fixed =
+        line.productCommissionBps !== undefined
+          ? undefined
+          : (line.productVendorFixedCommission ??
+            (seller?.commissionOverrideBps !== undefined
+              ? undefined
+              : seller?.vendorFixedCommissionOverride) ??
+            (seller?.commissionOverrideBps !== undefined || line.commissionBps !== undefined
+              ? undefined
+              : policy.defaultVendorFixedCommission));
       return {
         variantId: line.variantId,
         sellerId: line.sellerId,
-        commissionBps:
-          line.productCommissionBps ?? seller?.commissionOverrideBps ?? line.commissionBps,
+        ...(fixed
+          ? { productVendorFixedCommission: fixed }
+          : {
+              commissionBps:
+                line.productCommissionBps ?? seller?.commissionOverrideBps ?? line.commissionBps,
+            }),
       };
     }),
   };
