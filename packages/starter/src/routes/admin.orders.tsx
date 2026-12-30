@@ -15,6 +15,7 @@ import { AdminOrderReference } from "../admin-order-reference.tsx";
 import { AdminOrderSummaryExport } from "../admin-order-summary-export.tsx";
 import { AdminDownloadAccess, adminDownloadGrantsSchema } from "../admin-download-access.tsx";
 import { AdminBulkDownloadRegeneration } from "../admin-bulk-download-regeneration.tsx";
+import { AdminBulkOrderDetails } from "../admin-bulk-order-details.tsx";
 
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
@@ -1487,6 +1488,15 @@ function AdminOrders() {
               ) : null}
               {canCompleteOrders && (
                 <AdminBulkDownloadRegeneration
+                  orders={result.page.items.filter(
+                    (item) =>
+                      ["processing", "paid", "fulfilled"].includes(item.status) &&
+                      ["paid", "no_payment_required"].includes(item.paymentStatus),
+                  )}
+                />
+              )}
+              {canRefundOrders && (
+                <AdminBulkOrderDetails
                   orders={result.page.items.filter(
                     (item) =>
                       ["processing", "paid", "fulfilled"].includes(item.status) &&
