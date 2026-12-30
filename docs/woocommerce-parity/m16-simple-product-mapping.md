@@ -98,9 +98,7 @@ by its exact reviewed name.
 
 ```json
 {
-  "shippingClassMappings": [
-    { "sourceId": 8, "sourceSlug": "bulky", "targetName": "Large parcel" }
-  ]
+  "shippingClassMappings": [{ "sourceId": 8, "sourceSlug": "bulky", "targetName": "Large parcel" }]
 }
 ```
 
