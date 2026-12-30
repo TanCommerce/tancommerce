@@ -15,6 +15,7 @@ const note = z.object({
   kind: z.enum(["note", "flag"]),
   state: z.enum(["note", "open", "solved"]),
   body: z.string(),
+  source: z.literal("migrated").optional(),
   authorName: z.string(),
   at: z.int(),
   solvedBy: z.string().optional(),
@@ -205,7 +206,8 @@ function MarketplaceNotes() {
                     : entry.state === "open"
                       ? "Open red flag"
                       : "Solved red flag"}{" "}
-                  · {entry.authorName} · {new Date(entry.at).toLocaleString()}
+                  · {entry.authorName} · {new Date(entry.at).toLocaleString()}{" "}
+                  {entry.source === "migrated" && "· Migrated"}
                 </p>
                 <p className="whitespace-pre-wrap">{entry.body}</p>
                 {entry.solvedAt && (

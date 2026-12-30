@@ -22,7 +22,13 @@ default. Regular notes can be edited or deleted. A red flag can be edited while
 open and solved with an optional resolution. Solved flags remain visible and
 cannot be edited or deleted. Mutations check revisions and create requests use
 an idempotency key. Note content stays in a private system collection and is
-excluded from marketplace audit events. Configure storage access and retention
+excluded from marketplace audit events. Hosts migrating an old vendor Notes
+field can configure `consumeLegacyVendorNote` to read and clear it in the
+supplied transaction, then call `tancommerceMigrateMarketplaceVendorNote`
+with the vendor ID during migration. The operation requires the separate
+`migrate` grant and labels the resulting note as migrated. Replay does not
+create another note. The host must ensure the callback's read and clear are
+transactional. Configure storage access and retention
 for private notes according to the host's policy.
 
 ## Evidence and limits
@@ -33,7 +39,7 @@ redaction using PostgreSQL-compatible storage. Starter tests exercise loading,
 creation and denied access. Run the core and starter private-note tests and the
 workspace checks and build to reproduce.
 
-This increment does not provide WooCommerce note import, product-note rollups
+This increment does not automatically discover WooCommerce records, provide product-note rollups
 on a vendor screen, or inline note counts in CMS collection lists. The starter
 requires host authorization configuration. A deployed host test and independent
 licensed-reference comparison remain open. These limitations prevent a full
