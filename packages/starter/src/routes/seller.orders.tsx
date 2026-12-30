@@ -56,9 +56,14 @@ function SellerOrders() {
           Seller orders
         </h1>
         {result !== null && (
-          <Link to="/seller/coupons" search={{ offset: 0 }} className="underline">
-            Seller coupons
-          </Link>
+          <nav aria-label="Seller tools" className="flex gap-4">
+            <Link to="/seller/coupons" search={{ offset: 0 }} className="underline">
+              Seller coupons
+            </Link>
+            <Link to="/seller/payouts" search={{}} className="underline">
+              Seller payouts
+            </Link>
+          </nav>
         )}
         {result === null ? (
           <p role="status">Seller order access is unavailable for this account.</p>
