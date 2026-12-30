@@ -478,7 +478,7 @@ export function createCmsMinMaxOrderValueResolver(
   };
 }
 
-/** Resolve one-off POS charge tax using the store's published rates and destination policy. */
+/** Resolve one-off POS charges together using published rates and store rounding. */
 export function createCmsPosCustomAmountResolver(options: { taxClass: string }) {
   const resolveTax = createCmsCheckoutTaxResolver({
     priceBasis: "exclusive",
@@ -487,43 +487,49 @@ export function createCmsPosCustomAmountResolver(options: { taxClass: string }) 
   });
   return async (
     input: Parameters<
-      NonNullable<NonNullable<TanCommerceOptions["pointOfSale"]>["resolveCustomAmount"]>
+      NonNullable<NonNullable<TanCommerceOptions["pointOfSale"]>["resolveCustomAmounts"]>
     >[0],
   ) => {
-    if (!input.taxable) {
-      return { taxClass: null, taxes: [], version: "non-taxable" };
+    if (!input.charges.some(({ taxable }) => taxable)) {
+      return {
+        charges: input.charges.map(() => ({ taxClass: null, taxes: [] })),
+        version: "non-taxable",
+      };
     }
     const result = await resolveTax({
       request: input.request,
       currency: input.currency,
-      subtotal: input.amount,
+      subtotal: input.charges.reduce((sum, charge) => sum + charge.amount, 0),
       checkoutDestination: input.destination,
       billingDestination: input.destination,
       shippingTaxClass: { mode: "none" },
-      items: [
-        {
-          variantId: "pos_custom_tax",
-          productId: "pos_custom_tax",
-          quantity: 1,
-          unitAmount: input.amount,
-          currency: input.currency,
-          lineSubtotal: input.amount,
-          requiresShipping: false,
-          taxStatus: "taxable",
-          taxClass: options.taxClass,
-        },
-      ],
+      items: input.charges.map((charge, index) => ({
+        variantId: `pos_custom_tax_${index}`,
+        productId: "pos_custom_tax",
+        quantity: 1,
+        unitAmount: charge.amount,
+        currency: input.currency,
+        lineSubtotal: charge.amount,
+        requiresShipping: false,
+        taxStatus: charge.taxable ? ("taxable" as const) : ("none" as const),
+        taxClass: options.taxClass,
+      })),
     });
     if (!result || !result.adjustmentVersion) {
       return null;
     }
-    const line = result.taxBreakdown?.lines.find(({ variantId }) => variantId === "pos_custom_tax");
-    if (result.tax !== (line?.taxAmount ?? 0)) {
+    const lines = result.taxBreakdown?.lines ?? [];
+    if (
+      result.tax !== lines.reduce((sum, line) => sum + line.taxAmount, 0) ||
+      (result.taxBreakdown && lines.length !== input.charges.length)
+    ) {
       return null;
     }
     return {
-      taxClass: options.taxClass,
-      taxes: line?.taxes ?? [],
+      charges: input.charges.map((charge, index) => ({
+        taxClass: charge.taxable ? options.taxClass : null,
+        taxes: lines[index]?.taxes ?? [],
+      })),
       version: result.adjustmentVersion,
     };
   };

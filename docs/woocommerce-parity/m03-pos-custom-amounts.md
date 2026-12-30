@@ -5,9 +5,11 @@ describes one-off amounts, an optional name, a tax toggle and exclusion from
 coupons. The guide identifies Android and iOS/iPad app version 26.2 availability
 for the latter. The comparison target is WooCommerce 11.4.1, reviewed
 2026-12-30. The mobile app behavior is a reference outcome, not a TanCommerce
-device integration.
+device integration. The [11.4.1 cart totals source](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/class-wc-cart-totals.php)
+calculates fee tax separately from product tax and combines fee and shipping
+tax for rounding. POS has no shipping charge.
 
-A host opts in with `pointOfSale.resolveCustomAmount`. The staff action
+A host opts in with `pointOfSale.resolveCustomAmounts`. The staff action
 `custom_amount` must also be authorized for the location. A quote or cash sale
 can include up to ten `customAmounts` with a positive amount in currency minor
 units, an optional name and a taxable flag. The amount is before tax. The host
@@ -31,6 +33,8 @@ POS receipts include the fee amounts.
 | Destination tax                                                  | Starter CMS test checks published rates for two countries.                       |
 
 Taxable charges require a matching checkout tax breakdown when tax is due.
-The host supplies per-charge tax resolution. Cross-line subtotal rounding for
-custom charges and independent host/device verification remain open. Card
+The host resolves charges together. The starter applies the store rounding
+setting across the custom charges. Separately taxed host fees cannot be combined
+with taxable custom charges until their joint rounding is supported.
+Independent host/device verification remains open. Card
 reader, offline, and released-consumer verification remain separate gates.

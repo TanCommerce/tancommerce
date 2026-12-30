@@ -1134,10 +1134,14 @@ beforeEach(async () => {
                   ? { country: "US", city: "New York" }
                   : null,
               resolveCashCurrency: () => posFixture.cashCurrency,
-              resolveCustomAmount: posFixture.customAmounts
-                ? ({ amount, taxable }) => ({
-                    taxClass: taxable ? "" : null,
-                    taxes: taxable ? [{ rateId: "pos-vat", amount: Math.round(amount / 10) }] : [],
+              resolveCustomAmounts: posFixture.customAmounts
+                ? ({ charges }) => ({
+                    charges: charges.map(({ amount, taxable }) => ({
+                      taxClass: taxable ? "" : null,
+                      taxes: taxable
+                        ? [{ rateId: "pos-vat", amount: Math.round(amount / 10) }]
+                        : [],
+                    })),
                     version: posFixture.customPolicyVersion,
                   })
                 : undefined,

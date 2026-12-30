@@ -1096,6 +1096,18 @@ export async function priceCheckoutCart(
         reason: "POS_CUSTOM_AMOUNT_DISCOUNT_UNSUPPORTED",
       });
     }
+    if (
+      customAmounts.fees.some(({ taxable }) => taxable) &&
+      parsed.data.fees?.some(({ taxable }) => taxable)
+    ) {
+      throw new CmsError(
+        "Custom amounts cannot be combined with separately taxed host fees.",
+        "CONFLICT",
+        {
+          reason: "POS_CUSTOM_AMOUNT_FEE_TAX_UNSUPPORTED",
+        },
+      );
+    }
     const customTax = safeSum(customAmounts.fees.map(({ taxAmount }) => taxAmount));
     const totalTax = customTax === undefined ? undefined : safeSum([parsed.data.tax, customTax]);
     if (

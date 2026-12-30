@@ -206,3 +206,24 @@ it("applies coupon discounts only to merchandise, never to custom amounts", asyn
     },
   });
 });
+
+it("rejects separately taxed host fees when custom charges need joint rounding", async () => {
+  setAdjustments({
+    shipping: 0,
+    discount: 0,
+    tax: 0,
+    fees: [
+      {
+        id: "host-fee",
+        name: "Host fee",
+        amount: 100,
+        taxable: true,
+        taxClass: "",
+        taxes: [],
+        taxAmount: 0,
+        grossAmount: 100,
+      },
+    ],
+  });
+  expect((await quote({ locationId, items: [], customAmounts })).status).toBe(409);
+});

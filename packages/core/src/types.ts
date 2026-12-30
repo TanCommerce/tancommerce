@@ -816,27 +816,30 @@ export type PointOfSaleOptions = {
     locationId: string;
     country: string;
   }) => string | null | Promise<string | null>;
-  /** Authorize a one-off charge and resolve its tax from trusted store policy. */
-  resolveCustomAmount?: (input: {
+  /** Resolve one-off charges together so subtotal tax rounding can be allocated across fees. */
+  resolveCustomAmounts?: (input: {
     request: Request;
     session: CmsSession;
     locationId: string;
     destination: Readonly<CheckoutDestination>;
     currency: string;
-    amount: number;
-    taxable: boolean;
+    charges: ReadonlyArray<Readonly<{ amount: number; taxable: boolean }>>;
   }) =>
     | {
-        taxClass: string | null;
-        taxes: Array<{ rateId: string | number; amount: number }>;
+        charges: Array<{
+          taxClass: string | null;
+          taxes: Array<{ rateId: string | number; amount: number }>;
+        }>;
         version: string;
       }
     | null
     | Promise<{
-        taxClass: string | null;
-        taxes: Array<{ rateId: string | number; amount: number }>;
+        charges: Array<{
+          taxClass: string | null;
+          taxes: Array<{ rateId: string | number; amount: number }>;
+        }>;
         version: string;
-      } | null>;
+      }>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };

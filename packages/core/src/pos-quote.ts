@@ -112,7 +112,7 @@ async function resolvePosCart(
   }
   if (input.customAmounts.length) {
     await requirePosCatalogStaff(context, config, "custom_amount", input.locationId);
-    if (!config.resolveCustomAmount) {
+    if (!config.resolveCustomAmounts) {
       throw new CmsError("Custom amounts are unavailable at this location.", "CONFLICT", {
         reason: "POS_CUSTOM_AMOUNT_UNAVAILABLE",
       });
@@ -120,70 +120,78 @@ async function resolvePosCart(
   }
   const resolveCustomAmounts = input.customAmounts.length
     ? async () => {
-        const fees = [];
-        const versions: Array<string> = [];
-        for (const [index, charge] of input.customAmounts.entries()) {
-          let result: Awaited<ReturnType<NonNullable<PointOfSaleOptions["resolveCustomAmount"]>>>;
-          try {
-            result =
-              (await config.resolveCustomAmount?.({
-                request,
-                session,
-                locationId: input.locationId,
-                destination: location,
-                currency,
-                amount: charge.amount,
-                taxable: charge.taxable,
-              })) ?? null;
-          } catch {
-            throw new CmsError("Custom amount tax policy is unavailable.", "CONFLICT", {
-              reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
-            });
-          }
-          const policy = z
-            .strictObject({
-              taxClass: z.string().refine(isCanonicalTaxClass).nullable(),
-              taxes: z
-                .array(
-                  z.strictObject({
-                    rateId: z.union([z.string().min(1).max(200), z.int().positive().safe()]),
-                    amount: z.int().nonnegative().safe(),
-                  }),
-                )
-                .max(100),
-              version: z.string().min(1).max(512),
-            })
-            .safeParse(result);
+        let result: Awaited<ReturnType<NonNullable<PointOfSaleOptions["resolveCustomAmounts"]>>>;
+        try {
+          result =
+            (await config.resolveCustomAmounts?.({
+              request,
+              session,
+              locationId: input.locationId,
+              destination: location,
+              currency,
+              charges: input.customAmounts.map(({ amount, taxable }) => ({ amount, taxable })),
+            })) ?? null;
+        } catch {
+          throw new CmsError("Custom amount tax policy is unavailable.", "CONFLICT", {
+            reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
+          });
+        }
+        const policy = z
+          .strictObject({
+            charges: z
+              .array(
+                z.strictObject({
+                  taxClass: z.string().refine(isCanonicalTaxClass).nullable(),
+                  taxes: z
+                    .array(
+                      z.strictObject({
+                        rateId: z.union([z.string().min(1).max(200), z.int().positive().safe()]),
+                        amount: z.int().nonnegative().safe(),
+                      }),
+                    )
+                    .max(100),
+                }),
+              )
+              .max(10),
+            version: z.string().min(1).max(512),
+          })
+          .safeParse(result);
+        if (!policy.success || policy.data.charges.length !== input.customAmounts.length) {
+          throw new CmsError("Custom amount tax policy is unavailable.", "CONFLICT", {
+            reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
+          });
+        }
+        const fees = input.customAmounts.map((charge, index) => {
+          const resolved = policy.data.charges[index];
           if (
-            !policy.success ||
+            !resolved ||
             (charge.taxable
-              ? policy.data.taxClass === null
-              : policy.data.taxClass !== null || policy.data.taxes.length !== 0) ||
-            new Set(policy.data.taxes.map(({ rateId }) => String(rateId))).size !==
-              policy.data.taxes.length
+              ? resolved.taxClass === null
+              : resolved.taxClass !== null || resolved.taxes.length !== 0) ||
+            new Set(resolved.taxes.map(({ rateId }) => String(rateId))).size !==
+              resolved.taxes.length
           ) {
             throw new CmsError("Custom amount tax policy is unavailable.", "CONFLICT", {
               reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
             });
           }
-          const tax = policy.data.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+          const tax = resolved.taxes.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
           const gross = BigInt(charge.amount) + tax;
           if (gross > BigInt(Number.MAX_SAFE_INTEGER)) {
             throw new CmsError("Custom amount exceeds the supported range.", "CONFLICT");
           }
-          fees.push({
+          return {
             id: `pos_custom_${index + 1}`,
             name: charge.name,
             amount: charge.amount,
             taxable: charge.taxable,
-            taxClass: policy.data.taxClass,
-            taxes: policy.data.taxes,
+            taxClass: resolved.taxClass,
+            taxes: resolved.taxes,
             taxAmount: Number(tax),
             grossAmount: Number(gross),
-          });
-          versions.push(policy.data.version);
-        }
-        return { fees, version: JSON.stringify(versions) };
+          };
+        });
+        return { fees, version: policy.data.version };
       }
     : undefined;
   const cashierId = session.user.id;
@@ -233,7 +241,7 @@ export function posQuoteOps(
             cash: { supported: true as const },
             card: { supported: false as const, reason: "POS_CARD_UNSUPPORTED" as const },
           },
-          customAmounts: { supported: Boolean(config.resolveCustomAmount) },
+          customAmounts: { supported: Boolean(config.resolveCustomAmounts) },
           printing: "host_managed" as const,
         };
       },

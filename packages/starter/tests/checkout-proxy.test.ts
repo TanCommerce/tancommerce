@@ -1614,20 +1614,30 @@ it("resolves POS custom amount tax from the published destination rates", async 
     locationId: "store-us",
     destination: { country: "US" },
     currency: "USD",
-    amount: 1000,
-    taxable: true,
+    charges: [{ amount: 1000, taxable: true }],
   };
   expect(await resolve(input)).toMatchObject({
-    taxClass: "",
-    taxes: [{ rateId: "pos-us", amount: 100 }],
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-us", amount: 100 }] }],
   });
   expect(await resolve({ ...input, destination: { country: "CA" } })).toMatchObject({
-    taxClass: "",
-    taxes: [{ rateId: "pos-ca", amount: 150 }],
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-ca", amount: 150 }] }],
   });
-  expect(await resolve({ ...input, taxable: false })).toEqual({
-    taxClass: null,
-    taxes: [],
+  expect(await resolve({ ...input, charges: [{ amount: 1000, taxable: false }] })).toEqual({
+    charges: [{ taxClass: null, taxes: [] }],
     version: "non-taxable",
   });
+  await commitDocument("store_settings", "tax-round-at-subtotal", {
+    key: "tax_round_at_subtotal",
+    valueJson: "yes",
+  });
+  const rounded = await resolve({
+    ...input,
+    charges: [
+      { amount: 5, taxable: true },
+      { amount: 5, taxable: true },
+    ],
+  });
+  expect(
+    rounded?.charges.flatMap(({ taxes }) => taxes).reduce((sum, tax) => sum + tax.amount, 0),
+  ).toBe(1);
 });
