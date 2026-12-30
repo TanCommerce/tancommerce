@@ -20,6 +20,10 @@ const config: MarketplacePolicyManagementConfig = {
   resolveSellerIdentity: vi.fn(async () => "a".repeat(64)),
 };
 
+function fixedVendorCommission(amount: number) {
+  return { currency: "NGN", amount };
+}
+
 function storage(rows: Record<string, Doc>): MarketplaceGovernanceTransaction {
   return {
     async lockCollection() {},
@@ -212,4 +216,73 @@ it("registers guarded policy ops only when configured", async () => {
       },
     ),
   ).rejects.toThrow("access");
+});
+
+it("resolves fixed vendor earnings at product, seller and store levels", async () => {
+  const fixed = fixedVendorCommission;
+  const db = storage({
+    [`marketplace_policy:${marketplacePolicyRecordId("market-a")}`]: {
+      policy: {
+        marketplaceId: "market-a",
+        defaultCommissionBps: 2500,
+        defaultVendorFixedCommission: fixed(50),
+        feeBearer: "platform",
+        routing: "payment",
+        revision: 1,
+        updatedAt: 1,
+        updatedBy: "staff",
+      },
+    },
+    [`marketplace_seller:${marketplaceSellerRecordId("market-a", "seller-a")}`]: {
+      seller: {
+        marketplaceId: "market-a",
+        sellerId: "seller-a",
+        hostIdentityHash: "a".repeat(64),
+        status: "active",
+        vendorFixedCommissionOverride: fixed(75),
+        revision: 1,
+        updatedAt: 1,
+        updatedBy: "staff",
+      },
+    },
+  });
+  const result = await resolveMarketplaceGovernance({
+    config,
+    marketplaceId: "market-a",
+    transaction: db,
+    request: new Request("https://store.example.test"),
+    lines: [
+      { variantId: "a", sellerId: "seller-a", productVendorFixedCommission: fixed(0) },
+      { variantId: "b", sellerId: "seller-a" },
+      { variantId: "c", sellerId: "seller-a", productCommissionBps: 1200 },
+    ],
+  });
+  expect(result.lines).toEqual([
+    { variantId: "a", sellerId: "seller-a", productVendorFixedCommission: fixed(0) },
+    { variantId: "b", sellerId: "seller-a", productVendorFixedCommission: fixed(75) },
+    { variantId: "c", sellerId: "seller-a", commissionBps: 1200 },
+  ]);
+  const fallback = await resolveMarketplaceGovernance({
+    config: {
+      ...config,
+      initialPolicy: { ...config.initialPolicy, defaultVendorFixedCommission: fixed(50) },
+    },
+    marketplaceId: "market-a",
+    transaction: storage({
+      [`marketplace_seller:${marketplaceSellerRecordId("market-a", "seller-a")}`]: {
+        seller: {
+          marketplaceId: "market-a",
+          sellerId: "seller-a",
+          hostIdentityHash: "a".repeat(64),
+          status: "active",
+          revision: 1,
+          updatedAt: 1,
+          updatedBy: "staff",
+        },
+      },
+    }),
+    request: new Request("https://store.example.test"),
+    lines: [{ variantId: "a", sellerId: "seller-a" }],
+  });
+  expect(fallback.lines[0]).toMatchObject({ productVendorFixedCommission: fixed(50) });
 });

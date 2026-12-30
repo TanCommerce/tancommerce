@@ -2,6 +2,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
+import { vendorFixedCommissionSchema } from "./marketplace-commission.ts";
 import { appendMarketplaceAudit } from "./marketplace-audit.ts";
 import { marketplacePolicyCollection, marketplaceSellerCollection } from "./collections/index.ts";
 import {
@@ -25,15 +26,26 @@ const id = z
 const policyInput = z.strictObject({
   expectedRevision: z.int().nonnegative(),
   defaultCommissionBps: z.int().min(0).max(10_000),
+  defaultVendorFixedCommission: vendorFixedCommissionSchema.nullable().optional(),
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
 });
-const sellerInput = z.strictObject({
-  sellerId: id,
-  expectedRevision: z.int().nonnegative(),
-  status: z.enum(["pending", "active", "restricted", "disabled"]),
-  commissionOverrideBps: z.int().min(0).max(10_000).nullable().optional(),
-});
+const sellerInput = z
+  .strictObject({
+    sellerId: id,
+    expectedRevision: z.int().nonnegative(),
+    status: z.enum(["pending", "active", "restricted", "disabled"]),
+    commissionOverrideBps: z.int().min(0).max(10_000).nullable().optional(),
+    vendorFixedCommissionOverride: vendorFixedCommissionSchema.nullable().optional(),
+  })
+  .refine(
+    (data) =>
+      data.commissionOverrideBps === null ||
+      data.commissionOverrideBps === undefined ||
+      data.vendorFixedCommissionOverride === null ||
+      data.vendorFixedCommissionOverride === undefined,
+    "Choose one seller commission override.",
+  );
 
 function staff(ctx: CmsOpContext, collection: "marketplace_policy" | "marketplace_seller") {
   const { request, session } = ctx;
@@ -123,6 +135,13 @@ export function marketplacePolicyOps(config: MarketplacePolicyManagementConfig) 
           const policy = marketplacePolicyDocumentSchema.parse({
             marketplaceId: config.marketplaceId,
             defaultCommissionBps: data.defaultCommissionBps,
+            ...(data.defaultVendorFixedCommission === undefined
+              ? current.defaultVendorFixedCommission
+                ? { defaultVendorFixedCommission: current.defaultVendorFixedCommission }
+                : null
+              : data.defaultVendorFixedCommission
+                ? { defaultVendorFixedCommission: data.defaultVendorFixedCommission }
+                : null),
             feeBearer: data.feeBearer,
             routing: data.routing,
             revision: current.revision + 1,
@@ -191,6 +210,9 @@ export function marketplacePolicyOps(config: MarketplacePolicyManagementConfig) 
           const row = await transaction.getDocument(marketplaceSellerCollection.name, id);
           let currentRevision = 0;
           let commissionOverrideBps: number | undefined;
+          let vendorFixedCommissionOverride:
+            | z.infer<typeof vendorFixedCommissionSchema>
+            | undefined;
           if (row) {
             const current = marketplaceSellerDocumentSchema.safeParse(row.doc.seller);
             if (
@@ -203,6 +225,7 @@ export function marketplacePolicyOps(config: MarketplacePolicyManagementConfig) 
             }
             currentRevision = current.data.revision;
             commissionOverrideBps = current.data.commissionOverrideBps;
+            vendorFixedCommissionOverride = current.data.vendorFixedCommissionOverride;
           }
           if (currentRevision !== data.expectedRevision) {
             throw new CmsError("Seller settings changed. Reload and try again.", "CONFLICT");
@@ -212,12 +235,22 @@ export function marketplacePolicyOps(config: MarketplacePolicyManagementConfig) 
           } else if (data.commissionOverrideBps !== undefined) {
             commissionOverrideBps = data.commissionOverrideBps;
           }
+          if (data.vendorFixedCommissionOverride !== undefined) {
+            vendorFixedCommissionOverride = data.vendorFixedCommissionOverride ?? undefined;
+            if (vendorFixedCommissionOverride) {
+              commissionOverrideBps = undefined;
+            }
+          }
+          if (data.commissionOverrideBps !== null && data.commissionOverrideBps !== undefined) {
+            vendorFixedCommissionOverride = undefined;
+          }
           const seller = marketplaceSellerDocumentSchema.parse({
             marketplaceId: config.marketplaceId,
             sellerId: data.sellerId,
             hostIdentityHash: identityHash.data,
             status: data.status,
             ...(commissionOverrideBps !== undefined && { commissionOverrideBps }),
+            ...(vendorFixedCommissionOverride && { vendorFixedCommissionOverride }),
             revision: currentRevision + 1,
             updatedAt: Date.now(),
             updatedBy: session.user!.id,
@@ -252,6 +285,7 @@ export function marketplacePolicyOps(config: MarketplacePolicyManagementConfig) 
             sellerId: seller.sellerId,
             status: seller.status,
             commissionOverrideBps: seller.commissionOverrideBps,
+            vendorFixedCommissionOverride: seller.vendorFixedCommissionOverride,
             revision: seller.revision,
           };
         });

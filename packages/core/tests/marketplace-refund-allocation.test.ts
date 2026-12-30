@@ -185,3 +185,40 @@ it("reverses only the seller settlement supported by a seller-funded coupon", ()
     sellers: [{ sellerId: "a", recovery: 53, commission: 22 }],
   });
 });
+
+it("validates fixed vendor earnings and recovers the frozen share on partial refunds", () => {
+  const fixed = createMarketplaceAllocation({
+    currency: "NGN",
+    defaultCommissionBps: 0,
+    defaultVendorFixedCommission: { currency: "NGN", amount: 60 },
+    marketplaceId: "market-a",
+    policyRevision: "v1",
+    feeBearer: "platform",
+    routing: "payment",
+    shipping: 0,
+    tax: 0,
+    payableAmount: 300,
+    lines: [{ id: "a", sellerId: "seller-a", quantity: 3, unitAmount: 100 }],
+    discounts: [],
+  });
+  const refund = calculateMarketplaceRefund(fixed, empty, {
+    kind: "partial",
+    lines: [{ lineId: "a", quantity: 2 }],
+    shipping: 0,
+    tax: 0,
+  });
+  expect(refund).toMatchObject({
+    amount: 200,
+    sellers: [{ sellerId: "seller-a", recovery: 120, commission: 80 }],
+  });
+  expect(() =>
+    calculateMarketplaceRefund(
+      {
+        ...fixed,
+        ranges: fixed.ranges.map((range) => ({ ...range, vendorFixedCommissionAmount: 70 })),
+      },
+      empty,
+      { kind: "full" },
+    ),
+  ).toThrow();
+});

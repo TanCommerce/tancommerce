@@ -29,6 +29,7 @@ import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation, marketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
+import { vendorFixedCommissionSchema } from "./marketplace-commission.ts";
 import { calculateCoupons, loadMarketplaceCouponOwners } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
@@ -429,15 +430,28 @@ const marketplaceSchema = z.strictObject({
     .refine((value) => value === value.trim()),
   policyRevision: z.string().min(1),
   defaultCommissionBps: z.int().min(0).max(10_000),
+  defaultVendorFixedCommission: vendorFixedCommissionSchema.optional(),
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
   lines: z.array(
-    z.strictObject({
-      variantId: z.string().min(1),
-      sellerId: z.string().min(1).optional(),
-      commissionBps: z.int().min(0).max(10_000).optional(),
-      productCommissionBps: z.int().min(0).max(10_000).optional(),
-    }),
+    z
+      .strictObject({
+        variantId: z.string().min(1),
+        sellerId: z.string().min(1).optional(),
+        commissionBps: z.int().min(0).max(10_000).optional(),
+        productCommissionBps: z.int().min(0).max(10_000).optional(),
+        productVendorFixedCommission: vendorFixedCommissionSchema.optional(),
+      })
+      .refine(
+        (line) =>
+          !(
+            line.productCommissionBps !== undefined &&
+            line.productVendorFixedCommission !== undefined
+          ) &&
+          (line.sellerId !== undefined ||
+            (line.productVendorFixedCommission === undefined &&
+              line.productCommissionBps === undefined)),
+      ),
   ),
   discounts: z.array(
     z.strictObject({
@@ -1626,6 +1640,7 @@ export async function priceCheckoutCart(
       if (marketplace.policyManagement) {
         resolved = {
           ...resolved,
+          defaultVendorFixedCommission: undefined,
           ...(await resolveMarketplaceGovernance({
             config: marketplace.policyManagement,
             marketplaceId: resolved.marketplaceId,
@@ -1740,6 +1755,9 @@ export async function priceCheckoutCart(
         marketplaceId: resolved.marketplaceId,
         policyRevision: resolved.policyRevision,
         defaultCommissionBps: resolved.defaultCommissionBps,
+        ...(resolved.defaultVendorFixedCommission
+          ? { defaultVendorFixedCommission: resolved.defaultVendorFixedCommission }
+          : null),
         feeBearer: resolved.feeBearer,
         routing: resolved.routing,
         shipping: adjustments.shipping,
@@ -1754,7 +1772,9 @@ export async function priceCheckoutCart(
           return {
             id: item.variantId,
             sellerId: owner?.sellerId,
-            commissionBps: owner?.productCommissionBps ?? owner?.commissionBps,
+            ...(owner?.productVendorFixedCommission
+              ? { vendorFixedCommission: owner.productVendorFixedCommission }
+              : { commissionBps: owner?.productCommissionBps ?? owner?.commissionBps }),
             quantity: item.quantity,
             unitAmount: item.unitAmount,
           };

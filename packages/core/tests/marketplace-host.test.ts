@@ -46,7 +46,9 @@ it("routes marketplace checkout through registered CMS operations", async () => 
             lines: items.map((item) => ({
               variantId: item.variantId,
               sellerId: `seller-${item.variantId}`,
-              ...(item.variantId === "a" && { productCommissionBps: 1000 }),
+              ...(item.variantId === "a" && {
+                productVendorFixedCommission: { currency: "USD", amount: 900 },
+              }),
             })),
             discounts: [],
           }),
@@ -112,7 +114,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
   const origin = "https://store.example";
   const call = (
     name: string,
-    input: Record<string, string | number | undefined>,
+    input: Record<string, string | number | undefined | { currency: string; amount: number }>,
     method: "GET" | "POST",
     cookie = "shopper=one",
   ) => {
@@ -201,7 +203,12 @@ it("routes marketplace checkout through registered CMS operations", async () => 
       (
         await call(
           "tancommerceSetMarketplaceSeller",
-          { sellerId: "seller-b", expectedRevision: 0, status: "active" },
+          {
+            sellerId: "seller-b",
+            expectedRevision: 0,
+            status: "active",
+            vendorFixedCommissionOverride: { currency: "USD", amount: 800 },
+          },
           "POST",
           "staff=one",
         )
@@ -219,6 +226,7 @@ it("routes marketplace checkout through registered CMS operations", async () => 
       {
         expectedRevision: 0,
         defaultCommissionBps: 2000,
+        defaultVendorFixedCommission: { currency: "USD", amount: 750 },
         feeBearer: "platform",
         routing: "payment",
       },
@@ -272,6 +280,10 @@ it("routes marketplace checkout through registered CMS operations", async () => 
       sellers: [
         { sellerId: "seller-a", amount: 900 },
         { sellerId: "seller-b", amount: 800 },
+      ],
+      ranges: [
+        { lineId: "a", vendorFixedCommissionAmount: 900, commission: 100 },
+        { lineId: "b", vendorFixedCommissionAmount: 800, commission: 200 },
       ],
     });
     const attemptQuote = z
