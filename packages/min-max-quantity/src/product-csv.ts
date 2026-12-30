@@ -33,6 +33,7 @@ type RuleSet = {
   record?: IndexedDocumentRecord;
   entries: Array<Doc>;
   parsedProductRules: Array<{ raw: Doc; parsed: RuleEntry }>;
+  parsedVariantRules: Array<{ raw: Doc; parsed: RuleEntry }>;
 };
 type Changes = {
   min: { present: boolean; value?: number };
@@ -88,6 +89,7 @@ function currentRuleSet(storage: StorageOps): Promise<RuleSet> {
       }
       const entries: Array<Doc> = [];
       const parsedProductRules: RuleSet["parsedProductRules"] = [];
+      const parsedVariantRules: RuleSet["parsedVariantRules"] = [];
       for (const candidate of parsedDocument.data.rules) {
         const parsed = ruleEntrySchema.safeParse(candidate);
         if (!parsed.success || !isDoc(candidate)) {
@@ -100,14 +102,21 @@ function currentRuleSet(storage: StorageOps): Promise<RuleSet> {
         entries.push(raw);
         if (parsed.data.scope === "product") {
           parsedProductRules.push({ raw, parsed: parsed.data });
+        } else if (parsed.data.scope === "variant") {
+          parsedVariantRules.push({ raw, parsed: parsed.data });
         }
       }
-      return { ...(record ? { record } : null), entries, parsedProductRules };
+      return { ...(record ? { record } : null), entries, parsedProductRules, parsedVariantRules };
     });
 }
 
-function productRuleForProduct(ruleSet: RuleSet, productId: string) {
-  const matches = ruleSet.parsedProductRules.filter(({ parsed }) => parsed.targetId === productId);
+function ruleForTarget(
+  ruleSet: RuleSet,
+  productId: string,
+  scope: "product" | "variant" = "product",
+) {
+  const entries = scope === "variant" ? ruleSet.parsedVariantRules : ruleSet.parsedProductRules;
+  const matches = entries.filter(({ parsed }) => parsed.targetId === productId);
   if (matches.length > 1) {
     throw new CmsError("Duplicate product quantity rules are configured.", "INTERNAL");
   }
@@ -225,43 +234,52 @@ export function minMaxProductCsvExtension(): CommerceProductCsvExtension {
         assertCollectionAccess(context.session, quantityRuleCollection.name, "publish");
       }
     },
-    async exportFields({ productIds, storage }) {
+    async exportFields({ productIds, variantIds = [], storage }) {
       const ruleSet = await currentRuleSet(storage);
-      const includedProductIds = new Set(productIds);
       const fieldsByProductId: Record<string, Readonly<Record<string, string>>> = {};
+      const fieldsByVariantId: Record<string, Readonly<Record<string, string>>> = {};
       const omissions: Array<{ productId: string; field: string; reason: string }> = [];
-      for (const productId of productIds) {
-        const rule = productRuleForProduct(ruleSet, productId);
-        if (!rule) {
-          continue;
-        }
-        fieldsByProductId[productId] = {
-          [MIN_MAX_PRODUCT_CSV_COLUMNS[0]]: String(normalizedLimit(rule.min) ?? ""),
-          [MIN_MAX_PRODUCT_CSV_COLUMNS[1]]: String(normalizedLimit(rule.max) ?? ""),
-          [MIN_MAX_PRODUCT_CSV_COLUMNS[2]]: String(normalizedLimit(rule.step) ?? ""),
-          [MIN_MAX_PRODUCT_CSV_COLUMNS[3]]: rule.excludeFromOrderRules ? "yes" : "no",
-          [MIN_MAX_PRODUCT_CSV_COLUMNS[4]]: rule.excludeFromCategoryGroupRules ? "yes" : "no",
-        };
-        if (rule.excludeFromCategoryRules && includedProductIds.has(productId)) {
-          omissions.push({
-            productId,
-            field: "Exclude from all category rules",
-            reason:
-              "WooCommerce product CSV represents exclusion from category Group of rules only, so TanCommerce's broader category exclusion cannot be exported faithfully.",
-          });
+      for (const [scope, ids, output] of [
+        ["product", productIds, fieldsByProductId],
+        ["variant", variantIds, fieldsByVariantId],
+      ] as const) {
+        for (const targetId of ids) {
+          const rule = ruleForTarget(ruleSet, targetId, scope);
+          if (!rule) {
+            continue;
+          }
+          output[targetId] = {
+            [MIN_MAX_PRODUCT_CSV_COLUMNS[0]]: String(normalizedLimit(rule.min) ?? ""),
+            [MIN_MAX_PRODUCT_CSV_COLUMNS[1]]: String(normalizedLimit(rule.max) ?? ""),
+            [MIN_MAX_PRODUCT_CSV_COLUMNS[2]]: String(normalizedLimit(rule.step) ?? ""),
+            [MIN_MAX_PRODUCT_CSV_COLUMNS[3]]: rule.excludeFromOrderRules ? "yes" : "no",
+            [MIN_MAX_PRODUCT_CSV_COLUMNS[4]]: rule.excludeFromCategoryGroupRules ? "yes" : "no",
+          };
+          for (const [enabled, field] of [
+            [rule.combineVariations, "Combine variations"],
+            [rule.excludeFromCategoryRules, "Exclude from all category rules"],
+          ] as const) {
+            if (enabled) {
+              omissions.push({
+                productId: targetId,
+                field,
+                reason:
+                  "This setting is not represented by the five documented product CSV metadata columns.",
+              });
+            }
+          }
         }
       }
-      return { fieldsByProductId, omissions };
+      return { fieldsByProductId, fieldsByVariantId, omissions };
     },
     async validateImportRows({ rows, storage }) {
       const productIds = [
         ...new Set(rows.flatMap((row) => (row.productId ? [row.productId] : []))),
       ];
       const ruleSet = productIds.length > 0 ? await currentRuleSet(storage) : undefined;
-      return rows.flatMap(({ row, productId, fields }) => {
+      return rows.flatMap(({ row, productId, scope, fields }) => {
         const changes = parseChanges(fields);
-        const current =
-          productId && ruleSet ? productRuleForProduct(ruleSet, productId) : undefined;
+        const current = productId && ruleSet ? ruleForTarget(ruleSet, productId, scope) : undefined;
         return validateBounds(changes, current).map((entry) => ({ row, ...entry }));
       });
     },
@@ -275,10 +293,10 @@ export function minMaxProductCsvExtension(): CommerceProductCsvExtension {
       await transaction.lockCollection(quantityRuleCollection.name);
       await currentRuleSet(transaction);
     },
-    async importFields({ productId, fields, transaction, context }) {
+    async importFields({ productId, scope = "product", fields, transaction, context }) {
       const changes = parseChanges(fields);
       const ruleSet = await currentRuleSet(transaction);
-      const current = productRuleForProduct(ruleSet, productId);
+      const current = ruleForTarget(ruleSet, productId, scope);
       const issues = validateBounds(changes, current);
       if (issues.length > 0) {
         throw new CmsError("The Min/Max product CSV row is invalid.", "BAD_REQUEST", { issues });
@@ -293,7 +311,7 @@ export function minMaxProductCsvExtension(): CommerceProductCsvExtension {
         current?.excludeFromCategoryGroupRules ?? false,
       );
       const nextRule = {
-        scope: "product" as const,
+        scope,
         targetId: productId,
         ...(limits.min !== undefined ? { min: limits.min } : null),
         ...(limits.max !== undefined ? { max: limits.max } : null),
@@ -311,8 +329,23 @@ export function minMaxProductCsvExtension(): CommerceProductCsvExtension {
         nextRule.excludeFromOrderRules === true ||
         nextRule.excludeFromCategoryRules === true ||
         nextRule.excludeFromCategoryGroupRules === true;
+      const existing = ruleSet.entries.find(
+        (entry) => entry.scope === scope && entry.targetId === productId,
+      );
+      const sameRule =
+        current !== undefined &&
+        normalizedLimit(current.min) === limits.min &&
+        normalizedLimit(current.max) === limits.max &&
+        normalizedLimit(current.step) === limits.step &&
+        Boolean(current.combineVariations) === Boolean(nextRule.combineVariations) &&
+        Boolean(current.excludeFromOrderRules) === excludeFromOrderRules &&
+        Boolean(current.excludeFromCategoryRules) === Boolean(nextRule.excludeFromCategoryRules) &&
+        Boolean(current.excludeFromCategoryGroupRules) === excludeFromCategoryGroupRules;
+      if ((!hasRule && !existing) || (hasRule && sameRule)) {
+        return;
+      }
       const rules = ruleSet.entries.filter(
-        (entry) => !(entry.scope === "product" && entry.targetId === productId),
+        (entry) => !(entry.scope === scope && entry.targetId === productId),
       );
       if (hasRule) {
         rules.push(nextRule);
