@@ -10,6 +10,7 @@ import { loadCatalogTaxPricePresentation } from "../catalog-tax-display.server.t
 import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { DemoBanner } from "../demo-banner.tsx";
 import { CatalogSearch } from "../catalog-search.tsx";
+import { parseCatalogSearch } from "../catalog-taxonomy-state.ts";
 import { CatalogPagination, CatalogReset } from "../catalog-pagination.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { SalePrice } from "../sale-price.tsx";
@@ -115,6 +116,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Catalog() {
+  const navigate = Route.useNavigate();
   const {
     catalog,
     quantityGuidance,
@@ -232,6 +234,10 @@ function Catalog() {
             })}
           </nav>
           <CatalogSearch
+            onSearch={(query) => {
+              const search = catalogSearchSchema.parse(parseCatalogSearch(`?${query}`));
+              void navigate({ to: "/", search, hash: "shop" });
+            }}
             search={q}
             category={category}
             categories={categories}

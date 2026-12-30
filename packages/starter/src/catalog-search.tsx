@@ -68,6 +68,7 @@ export function CatalogSearch({
   tagIds,
   attributeTermIds,
   attributes,
+  onSearch,
 }: {
   search: string;
   category?: string;
@@ -84,6 +85,7 @@ export function CatalogSearch({
   stockMultiSelectAvailable?: boolean;
   multiSelectAvailable?: boolean;
   attributes?: Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>;
+  onSearch?: (query: string) => void;
 } & CatalogTaxonomySelection) {
   const query = [
     category && `category=${encodeURIComponent(category)}`,
@@ -101,7 +103,20 @@ export function CatalogSearch({
       action="/#shop"
       method="get"
       role="search"
-      onSubmit={validateFilterForm}
+      onSubmit={(event) => {
+        validateFilterForm(event);
+        if (event.defaultPrevented || !onSearch) {
+          return;
+        }
+        const params = new URLSearchParams();
+        for (const [key, value] of new FormData(event.currentTarget)) {
+          if (typeof value === "string") {
+            params.append(key, value);
+          }
+        }
+        event.preventDefault();
+        onSearch(params.toString());
+      }}
       onChange={(event) => {
         for (const field of event.currentTarget.querySelectorAll<HTMLInputElement>(
           '[name="minPrice"], [name="maxPrice"]',
