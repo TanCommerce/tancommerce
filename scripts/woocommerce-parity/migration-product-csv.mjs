@@ -2,6 +2,11 @@ import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
 import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
+import {
+  categoryMappings,
+  productCategoryCell,
+  tagMappings,
+} from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
@@ -163,6 +168,15 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
+  const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
+  const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
+  const mappings = categoryMappings(snapshot);
+  const tags = tagMappings(snapshot);
+  const outputHeaders = [
+    ...headers,
+    ...(includeCategories ? ["Categories"] : []),
+    ...(includeTags ? ["Tags"] : []),
+  ];
   const idCounts = new Map();
   const skuCounts = new Map();
   const slugCounts = new Map();
@@ -345,8 +359,24 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const categoryCell = includeCategories
+      ? productCategoryCell(product?.categories, mappings)
+      : undefined;
+    if (includeCategories && categoryCell === null) {
+      errors.push("unmapped_or_invalid_categories");
+    }
+    const tagCell = includeTags ? productCategoryCell(product?.tags, tags) : undefined;
+    if (includeTags && tagCell === null) {
+      errors.push("unmapped_or_invalid_tags");
+    }
     for (const [key, value] of Object.entries(product ?? {})) {
-      if (mapped.has(key) || readOnly.has(key) || /^date_(created|modified)(?:_gmt)?$/.test(key)) {
+      if (
+        (key === "categories" && includeCategories) ||
+        (key === "tags" && includeTags) ||
+        mapped.has(key) ||
+        readOnly.has(key) ||
+        /^date_(created|modified)(?:_gmt)?$/.test(key)
+      ) {
         continue;
       }
       if (isWooDefault(key, value, product)) {
@@ -395,6 +425,12 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.menu_order ?? "",
       slug,
     ];
+    if (includeCategories) {
+      cells.push(categoryCell ?? "");
+    }
+    if (includeTags) {
+      cells.push(tagCell ?? "");
+    }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
     }
@@ -408,7 +444,7 @@ export function planWooProductCsv(snapshot, options = {}) {
   const csv =
     diagnostics.length || products.length === 0
       ? null
-      : [headers, ...records].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
+      : [outputHeaders, ...records].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
   // Match the existing importer's limits before producing an apparently usable file.
   if (csv && (records.length > 5000 || Buffer.byteLength(csv, "utf8") > 1_048_576)) {
     return {

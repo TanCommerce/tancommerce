@@ -265,3 +265,51 @@ it("maps external and grouped products using stable source SKUs", () => {
   assert.equal(invalid.csv, null);
   assert.ok(invalid.diagnostics.length);
 });
+
+it("maps reviewed category paths and rejects missing or changed source identities", () => {
+  const input = snapshot();
+  input.products[0].categories = [{ id: 17, name: "Mugs", slug: "mugs" }];
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
+  ];
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.rows[0].categories, [["Home", "Cups, mugs"]]);
+  input.products[0].categories[0].slug = "changed";
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories[0].slug = "mugs";
+  input.products[0].categories.push({ id: 17, name: "Mugs", slug: "mugs" });
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories.pop();
+  input.categoryMappings = [];
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});
+
+it("rejects ambiguous or unsafe category mappings before producing CSV", () => {
+  const input = snapshot();
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Mugs"] },
+    { sourceId: 18, sourceName: "Cups", sourceSlug: "cups", path: ["Home", "Mugs"] },
+  ];
+  assert.throws(() => planWooProductCsv(input, options), /distinct target paths/);
+  input.categoryMappings[1].path = ["home", "Cups"];
+  assert.throws(() => planWooProductCsv(input, options), /consistent capitalization/);
+  input.categoryMappings.pop();
+  input.categoryMappings[0].path = ["Home > Other"];
+  assert.throws(() => planWooProductCsv(input, options), /Invalid or duplicate/);
+});
+
+it("maps reviewed tags and rejects unknown or changed references", () => {
+  const input = snapshot();
+  input.products[0].tags = [{ id: 21, name: "Gift", slug: "gift" }];
+  input.tagMappings = [
+    { sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" },
+  ];
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(parseProductCsvImport(report.csv, undefined, "kg").rows[0].tags, ["Gift, wrap"]);
+  input.products[0].tags[0].name = "Changed";
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});
