@@ -8,6 +8,7 @@ import {
   tagMappings,
 } from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
+import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
 const headers = [
@@ -168,6 +169,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
+  const measurements = measurementColumns(snapshot);
   const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
   const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
   const mappings = categoryMappings(snapshot);
@@ -176,6 +178,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...headers,
     ...(includeCategories ? ["Categories"] : []),
     ...(includeTags ? ["Tags"] : []),
+    ...measurements.map(({ header }) => header),
   ];
   const idCounts = new Map();
   const skuCounts = new Map();
@@ -359,6 +362,10 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const productMeasures = productMeasurements(product, snapshot);
+    if (!productMeasures) {
+      errors.push("invalid_measurements_or_units");
+    }
     const categoryCell = includeCategories
       ? productCategoryCell(product?.categories, mappings)
       : undefined;
@@ -371,6 +378,8 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
+        key === "weight" ||
+        key === "dimensions" ||
         (key === "categories" && includeCategories) ||
         (key === "tags" && includeTags) ||
         mapped.has(key) ||
@@ -430,6 +439,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeTags) {
       cells.push(tagCell ?? "");
+    }
+    for (const { field } of measurements) {
+      cells.push(productMeasures?.[field] ?? "");
     }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
