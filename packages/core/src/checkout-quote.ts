@@ -624,15 +624,6 @@ export async function priceCheckoutCart(
       selections.map(({ item }) => item.productId),
       transaction,
     );
-    if (selections.some(({ requiresShipping }) => !requiresShipping)) {
-      throw new CmsError(
-        "Virtual and digital POS products require a verified policy.",
-        "CONFLICT",
-        {
-          reason: "POS_PRODUCT_TYPE_UNSUPPORTED",
-        },
-      );
-    }
   }
   const downloadSnapshot = selections.flatMap(({ item, downloadSettings }) =>
     downloadSettings && downloadSettings.files.length > 0
