@@ -1,5 +1,13 @@
 # tancommerce
 
+## 0.16.1
+
+### Patch Changes
+
+- 943988c: Convert reviewed variable product measurements into store units and validate published shipping class bindings during staff imports.
+- e031818: Support reviewed public CMS media paths in staff variable catalog imports and verify them on retry.
+- 7ef9736: Validate and import reviewed published category and tag identities for variable products.
+
 ## 0.16.0
 
 ### Minor Changes
