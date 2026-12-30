@@ -914,3 +914,43 @@ it("converts reviewed variable measurements to store units and detects changed r
       .status,
   ).toBe(409);
 });
+
+it("validates published shipping classes for variable products and variants", async () => {
+  await attributes();
+  await commitDocument("shipping_class", "bulky", { name: "Bulky", published: true });
+  await commitDocument("shipping_class", "hidden", { name: "Hidden", published: false });
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    shippingClass: { id: "bulky", name: "Bulky" },
+    variants: input.products[0].variants.map((variant, index) => ({
+      ...variant,
+      shippingClass: index === 0 ? { id: "bulky", name: "Bulky" } : null,
+    })),
+  };
+  const request = { ...input, products: [product], apply: true };
+  for (const shippingClass of [
+    { id: "hidden", name: "Hidden" },
+    { id: "bulky", name: "Wrong" },
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, shippingClass }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc.shippingClass).toBe(
+    "bulky",
+  );
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc
+      .shippingClass,
+  ).toBe("bulky");
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[1].variantId))?.doc
+      .shippingClass ?? "",
+  ).toBe("");
+  expect((await importCatalog(request)).status).toBe(200);
+});

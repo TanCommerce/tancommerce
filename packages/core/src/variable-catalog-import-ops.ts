@@ -20,6 +20,7 @@ import {
   productTagCollection,
   productCollection,
   productVariantCollection,
+  shippingClassCollection,
 } from "./collections/index.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { storeTimeZoneSchema } from "./sale-pricing.ts";
@@ -73,6 +74,7 @@ const measurementUnits = z.strictObject({
   weight: storeWeightUnitSchema.optional(),
   dimension: storeDimensionUnitSchema.optional(),
 });
+const shippingClassBinding = z.strictObject({ id, name: z.string().min(1).max(200) }).nullable();
 const csvMeta = z.record(z.string().min(1).max(150), z.string().max(2000)).optional();
 const variantInput = z
   .strictObject({
@@ -81,6 +83,7 @@ const variantInput = z
     sourceId: z.int().positive().safe(),
     images: mediaPaths.max(1).optional(),
     measurements: measurements.optional(),
+    shippingClass: shippingClassBinding.optional(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
     gtin: posBarcodeSchema.optional(),
@@ -122,6 +125,7 @@ const productInput = z
     categories: taxonomyBindings.optional(),
     tags: taxonomyBindings.refine((rows) => rows.every((row) => row.path.length === 1)).optional(),
     measurements: measurements.optional(),
+    shippingClass: shippingClassBinding.optional(),
     title: z.string().trim().min(1).max(200),
     slug: z
       .string()
@@ -237,6 +241,7 @@ async function requireStaff(context: CmsOpContext) {
   for (const collection of [productCategoryCollection, productTagCollection]) {
     assertCollectionAccess(session, collection.name, "read");
   }
+  assertCollectionAccess(session, shippingClassCollection.name, "read");
   for (const collection of [productCollection, productVariantCollection]) {
     assertCollectionAccess(session, collection.name, "create");
     assertCollectionAccess(session, collection.name, "publish");
@@ -279,6 +284,7 @@ export function variableCatalogProductDocument(product: ProductInput) {
     ...(product.categories ? { categories: product.categories.map((row) => row.id) } : null),
     ...(product.tags ? { tags: product.tags.map((row) => row.id) } : null),
     ...product.measurements,
+    ...(product.shippingClass ? { shippingClass: product.shippingClass.id } : null),
     title: product.title,
     slug: product.slug,
     description: product.description,
@@ -324,6 +330,7 @@ export function variableCatalogVariantDocument(variant: VariantInput, productId:
     ...normalizeProductCustoms(variant),
     ...mediaDocument(variant.images),
     ...variant.measurements,
+    ...(variant.shippingClass ? { shippingClass: variant.shippingClass.id } : null),
     product: productId,
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
@@ -361,6 +368,7 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (document.doc.shippingClass ?? "") === (expected.shippingClass ?? "") &&
     (["weight", "length", "width", "height"] as const).every(
       (field) => (document.doc[field] ?? "") === (expected[field] ?? ""),
     ) &&
@@ -569,6 +577,12 @@ export function variableCatalogImportOps(
               : []),
             ...(input.products.some((product) => product.tags !== undefined)
               ? [productTagCollection]
+            ...(input.products.some(
+              (product) =>
+                product.shippingClass !== undefined ||
+                product.variants.some((variant) => variant.shippingClass !== undefined),
+            )
+              ? [shippingClassCollection]
               : []),
             productCollection,
             productVariantCollection,
@@ -593,6 +607,24 @@ export function variableCatalogImportOps(
             )
               ? { dimension: await loadStoreDimensionUnit(tx) }
               : null),
+          };
+          const hasShippingClasses = input.products.some(
+            (product) =>
+              product.shippingClass !== undefined ||
+              product.variants.some((variant) => variant.shippingClass !== undefined),
+          );
+          const shippingRows = hasShippingClasses
+            ? await readCollection(tx, shippingClassCollection.name)
+            : [];
+          const shippingClasses = new Map(shippingRows.map((row) => [row.id, row.doc] as const));
+          const validShippingClass = (
+            binding: z.infer<typeof shippingClassBinding> | undefined,
+          ) => {
+            if (!binding) {
+              return true;
+            }
+            const row = shippingClasses.get(binding.id);
+            return row?.published === true && row.name === binding.name;
           };
           const products = await readCollection(tx, productCollection.name);
           const variants = await readCollection(tx, productVariantCollection.name);
@@ -682,6 +714,8 @@ export function variableCatalogImportOps(
               (product.taxClass && !taxClasses.has(product.taxClass)) ||
               !validTaxonomy(product.categories, false) ||
               !validTaxonomy(product.tags, true) ||
+              !validShippingClass(product.shippingClass) ||
+              product.variants.some((variant) => !validShippingClass(variant.shippingClass)) ||
               !validateSelections(product, terms, attributes)
             ) {
               throw new CmsError("Invalid or ambiguous variable product mapping.", "CONFLICT");
