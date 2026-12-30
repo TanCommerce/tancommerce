@@ -1,7 +1,8 @@
 # TanCommerce Product Bundles
 
-This private workspace package supplies merchant bundle configuration, server-priced
-previews and opt-in cart checkout. It is not published yet.
+This extension supplies merchant bundle configuration, server-priced previews
+and opt-in cart checkout. Host applications must register the bundle integration
+explicitly.
 
 ## Host integration
 
@@ -48,7 +49,7 @@ standalone item. Remove the conflicting item first. Wildcard variations,
 subscription components, tiered discounts, alternate layouts and shipping modes
 need further work. The workspace starter offers purchase and whole-bundle
 editing controls when `TANCOMMERCE_PRODUCT_BUNDLES=true`. Generated registry
-starters omit this private integration. Paid settlement and restocking require
+starters omit this integration. Paid settlement and restocking require
 additional verification.
 
 See the [WooCommerce Product Bundles guide](https://woocommerce.com/document/bundles/).
