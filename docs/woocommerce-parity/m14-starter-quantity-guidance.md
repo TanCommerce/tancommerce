@@ -75,3 +75,21 @@ Without the flag the script checks the historical registry versions
 `tancommerce@0.1.0` and `@tancommerce/min-max-quantity@0.1.0`.
 The candidate run uses local archives and a source-built CMS peer. It does not
 establish publication, registry-only installation or independent host acceptance.
+
+## Effective category and variation guidance
+
+Public guidance follows the same category precedence as checkout, including
+assigned categories that are not publicly visible. Only published category
+identifiers are returned. If a private category takes precedence, the public
+category does not advertise a limit that checkout would ignore.
+
+The starter distinguishes individual variation limits from combined product
+limits even when their numbers match. It labels combined product category
+bounds and category-wide quantity multiples separately. Category multiples
+apply across eligible cart lines in that category.
+
+The [CMS integration test](../../packages/core/tests/min-max-integration.test.ts)
+checks private category precedence and combined bounds. The
+[starter test](../../packages/starter/tests/quantity-guidance.test.ts) checks
+the display of overlapping individual, combined and category limits.
+Guidance remains advisory and may omit private rules.

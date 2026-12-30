@@ -346,6 +346,7 @@ it("enforces a combined product rule across selected variants at the CMS checkou
       max: 4,
       step: 1,
       combineVariations: true,
+      individualVariationRule: true,
       combinedProductRule: { min: 3, max: 5, step: null },
     },
   });
@@ -1466,3 +1467,76 @@ it("enforces variation order and category-multiple exclusions through the CMS", 
     },
   });
 });
+
+it("projects only effective public category limits and identifies combined product bounds", async () => {
+  dataDir = await mkdtemp(join(tmpdir(), "quantity-guidance-precedence-"));
+  const definition = createTancommerceDefinition({ cart: true });
+  defineCms(
+    defineCmsDefinition({ collections: [], plugins: [definition, minMaxQuantityDefinition] }),
+    {
+      blockTypes: [],
+      dataDir,
+      storage: createPgliteStorage,
+      auth: { getUser: () => null },
+      plugins: [
+        tancommerce({
+          definition,
+          resolveCartOwner: () => "shopper",
+          validationExtensions: [minMaxQuantity()],
+        }),
+        minMaxQuantityCms(),
+      ],
+    },
+  );
+  await commitDocument("product_category", "public", { name: "Public", published: true });
+  await commitDocument("product_category", "private", { name: "Private", published: false });
+  await commitDocument("product", "shirt", {
+    title: "Shirt",
+    productType: "variable",
+    categories: ["public", "private"],
+    published: true,
+  });
+  await commitDocument("product_variant", "red", {
+    product: "shirt",
+    sku: "RED",
+    currency: "USD",
+    priceCents: 100,
+    inventory: 20,
+    published: true,
+  });
+  await commitDocument("quantity_rule", "rules", {
+    title: "Rules",
+    published: false,
+    rules: [
+      { scope: "product", targetId: "shirt", combineVariations: true },
+      { scope: "category", targetId: "public", min: 4, max: 5, step: 4 },
+      { scope: "category", targetId: "private", min: 2, max: 9, step: 2 },
+    ],
+  });
+  const response = await (
+    await op("tancommerceGetQuantityRule", { variantId: "red" }, "GET")
+  ).json();
+  expect(response).toMatchObject({
+    result: {
+      categoryRules: [{ categoryId: "public", min: null, max: null, step: null }],
+    },
+  });
+  expect(JSON.stringify(response)).not.toContain("private");
+  await commitDocument("product_category", "private", { name: "Private", published: true });
+  const updated = await (
+    await op("tancommerceGetQuantityRule", { variantId: "red" }, "GET")
+  ).json();
+  expect(updated).toMatchObject({
+    result: {
+      categoryBoundsCombined: true,
+      categoryRules: [
+        { categoryId: "private", min: 2, max: 9, step: 2 },
+        { categoryId: "public", min: null, max: null, step: null },
+      ],
+    },
+  });
+  expect(
+    (await op("tancommerceSetCartItem", { variantId: "red", quantity: 2 }, "POST")).status,
+  ).toBe(200);
+  expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(200);
+}, 30_000);

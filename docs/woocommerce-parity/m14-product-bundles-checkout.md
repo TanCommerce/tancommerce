@@ -66,7 +66,7 @@ cover selection, restrictions, product changes and failed searches.
 
 Standalone and other bundle lines sharing a variant currently conflict. Mixed
 visibility for the same variant, subscription
-components, tiered discounts and alternate shipping modes remain unsupported.
+components and tiered discounts remain unsupported.
 The workspace starter has purchase and whole-bundle editing controls. Generated
 registry starters omit this private integration. Paid settlement and refund
 execution above use a local Stripe fixture. Verify the integrated host against
