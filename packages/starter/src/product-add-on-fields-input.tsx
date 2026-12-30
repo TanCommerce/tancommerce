@@ -3,7 +3,7 @@ import { ImageField } from "@tanstack/cms-ui-react";
 import {
   exportAddOnFields,
   importAddOnFields,
-  importWooAddOnFields,
+  importWooAddOnMeta,
   mergeAddOnFields,
 } from "@tancommerce/product-add-ons/definition";
 import { useEffect, useRef, useState } from "react";
@@ -78,8 +78,7 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
 
   function convertWooFields() {
     try {
-      const source: unknown = JSON.parse(wooData);
-      const fields = importWooAddOnFields(source, { currency: wooCurrency.trim().toUpperCase() });
+      const fields = importWooAddOnMeta(wooData, { currency: wooCurrency.trim().toUpperCase() });
       setTransfer(exportAddOnFields(fields));
       setMessage(
         "WooCommerce fields converted. Review the transfer data before appending or replacing.",
@@ -221,7 +220,7 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
         </button>
       </div>
       <details className="grid gap-2">
-        <summary>Convert WooCommerce REST add-ons</summary>
+        <summary>Convert WooCommerce add-ons</summary>
         <label className="grid gap-1">
           Source store currency
           <input
@@ -233,7 +232,7 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
           />
         </label>
         <label className="grid gap-1">
-          WooCommerce edit-context add-ons array
+          WooCommerce edit-context JSON array or decoded _product_addons CSV cell
           <textarea
             value={wooData}
             rows={5}
