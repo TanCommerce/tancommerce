@@ -668,7 +668,7 @@ async function changeCartBundle(
   bundle: CommerceCartBundleExtension,
   extensions?: Array<CommerceValidationExtension>,
   pricingExtensions?: Array<CommerceItemPricingExtension>,
-  resize?: { variantId: string; quantity: number },
+  resize?: { variantId: string; quantity: number; selection?: JsonValue },
 ) {
   const id = cartId(name, owner);
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -687,6 +687,12 @@ async function changeCartBundle(
         return value === undefined || bundle.groupKey(value) !== key;
       });
       resolvedInput = bundle.resize(configuration, resize.quantity);
+      if (resize.selection !== undefined) {
+        if (!bundle.canEdit || !(await bundle.canEdit(configuration))) {
+          throw new CmsError("This bundle cannot be edited in the cart.", "CONFLICT");
+        }
+        resolvedInput = { ...resolvedInput, selection: resize.selection };
+      }
     }
     if (!resolvedInput) {
       throw new CmsError("Bundle request is invalid.", "INTERNAL");
@@ -761,6 +767,28 @@ export function setCartBundleQuantity(
     variantId,
     quantity,
   });
+}
+
+/** Replace the selections of an existing bundle in one cart revision. */
+export function editCartBundle(
+  name: string,
+  owner: string,
+  input: { variantId: string; quantity: number; selection: JsonValue },
+  request: Request,
+  bundle: CommerceCartBundleExtension,
+  extensions?: Array<CommerceValidationExtension>,
+  pricingExtensions?: Array<CommerceItemPricingExtension>,
+) {
+  return changeCartBundle(
+    name,
+    owner,
+    undefined,
+    request,
+    bundle,
+    extensions,
+    pricingExtensions,
+    input,
+  );
 }
 
 /** Remove the entire bundle using one of its cart variants as the handle. */
