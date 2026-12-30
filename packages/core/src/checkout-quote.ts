@@ -260,6 +260,9 @@ export type CheckoutPricing = {
   /** Internal POS pricing mode. Never accepted from a shopper request. */
   pointOfSale?: {
     currency: string;
+    resolveCouponShopper?: (
+      transaction?: StorageOps,
+    ) => Promise<{ key: string; billingEmail?: string }>;
     resolveCustomAmounts?: () => Promise<{
       fees: Array<z.infer<typeof checkoutFeeSchema>>;
       version: string;
@@ -571,6 +574,7 @@ export async function priceCheckoutCart(
   downloadSnapshot: Array<CheckoutDownloadSnapshot>;
   stripeTaxCalculation?: StripeTaxEvidence;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
+  couponShopperKey?: string;
 }> {
   requireSellingCountry(await loadSellingCountries(transaction), cart.billingDestination?.country);
   const stockSettings = await loadStoreStockAlertSettings(transaction);
@@ -869,13 +873,20 @@ export async function priceCheckoutCart(
   const marketplaceFreeShippingSellerIds = new Set<string>();
   let marketplaceCouponOwners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>> | undefined;
   let couponPricing: CheckoutCouponPricingResolution | undefined;
+  let couponShopper: { key: string; billingEmail?: string } | undefined;
   const couponLineSubtotals = new Map(
     items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
   );
   if (cart.couponCodes.length > 0) {
     if (pointOfSale) {
-      const { assertPosCoupons } = await import("./coupon.ts");
-      await assertPosCoupons(cart.couponCodes, transaction);
+      if (pointOfSale.resolveCouponShopper) {
+        couponShopper = await pointOfSale.resolveCouponShopper(transaction);
+        const { assertCouponBillingEmail } = await import("./coupon.ts");
+        await assertCouponBillingEmail(cart.couponCodes, couponShopper.billingEmail, transaction);
+      } else {
+        const { assertPosCoupons } = await import("./coupon.ts");
+        await assertPosCoupons(cart.couponCodes, transaction);
+      }
     }
     if (marketplace) {
       marketplaceCouponOwners = await loadMarketplaceCouponOwners(marketplace, request, items);
@@ -931,7 +942,7 @@ export async function priceCheckoutCart(
       })),
       currency,
       transaction,
-      cartId(name, owner),
+      couponShopper?.key ?? cartId(name, owner),
       marketplaceCouponOwners,
     );
     coupons = applied.map(({ sellerFreeShippingId, ...coupon }) => {
@@ -1856,6 +1867,7 @@ export async function priceCheckoutCart(
         owner,
         ...(pointOfSale ? ["point_of_sale"] : []),
         ...(customAmounts ? [customAmounts.version] : []),
+        ...(couponShopper ? [[couponShopper.key, couponShopper.billingEmail ?? null]] : []),
         ...(stripeTax
           ? [
               stripeTax.account,
@@ -1915,6 +1927,7 @@ export async function priceCheckoutCart(
       ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
     },
     stripeTaxCalculation,
+    ...(couponShopper ? { couponShopperKey: couponShopper.key } : null),
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     stockProductIds: new Map(
       selections.flatMap(({ item, stockProductId }) =>

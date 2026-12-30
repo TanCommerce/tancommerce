@@ -527,6 +527,7 @@ export async function confirmCheckout(
       marketplaceAllocation,
       downloadSnapshot,
       stripeTaxCalculation,
+      couponShopperKey,
     } = await priceCheckoutCart(name, owner, cart, { ...pricing, transaction: tx });
     const orderCostSnapshot = marketplaceAllocation
       ? undefined
@@ -720,7 +721,7 @@ export async function confirmCheckout(
         ? {
             couponCode: appliedCouponCodes[0],
             couponCodes: appliedCouponCodes,
-            couponUserKey: cartKey,
+            couponUserKey: couponShopperKey ?? cartKey,
           }
         : null),
     };

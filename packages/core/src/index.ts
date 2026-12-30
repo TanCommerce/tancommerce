@@ -125,6 +125,8 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
       typeof options.pointOfSale.resolveCashCurrency !== "function" ||
       (options.pointOfSale.resolveCustomAmounts !== undefined &&
         typeof options.pointOfSale.resolveCustomAmounts !== "function") ||
+      (options.pointOfSale.resolveCouponShopper !== undefined &&
+        typeof options.pointOfSale.resolveCouponShopper !== "function") ||
       typeof options.pointOfSale.resolveAdjustments !== "function")
   ) {
     throw new Error(

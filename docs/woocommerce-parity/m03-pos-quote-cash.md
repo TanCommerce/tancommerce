@@ -29,7 +29,7 @@ same order; changed input or cash with the same request ID is rejected.
 The operations require a CMS staff session with catalog read access and host
 location authorization. Unpublished, hidden, virtual, downloadable and
 unsupported product types are rejected. Shopper-specific coupons require a
-verified shopper identity and are unsupported here. Coupon usage is checked
+[host-verified shopper identity](./m03-pos-coupon-identity.md). Coupon usage is checked
 under a shared checkout lock. No backordered POS sale is accepted.
 
 ## Verification and limits

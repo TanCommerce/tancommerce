@@ -5,7 +5,8 @@ import { z } from "zod";
 import { catalogCurrencies } from "./collections/index.ts";
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { shippingContinentForCountryCode } from "./shipping-zone-continents.ts";
-import { loadCatalogSelection } from "./cart-store.ts";
+import { cartId, loadCatalogSelection } from "./cart-store.ts";
+import type { StorageOps } from "@tanstack/cms-core/storage";
 import { checkoutDestinationSchema } from "./checkout-destination.ts";
 import { priceCheckoutCart } from "./checkout-quote.ts";
 import { confirmCheckout } from "./checkout-store.ts";
@@ -13,6 +14,12 @@ import { requirePosCatalogStaff } from "./pos-catalog.ts";
 import type { PointOfSaleOptions, PosStaffAction, TanCommerceOptions } from "./types.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
+
+function couponShopperUnavailable() {
+  return new CmsError("Verified POS coupon shopper is unavailable.", "CONFLICT", {
+    reason: "POS_COUPON_IDENTITY_UNAVAILABLE",
+  });
+}
 
 const inputSchema = z.strictObject({
   locationId: z.string().trim().min(1).max(200),
@@ -29,6 +36,7 @@ const inputSchema = z.strictObject({
       (items) => new Set(items.map(({ variantId }) => variantId)).size === items.length,
       "Each variant may appear only once.",
     ),
+  shopperReference: z.string().trim().min(1).max(200).optional(),
   couponCodes: z.array(z.string().trim().min(1).max(64)).max(10).default([]),
   customAmounts: z
     .array(
@@ -89,6 +97,7 @@ async function resolvePosLocation(
 
 async function resolvePosCart(
   input: z.infer<typeof inputSchema>,
+  storeKey: string,
   context: CmsOpContext,
   config: PointOfSaleOptions,
   action: "quote" | "cash_sale",
@@ -118,6 +127,47 @@ async function resolvePosCart(
       });
     }
   }
+  if (input.shopperReference) {
+    if (!input.couponCodes.length || !config.resolveCouponShopper) {
+      throw new CmsError("Verified POS coupon shopper is unavailable.", "CONFLICT", {
+        reason: "POS_COUPON_IDENTITY_UNAVAILABLE",
+      });
+    }
+    await requirePosCatalogStaff(context, config, "coupon_shopper", input.locationId);
+  }
+  const resolveCouponShopper = input.shopperReference
+    ? async (transaction?: StorageOps) => {
+        let result: unknown;
+        try {
+          result = await config.resolveCouponShopper?.({
+            request,
+            session,
+            locationId: input.locationId,
+            reference: input.shopperReference!,
+            transaction,
+          });
+        } catch {
+          throw couponShopperUnavailable();
+        }
+        const verified = z
+          .object({
+            owner: z
+              .string()
+              .min(1)
+              .max(512)
+              .refine((value) => value.trim().length > 0),
+            billingEmail: z.email().max(254).optional(),
+          })
+          .safeParse(result);
+        if (!verified.success) {
+          throw couponShopperUnavailable();
+        }
+        return {
+          key: cartId(storeKey, verified.data.owner),
+          billingEmail: verified.data.billingEmail,
+        };
+      }
+    : undefined;
   const resolveCustomAmounts = input.customAmounts.length
     ? async () => {
         let result: Awaited<ReturnType<NonNullable<PointOfSaleOptions["resolveCustomAmounts"]>>>;
@@ -211,7 +261,15 @@ async function resolvePosCart(
       revision: 0,
     };
   }
-  return { request, cashierId, owner, loadCart, currency, resolveCustomAmounts };
+  return {
+    request,
+    cashierId,
+    owner,
+    loadCart,
+    currency,
+    resolveCustomAmounts,
+    resolveCouponShopper,
+  };
 }
 
 export function posQuoteOps(
@@ -253,15 +311,15 @@ export function posQuoteOps(
       description: "Quote an in-person cart using an authorized location and server-owned pricing.",
       input: inputSchema,
       async run(input, context) {
-        const { request, owner, loadCart, currency, resolveCustomAmounts } = await resolvePosCart(
-          input,
-          context,
-          config,
-          "quote",
-        );
+        const { request, owner, loadCart, currency, resolveCustomAmounts, resolveCouponShopper } =
+          await resolvePosCart(input, storeKey, context, config, "quote");
         const { quote } = await priceCheckoutCart(storeKey, owner, await loadCart(), {
           request,
-          pointOfSale: { currency, ...(resolveCustomAmounts ? { resolveCustomAmounts } : null) },
+          pointOfSale: {
+            currency,
+            ...(resolveCustomAmounts ? { resolveCustomAmounts } : null),
+            ...(resolveCouponShopper ? { resolveCouponShopper } : null),
+          },
           resolveAdjustments: config.resolveAdjustments,
           resolveCouponPricing: config.resolveCouponPricing,
           validationExtensions,
@@ -281,8 +339,15 @@ export function posQuoteOps(
         receiptEmail: z.string().trim().pipe(z.email().max(254)).optional(),
       }),
       async run(input, context) {
-        const { request, cashierId, owner, loadCart, currency, resolveCustomAmounts } =
-          await resolvePosCart(input, context, config, "cash_sale");
+        const {
+          request,
+          cashierId,
+          owner,
+          loadCart,
+          currency,
+          resolveCustomAmounts,
+          resolveCouponShopper,
+        } = await resolvePosCart(input, storeKey, context, config, "cash_sale");
         const result = await confirmCheckout(
           storeKey,
           owner,
@@ -290,7 +355,11 @@ export function posQuoteOps(
           input.requestId,
           {
             request,
-            pointOfSale: { currency, ...(resolveCustomAmounts ? { resolveCustomAmounts } : null) },
+            pointOfSale: {
+              currency,
+              ...(resolveCustomAmounts ? { resolveCustomAmounts } : null),
+              ...(resolveCouponShopper ? { resolveCouponShopper } : null),
+            },
             resolveAdjustments: config.resolveAdjustments,
             resolveCouponPricing: config.resolveCouponPricing,
             validationExtensions,
@@ -309,6 +378,9 @@ export function posQuoteOps(
                   input.items,
                   input.couponCodes,
                   input.receiptEmail ?? null,
+                  ...(input.shopperReference
+                    ? [["shopper_reference", input.shopperReference]]
+                    : []),
                   ...(input.customAmounts.length ? [input.customAmounts] : []),
                 ]),
               )

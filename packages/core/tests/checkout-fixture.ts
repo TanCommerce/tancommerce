@@ -42,6 +42,8 @@ export const posFixture = {
   cashCurrency: "USD" as string | null,
   limitedGrants: false,
   customAmounts: false,
+  couponIdentity: false,
+  couponIdentityRevision: false,
   customPolicyVersion: "v1",
 };
 export const guest = randomUUID();
@@ -1134,6 +1136,21 @@ beforeEach(async () => {
                   ? { country: "US", city: "New York" }
                   : null,
               resolveCashCurrency: () => posFixture.cashCurrency,
+              resolveCouponShopper: posFixture.couponIdentity
+                ? ({ reference, locationId }) =>
+                    locationId !== "store-us"
+                      ? null
+                      : reference === "verified-first"
+                        ? {
+                            owner: posFixture.couponIdentityRevision
+                              ? "shopper:second"
+                              : "shopper:first",
+                            billingEmail: "first@example.test",
+                          }
+                        : reference === "verified-second"
+                          ? { owner: "shopper:second", billingEmail: "second@example.test" }
+                          : null
+                : undefined,
               resolveCustomAmounts: posFixture.customAmounts
                 ? ({ charges }) => ({
                     charges: charges.map(({ amount, taxable }) => ({

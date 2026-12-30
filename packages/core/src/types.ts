@@ -791,6 +791,7 @@ export type PosStaffAction =
   | "quote"
   | "cash_sale"
   | "custom_amount"
+  | "coupon_shopper"
   | "order_history"
   | "receipt_print"
   | "receipt_email";
@@ -816,6 +817,21 @@ export type PointOfSaleOptions = {
     locationId: string;
     country: string;
   }) => string | null | Promise<string | null>;
+  /**
+   * Verify an opaque shopper reference for this staff member and location.
+   * Return the same stable owner used by online cart ownership, and a verified
+   * billing email when available. Never derive either from untrusted POS input.
+   */
+  resolveCouponShopper?: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+    reference: string;
+    transaction?: StorageOps;
+  }) =>
+    | { owner: string; billingEmail?: string }
+    | null
+    | Promise<{ owner: string; billingEmail?: string } | null>;
   /** Resolve one-off charges together so subtotal tax rounding can be allocated across fees. */
   resolveCustomAmounts?: (input: {
     request: Request;
