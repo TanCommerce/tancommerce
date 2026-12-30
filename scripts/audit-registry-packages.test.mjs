@@ -36,7 +36,9 @@ void test("reports all results after an individual registry failure", async () =
   ];
   const results = await auditRegistryPackages(packages, async (entry, options) => {
     assert.equal(options.attempts, 3);
-    if (entry.name !== "tancommerce") throw new Error("HTTP 404");
+    if (entry.name !== "tancommerce") {
+      throw new Error("HTTP 404");
+    }
   });
   assert.deepEqual(results, [
     { ...packages[0], verified: true },

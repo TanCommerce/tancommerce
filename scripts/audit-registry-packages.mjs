@@ -9,16 +9,24 @@ export async function publicWorkspacePackages(directory) {
   const packages = [];
   const names = new Set();
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-    if (!entry.isDirectory()) continue;
-    const manifest = JSON.parse(await readFile(join(directory, entry.name, "package.json"), "utf8"));
-    if (manifest.private === true) continue;
+    if (!entry.isDirectory()) {
+      continue;
+    }
+    const manifest = JSON.parse(
+      await readFile(join(directory, entry.name, "package.json"), "utf8"),
+    );
+    if (manifest.private === true) {
+      continue;
+    }
     if (!manifest.name || !manifest.version || names.has(manifest.name)) {
       throw new Error("Missing or duplicate package identity in " + entry.name);
     }
     names.add(manifest.name);
     packages.push({ name: manifest.name, version: manifest.version });
   }
-  if (packages.length === 0) throw new Error("No public workspace packages found.");
+  if (packages.length === 0) {
+    throw new Error("No public workspace packages found.");
+  }
   return packages;
 }
 
@@ -42,12 +50,14 @@ async function main() {
   for (const result of results) {
     const identity = result.name + "@" + result.version;
     if (result.verified) {
-      console.log("Verified " + identity);
+      process.stdout.write("Verified " + identity + "\n");
     } else {
-      console.error("Unverified " + identity + ": " + result.error);
+      process.stderr.write("Unverified " + identity + ": " + result.error + "\n");
     }
   }
-  if (results.some((result) => !result.verified)) process.exitCode = 1;
+  if (results.some((result) => !result.verified)) {
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
