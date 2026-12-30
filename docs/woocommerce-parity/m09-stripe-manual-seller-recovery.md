@@ -13,4 +13,4 @@ Provider references
 - [Retrieve a transfer](https://docs.stripe.com/api/transfers/retrieve)
 - [Retrieve a transfer reversal](https://docs.stripe.com/api/transfer_reversals/retrieve)
 
-Local tests use simulated Stripe responses. A host must independently verify its authorization and association records and exercise the actual provider before claiming host or provider verification.
+The [Stripe sandbox acceptance](./m09-stripe-seller-recovery-sandbox-2026-12-30.md) also verifies one recorded seller reversal after an integrated partial refund. Local unit tests use simulated Stripe responses. A host must independently verify its authorization and association records and exercise the actual provider before claiming host or provider verification.
