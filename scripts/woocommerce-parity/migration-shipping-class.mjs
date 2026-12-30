@@ -29,7 +29,7 @@ export function shippingClassMappings(snapshot) {
 export function productShippingClass(product, mappings) {
   const id = product?.shipping_class_id;
   const slug = product?.shipping_class;
-  if (id === 0 && slug === "") return "";
+  if (id === 0 && (slug === "" || slug === undefined)) return "";
   const mapping = mappings.get(id);
   return mapping && mapping.sourceSlug === slug ? mapping.targetName : null;
 }
