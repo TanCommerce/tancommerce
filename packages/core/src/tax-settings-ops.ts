@@ -204,6 +204,12 @@ export function taxSettingsOps() {
 
           try {
             for (const [id, key, valueJson] of values) {
+              if (
+                id === STORE_TAX_ENABLED_SETTING_ID &&
+                (input.enabled ?? current.enabled) === current.enabled
+              ) {
+                continue;
+              }
               const existing = await transaction.getDocument(storeSettingsCollection.name, id);
               await commitDocument(
                 storeSettingsCollection.name,

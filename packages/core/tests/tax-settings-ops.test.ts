@@ -91,6 +91,7 @@ it("reads and atomically saves private store tax settings with an aggregate revi
   });
 
   const storage = await getStorage();
+  expect(await storage.getDocument(storeSettingsCollection.name, "tax-enabled")).toBeNull();
   const savedAddress = await storage.getDocument(storeSettingsCollection.name, "shop-tax-address");
   expect(savedAddress?.doc).toMatchObject({
     key: "shop_tax_address",
