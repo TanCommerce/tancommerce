@@ -25,5 +25,22 @@ host operations.
 
 The [integration test](../../packages/core/tests/commerce-operator-status.test.ts)
 exercises a failed handler, its disabled state, a cron schedule, redaction,
-staff access and the enable boundary. Independent host and released-artifact
-verification remain open.
+staff access and the enable boundary.
+
+After building the workspace, run
+`pnpm --dir packages/starter run operator-status:verify-host`. The script
+uses the built TanCommerce package in a local CMS/PGlite host with manual event
+dispatch. It checks staff denial, a disabled handler, a cron schedule, redaction,
+denial for an unlisted handler, and enabling without replay. Starter CI runs
+this check after building the package. It passed locally on 2026-12-30.
+
+On 2026-12-30, the isolated consumer check also passed with registry-installed
+`tancommerce@0.15.0` and locally packed CMS packages from revision
+`41e86d5baadbfb75f15354a5ce45a790b9bb54e6`. The script records SHA256 hashes
+of the CMS archives and removes the temporary consumer afterward. Run
+`node scripts/woocommerce-parity/verify-operator-status-published-consumer.mjs`
+after preparing that CMS revision to reproduce it.
+
+This verifies the published TanCommerce artifact in a local host with source-built
+CMS packages. An independently deployed host remains unverified. The check does
+not establish full WooCommerce system status parity.

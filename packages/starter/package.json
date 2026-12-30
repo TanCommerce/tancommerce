@@ -48,6 +48,7 @@
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",
     "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs",
     "tax-suffix:verify-host": "node scripts/verify-tax-suffix-host.mjs",
+    "operator-status:verify-host": "node scripts/verify-operator-status-host.mjs",
     "profit:verify-host": "node scripts/verify-order-profit-report-host.mjs",
     "refund-components:verify-host": "node scripts/verify-refund-components-host.mjs"
   },
