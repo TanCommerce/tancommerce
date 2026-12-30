@@ -90,3 +90,4 @@ export {
   mergeAddOnFields,
   validateAddOnFields,
 } from "./interchange.ts";
+export { importWooAddOnFields } from "./woo-import.ts";

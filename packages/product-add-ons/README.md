@@ -106,8 +106,24 @@ destination store.
 Hosts can import `exportAddOnFields`, `importAddOnFields` and
 `mergeAddOnFields` from `@tancommerce/product-add-ons/definition` to implement
 the same workflow. The versioned TanCommerce format is not the WooCommerce
-clipboard or CSV format. WooCommerce migration requires a separately verified
-conversion.
+clipboard or CSV format.
+
+For WooCommerce REST field conversion, import `importWooAddOnFields` from the
+same definition entry. Supply the edit-context `addons` array or global group
+`fields` array and the source currency.
+
+```ts
+const fields = importWooAddOnFields(wooFields, {
+  currency: "USD",
+  images: { "42": "/api/media/destination-image" },
+});
+```
+
+The converter validates the result and rejects unsupported settings. File
+fields require an explicit `uploadPolicy`. Review field prices and destination
+targeting before enabling the group. The starter editor converts pasted arrays
+into transfer data for review. Serialized WooCommerce CSV and clipboard data
+require a separately verified conversion.
 
 ## Historical order details
 

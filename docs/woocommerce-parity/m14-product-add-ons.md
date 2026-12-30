@@ -216,3 +216,29 @@ and [starter tests](../../packages/starter/tests/product-add-on-uploads.test.tsx
 cover scope isolation, rejected files, revocation, repricing, request limits
 and authorized retrieval. A real private storage and scanner integration,
 host authorization and licensed reference verification remain open.
+
+## WooCommerce REST field conversion
+
+The [official REST reference](https://woocommerce.com/document/product-add-ons-rest-api-reference/)
+documents the edit-context product `addons` array and global group `fields` array.
+The [product-specific examples](https://woocommerce.com/document/product-add-ons-api-manage-product-add-ons/)
+show field and option shapes. These sources were reviewed on 2026-12-30.
+
+Paste the array into Convert WooCommerce REST add-ons in the CMS field editor
+and enter the source currency. Conversion creates reviewable TanCommerce
+transfer data. Append or replace explicitly, then save the group. The destination
+group retains its own product or category targeting and global exclusion setting.
+
+For programmatic use, `importWooAddOnFields` accepts explicit source-image ID
+to destination CMS media mappings and an optional destination upload policy.
+The editor rejects image references and file fields that require these mappings.
+Unsupported constraints, unknown fields, ambiguous prices and invalid defaults
+are rejected for manual review. Pricing uses the selected source currency and
+integer minor units or percentage basis points.
+
+The [conversion tests](../../packages/product-add-ons/tests/woo-import.test.ts)
+cover documented field types, prices, defaults and rejected mappings. The
+[editor test](../../packages/starter/tests/product-add-on-fields-input.test.tsx)
+checks review before replacement. WooCommerce's serialized `_product_addons`
+CSV metadata and clipboard format remain unsupported. Licensed reference
+execution and a deployed migration rehearsal remain open.
