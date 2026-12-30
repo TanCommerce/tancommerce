@@ -124,3 +124,41 @@ it("edits fixed terms for hidden components and clears them when made visible", 
   fireEvent.click(visible);
   expect(screen.getByTestId("value").textContent).not.toContain("fixedAttributeTermIds");
 });
+
+it("previews Woo conversion and changes components only after confirmation", () => {
+  render(<Editor />);
+  fireEvent.change(screen.getByLabelText("WooCommerce bundle product JSON"), {
+    target: {
+      value: JSON.stringify({
+        type: "bundle",
+        bundled_items: [
+          {
+            id: 7,
+            product_id: 12,
+            quantity_min: 1,
+            quantity_max: 1,
+            priced_individually: true,
+            shipped_individually: false,
+            optional: false,
+          },
+        ],
+      }),
+    },
+  });
+  fireEvent.change(screen.getByLabelText("Destination mapping JSON"), {
+    target: {
+      value: JSON.stringify({
+        currency: "USD",
+        baseAmount: 0,
+        products: { "12": "cup" },
+        shipping: { mode: "unassembled" },
+      }),
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Preview bundle conversion" }));
+  expect(screen.getByTestId("value").textContent).toBe("[]");
+  fireEvent.click(screen.getByRole("button", { name: "Replace components with preview" }));
+  expect(screen.getByTestId("value").textContent).toContain('"productId":"cup"');
+  fireEvent.change(screen.getByLabelText("Destination mapping JSON"), { target: { value: "{}" } });
+  expect(screen.queryByRole("button", { name: "Replace components with preview" })).toBeNull();
+});
