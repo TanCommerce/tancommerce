@@ -8,6 +8,17 @@ const templateRoot =
   process.env.TANCOMMERCE_TEMPLATE_OUTPUT_ROOT ?? resolve(import.meta.dirname, "..");
 const output = join(templateRoot, "template");
 const checkoutOutput = join(templateRoot, "template-checkout");
+function stripWorkspaceBundleImport(directory) {
+  const editor = join(directory, "src/product-bundle-components-input.tsx");
+  const source = readFileSync(editor, "utf8");
+  const standalone = source
+    .replace('import { WooBundleImport } from "./woo-bundle-import.tsx";\n', "")
+    .replace("      <WooBundleImport disabled={disabled} replace={onChange} />\n", "");
+  if (standalone.includes("WooBundleImport")) {
+    throw new Error("Could not remove the workspace-only Woo bundle converter.");
+  }
+  writeFileSync(editor, standalone);
+}
 const manifest = JSON.parse(readFileSync(join(starter, "package.json"), "utf8"));
 const { engines, packageManager } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const { dev, start, test, "seed:demo": seedDemo } = manifest.scripts;
@@ -73,6 +84,7 @@ for (const name of [
             "private-download-files-input.tsx",
             "product-add-on-fields-input.tsx",
             "product-add-on-structured-fields.tsx",
+            "woo-bundle-import.tsx",
             "private-download.server.ts",
             "recovered-download.server.ts",
             "private-download-upload.server.ts",
@@ -214,6 +226,7 @@ export const cms = defineCms(definition, {
 });
 `,
 );
+stripWorkspaceBundleImport(output);
 // The catalog-only template has no private extension dependencies.
 writeFileSync(
   join(output, "src/bundle-storefront.server.ts"),
@@ -283,9 +296,11 @@ for (const name of [
         "product-add-on-fields-input.test.tsx",
         "product-add-on-fields-input.tsx",
         "product-add-on-structured-fields.tsx",
+        "woo-bundle-import.tsx",
       ].includes(basename(source)),
   });
 }
+stripWorkspaceBundleImport(checkoutOutput);
 // The extension is optional and is not part of the standalone registry profile.
 const checkoutCms = join(checkoutOutput, "src/cms.server.ts");
 const checkoutRenderers = join(checkoutOutput, "src/cms.renderers.tsx");
