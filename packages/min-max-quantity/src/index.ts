@@ -138,6 +138,12 @@ async function readPublicQuantityRule(variantId: string, rules: ReadonlyArray<Qu
         ...(productRule?.combineVariations
           ? {
               combineVariations: true,
+              ...(variantRule &&
+              [variantRule.min, variantRule.max, variantRule.step].some(
+                (value) => value !== undefined,
+              )
+                ? { individualVariationRule: true as const }
+                : null),
               combinedProductRule: {
                 min: productRule.min ?? null,
                 max: productRule.max ?? null,
@@ -373,9 +379,9 @@ async function loadPublicCategoryRules(
       )
     ).filter((categoryId) => categoryId !== null),
   );
-  const applicable = rules.filter(
-    (rule) => rule.scope === "category" && publicCategories.has(rule.id),
-  );
+  // Match checkout precedence across all assigned categories. Only disclose
+  // published categories after choosing the effective rules.
+  const applicable = rules.filter((rule) => rule.scope === "category" && categoryIds.has(rule.id));
   const minCategory = preferredCategoryRule(applicable, "min");
   const maxCategory = preferredCategoryRule(applicable, "max");
   const stepCategory = preferredCategoryRule(applicable, "step");
@@ -408,7 +414,13 @@ async function loadPublicCategoryRules(
         ]
       : [],
   );
-  return { categoryRules };
+  return {
+    categoryRules,
+    ...(productRule?.combineVariations &&
+    categoryRules.some((rule) => rule.min !== null || rule.max !== null)
+      ? { categoryBoundsCombined: true as const }
+      : null),
+  };
 }
 
 async function loadCategoriesByProduct(productIds: ReadonlyArray<string>) {
