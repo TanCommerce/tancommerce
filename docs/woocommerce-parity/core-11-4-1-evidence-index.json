@@ -2097,7 +2097,7 @@
         "m03-pos-quote-cash.md",
         "m03-pos-coupon-identity.md"
       ],
-      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Authorized custom amounts have bounded local quote, cash, coupon and CMS tax evidence. Host-verified shopper identity and shared online coupon limits have bounded local evidence. Independent host/release evidence remains open.",
+      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Authorized custom amounts and jointly rounded compatible host fees have bounded local quote, cash, coupon and CMS tax evidence. Host-verified shopper identity and shared online coupon limits have bounded local evidence. Independent host/release evidence remains open.",
       "countingRole": "capability",
       "coveredBy": []
     },

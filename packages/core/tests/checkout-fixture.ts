@@ -45,6 +45,7 @@ export const posFixture = {
   couponIdentity: false,
   couponIdentityRevision: false,
   customPolicyVersion: "v1",
+  jointFeeTax: "none" as "none" | "valid" | "invalid",
 };
 export const guest = randomUUID();
 export const staff = randomUUID();
@@ -1152,11 +1153,37 @@ beforeEach(async () => {
                           : null
                 : undefined,
               resolveCustomAmounts: posFixture.customAmounts
-                ? ({ charges }) => ({
+                ? ({ charges, hostFees }) => ({
+                    ...(posFixture.jointFeeTax !== "none" &&
+                    hostFees?.some(({ taxable }) => taxable)
+                      ? {
+                          hostFeeTaxes: hostFees
+                            .filter(({ taxable }) => taxable)
+                            .map((fee) => ({
+                              id: fee.id,
+                              taxes: [
+                                {
+                                  rateId:
+                                    posFixture.jointFeeTax === "invalid" ? "wrong-rate" : "pos-vat",
+                                  amount: 0,
+                                },
+                              ],
+                            })),
+                        }
+                      : null),
                     charges: charges.map(({ amount, taxable }) => ({
                       taxClass: taxable ? "" : null,
                       taxes: taxable
-                        ? [{ rateId: "pos-vat", amount: Math.round(amount / 10) }]
+                        ? [
+                            {
+                              rateId: "pos-vat",
+                              amount:
+                                posFixture.jointFeeTax !== "none" &&
+                                hostFees?.some(({ taxable }) => taxable)
+                                  ? 1
+                                  : Math.round(amount / 10),
+                            },
+                          ]
                         : [],
                     })),
                     version: posFixture.customPolicyVersion,

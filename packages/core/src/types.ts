@@ -784,6 +784,16 @@ export type MarketplaceOnboardingConfig = {
   }>;
 };
 
+/** Tax allocations for POS charges and, when needed, existing host fee lines. */
+export type PosCustomAmountResolution = {
+  charges: Array<{
+    taxClass: string | null;
+    taxes: Array<{ rateId: number | string; amount: number }>;
+  }>;
+  hostFeeTaxes?: Array<{ id: string; taxes: Array<{ rateId: number | string; amount: number }> }>;
+  version: string;
+};
+
 export type PosStaffAction =
   | "catalog"
   | "catalog_feed"
@@ -832,7 +842,7 @@ export type PointOfSaleOptions = {
     | { owner: string; billingEmail?: string }
     | null
     | Promise<{ owner: string; billingEmail?: string } | null>;
-  /** Resolve one-off charges together so subtotal tax rounding can be allocated across fees. */
+  /** Resolve one-off charges and any taxable host fees with a shared rounding policy. */
   resolveCustomAmounts?: (input: {
     request: Request;
     session: CmsSession;
@@ -840,22 +850,8 @@ export type PointOfSaleOptions = {
     destination: Readonly<CheckoutDestination>;
     currency: string;
     charges: ReadonlyArray<Readonly<{ amount: number; taxable: boolean }>>;
-  }) =>
-    | {
-        charges: Array<{
-          taxClass: string | null;
-          taxes: Array<{ rateId: string | number; amount: number }>;
-        }>;
-        version: string;
-      }
-    | null
-    | Promise<{
-        charges: Array<{
-          taxClass: string | null;
-          taxes: Array<{ rateId: string | number; amount: number }>;
-        }>;
-        version: string;
-      }>;
+    hostFees?: ReadonlyArray<Readonly<CheckoutFee>>;
+  }) => PosCustomAmountResolution | null | Promise<PosCustomAmountResolution | null>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
