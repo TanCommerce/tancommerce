@@ -99,11 +99,16 @@ function SavedProducts() {
     setBusy(true);
     try {
       await checkoutCommand(
-        "tancommerceAddSavedProductToCart",
-        { listId, productId, ...(attributeTermIds ? { attributeTermIds } : null) },
+        "tancommerceAddSavedSelectionsToCart",
+        {
+          listId,
+          move: true,
+          selections: [{ productId, ...(attributeTermIds ? { attributeTermIds } : null) }],
+        },
         cartSchema,
       );
-      setMessage("Product added to your cart.");
+      setMessage("Product moved to your cart.");
+      await router.invalidate();
     } catch {
       setMessage(
         "This product could not be added. Open its product page to check availability or choose options.",
@@ -140,10 +145,11 @@ function SavedProducts() {
     try {
       await checkoutCommand(
         "tancommerceAddSavedSelectionsToCart",
-        { listId, selections },
+        { listId, selections, move: true },
         cartSchema,
       );
-      setMessage("Products added to your cart.");
+      setMessage("Products moved to your cart.");
+      await router.invalidate();
     } catch {
       setMessage("The cart update could not be confirmed. Check your cart before retrying.");
     } finally {
@@ -318,7 +324,7 @@ function SavedProducts() {
                           disabled={busy}
                           onClick={() => void addToCart(list.id, id)}
                         >
-                          Add to cart
+                          Move to cart
                         </button>
                       )}
                       <SavedProductOptions
@@ -340,7 +346,7 @@ function SavedProducts() {
                               disabled={busy}
                               onClick={() => void addToCart(list.id, id, attributeTermIds)}
                             >
-                              Add saved variation to cart
+                              Move saved variation to cart
                             </button>
                             <button
                               type="button"

@@ -50,6 +50,7 @@ export function SavedProductBatch({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [selectionError, setSelectionError] = useState(false);
 
   async function open() {
     setLoading(true);
@@ -80,6 +81,7 @@ export function SavedProductBatch({
     if (!options) {
       return;
     }
+    setSelectionError(false);
     const data = new FormData(event.currentTarget);
     const selections: Array<SavedBatchSelection> = [];
     for (const [index, option] of options.entries()) {
@@ -90,6 +92,18 @@ export function SavedProductBatch({
         data.get(`term-${index}-${termIndex}`),
       );
       if (!terms.every((term): term is string => typeof term === "string" && term.length > 0)) {
+        return;
+      }
+      const saved = savedSelections.filter(({ productId }) => productId === option.productId);
+      if (
+        saved.length &&
+        !saved.some(
+          (entry) =>
+            JSON.stringify([...entry.attributeTermIds].sort()) ===
+            JSON.stringify([...terms].sort()),
+        )
+      ) {
+        setSelectionError(true);
         return;
       }
       selections.push({
@@ -114,7 +128,7 @@ export function SavedProductBatch({
       ) : (
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
           <fieldset disabled={disabled} className="flex flex-col gap-2">
-            <legend>Products to add</legend>
+            <legend>Products to move</legend>
             {options.map((option, index) => (
               <div key={option.productId}>
                 <label>
@@ -159,7 +173,7 @@ export function SavedProductBatch({
             ))}
           </fieldset>
           <button type="submit" disabled={disabled || selected.size === 0}>
-            Add selected products to cart
+            Move selected products to cart
           </button>
           <button
             type="button"
@@ -174,6 +188,9 @@ export function SavedProductBatch({
         </form>
       )}
       {failed && <p role="status">Product options could not be loaded. Try again.</p>}
+      {selectionError && (
+        <p role="status">Choose a saved variation before moving it to the cart.</p>
+      )}
     </div>
   );
 }
