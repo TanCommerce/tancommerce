@@ -1,4 +1,4 @@
-import { getStorage } from "@tanstack/cms-core/server";
+import { commitDocument, getStorage } from "@tanstack/cms-core/server";
 import { expect, it } from "vite-plus/test";
 import { planWooProductCsv } from "../../../scripts/woocommerce-parity/migration-product-csv.mjs";
 import { op, staff, viewer } from "./checkout-fixture.ts";
@@ -100,4 +100,61 @@ it("imports a converted Woo product through the authorized CMS operation", async
   expect(await collision.json()).toMatchObject({
     result: { status: "invalid", errors: [{ field: "TanCommerce slug" }] },
   });
+});
+
+it("imports and reconciles reviewed category paths through CMS staff operations", async () => {
+  const snapshot = {
+    woocommerceVersion: "11.4.1",
+    currencyDecimals: { USD: 2 },
+    categoryMappings: [
+      { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
+    ],
+    products: [
+      {
+        id: 735, type: "simple", sku: "CATEGORY-MUG", name: "Category mug",
+        slug: "category-mug", status: "publish", regular_price: "12.00", sale_price: "",
+        virtual: false, catalog_visibility: "visible", description: "Mug",
+        tax_status: "taxable", tax_class: "", manage_stock: true, stock_quantity: 3,
+        stock_status: "instock", backorders: "no", low_stock_amount: null,
+        sold_individually: false, reviews_allowed: true, menu_order: 0,
+        categories: [{ id: 17, name: "Mugs", slug: "mugs" }],
+      },
+    ],
+  };
+  const { csv, diagnostics } = planWooProductCsv(snapshot, { currency: "USD", priceBasis: "exclusive" });
+  expect(diagnostics).toEqual([]);
+  const input = { csv };
+  const denied = await op("tancommerceImportProductsCsv", { token: viewer, method: "POST", input });
+  expect(denied.status).not.toBe(200);
+  const preview = await op("tancommercePreviewProductsCsvImport", { token: staff, method: "POST", input });
+  expect(await preview.json()).toMatchObject({ result: { status: "ready", count: 1 } });
+  const imported = await op("tancommerceImportProductsCsv", { token: staff, method: "POST", input });
+  expect(await imported.json()).toMatchObject({ result: { status: "imported", imported: 1 } });
+  const exported = await op("tancommerceExportProductsCsv", {
+    token: staff, input: { skus: ["CATEGORY-MUG"] },
+  });
+  expect(exported.status, await exported.clone().text()).toBe(200);
+  const { reconcileProductCsv } = await import("../../../scripts/woocommerce-parity/reconcile-product-csv.mjs");
+  const result = await exported.json();
+  expect(reconcileProductCsv(csv, result).reconciled).toBe(true);
+  result.result.csv = result.result.csv.replace("Cups", "Bowls");
+  expect(reconcileProductCsv(csv, result).reconciled).toBe(false);
+});
+
+it("blocks ambiguous and unpublished target category paths before any write", async () => {
+  await commitDocument("product_category", "home-a", { name: "Home", slug: "home-a", published: true });
+  await commitDocument("product_category", "home-b", { name: "Home", slug: "home-b", published: true });
+  await commitDocument("product_category", "draft", { name: "Draft", slug: "draft", published: false });
+  for (const category of ["Home", "Draft"]) {
+    const csv = "Type,SKU,Name,Published,Regular price,TanCommerce currency,Categories\nsimple,SAFE,Safe,1,10.00,USD," + category;
+    for (const name of ["tancommercePreviewProductsCsvImport", "tancommerceImportProductsCsv"]) {
+      const response = await op(name, { token: staff, method: "POST", input: { csv } });
+      expect(await response.json()).toMatchObject({
+        result: { status: "invalid", errors: [{ field: "Categories" }] },
+      });
+    }
+  }
+  const storage = await getStorage();
+  const products = await storage.queryDocuments({ collections: ["product"], publishedOnly: false });
+  expect(products.items.some((item) => item.doc.title === "Safe")).toBe(false);
 });
