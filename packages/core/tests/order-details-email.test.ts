@@ -14,6 +14,12 @@ import { confirmShopper, context, op, owner, setItem, staff, viewer } from "./ch
 afterEach(() => setMailAdapter(null));
 
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+const bulk = (token: string, requests: Array<{ orderId: string; requestId: string }>) =>
+  op("tancommerceBulkSendAdminOrderDetails", {
+    token,
+    method: "POST",
+    input: { requests, confirmSend: true },
+  });
 
 it("queues one authorized order-details email per request and rechecks the recipient", async () => {
   expect((await setItem(owner, "sand", 1)).status).toBe(200);
@@ -76,6 +82,22 @@ it("queues one authorized order-details email per request and rechecks the recip
   expect(queued.status, await queued.clone().text()).toBe(200);
   expect(await queued.json()).toMatchObject({ result: { status: "queued" } });
   expect(await (await call(staff)).json()).toMatchObject({ result: { status: "already_queued" } });
+  const requests = [
+    { orderId: checkout.id, requestId },
+    { orderId: `checkout-${"b".repeat(64)}`, requestId: randomUUID() },
+  ];
+  expect((await bulk(viewer, requests)).status).toBe(403);
+  expect((await bulk(staff, [requests[0], requests[0]])).status).toBe(400);
+  const bulkResult = await bulk(staff, requests);
+  expect(bulkResult.status, await bulkResult.clone().text()).toBe(200);
+  expect(await bulkResult.json()).toMatchObject({
+    result: {
+      results: [
+        { ...requests[0], status: "already_queued" },
+        { ...requests[1], status: "not_found" },
+      ],
+    },
+  });
   await runEventDispatch();
   const copies = sent.filter((message) =>
     message.idempotencyKey?.startsWith("tancommerce-order-details-"),

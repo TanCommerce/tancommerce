@@ -82,6 +82,7 @@ import {
 } from "./order-notes.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 import { queueAuthorizedOrderDetailsEmail } from "./order-details-email.ts";
+import { bulkOrderDetailsInput, runBulkOrderDetails } from "./bulk-order-details-email.ts";
 import { getMailAdapter, noopMailAdapter, sendMail } from "./mail.ts";
 import {
   listAuthorizedAdminDownloadGrants,
@@ -4403,6 +4404,30 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           authorize: ({ transaction, orderId: authorizedOrderId }) =>
             config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
         });
+      },
+    }),
+    defineOp({
+      name: "tancommerceBulkSendAdminOrderDetails",
+      method: "POST",
+      access: "public",
+      description: "Queue order details for up to 25 individually authorized orders.",
+      input: bulkOrderDetailsInput,
+      async run(input, context) {
+        const staff = requireStaffOrderNoteAccess(context);
+        const authorId = staff.session.user?.id;
+        if (!storeId || !authorId) {
+          throw new CmsError("Order email delivery is not configured.", "NOT_CONFIGURED");
+        }
+        return runBulkOrderDetails(input, ({ orderId, requestId }) =>
+          queueAuthorizedOrderDetailsEmail({
+            orderId,
+            requestId,
+            storeId,
+            authorId,
+            authorize: ({ transaction, orderId: authorizedOrderId }) =>
+              config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+          }),
+        );
       },
     }),
     defineOp({
