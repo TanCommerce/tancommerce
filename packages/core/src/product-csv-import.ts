@@ -295,7 +295,7 @@ function safeCell(value: string) {
   return true;
 }
 
-function parseMoney(value: string, digits: number): number | undefined {
+export function parseProductCsvMoney(value: string, digits: number): number | undefined {
   const match = /^(0|[1-9]\d*)(?:\.(\d+))?$/.exec(value.trim());
   if (!match || (match[2]?.length ?? 0) > digits) {
     return undefined;
@@ -701,9 +701,11 @@ export function parseProductCsvImport(
     const digits =
       rowCurrency && isCatalogCurrency(rowCurrency) ? currencyMinorUnitDigits(rowCurrency) : 2;
     const regularPriceCents =
-      (external || grouped) && !hasExternalPrice ? 0 : parseMoney(get("Regular price"), digits);
+      (external || grouped) && !hasExternalPrice
+        ? 0
+        : parseProductCsvMoney(get("Regular price"), digits);
     const costCell = get("Cost of goods").trim();
-    const costCents = costCell ? parseMoney(costCell, digits) : undefined;
+    const costCents = costCell ? parseProductCsvMoney(costCell, digits) : undefined;
     const productType = parseType(get("Type"));
     if (!sku) {
       errors.push({
@@ -804,7 +806,7 @@ export function parseProductCsvImport(
       });
     }
     const saleCell = get("Sale price").trim();
-    const salePrice = saleCell ? parseMoney(saleCell, digits) : undefined;
+    const salePrice = saleCell ? parseProductCsvMoney(saleCell, digits) : undefined;
     if (saleCell && salePrice === undefined) {
       errors.push({
         row: record.row,
