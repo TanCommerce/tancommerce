@@ -40,7 +40,9 @@ invalid exports and CLI outcomes.
 The export cannot establish source authenticity, the state of unselected
 products, redirects, private media, extension fields, order or refund
 integrity, provider settlement, backup restoration, or production cutover.
-A successful comparison covers the supplied CSV fields only. An authorized
+A successful comparison covers the supplied CSV fields only. Category paths from
+reviewed [source mappings](./m16-simple-product-mapping.md#category-mapping)
+are compared as ordered path segments. An authorized
 host must retain the source snapshot, export evidence, and independent
 reconciliation and restore records for a migration claim.
 
