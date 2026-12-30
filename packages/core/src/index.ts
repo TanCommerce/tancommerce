@@ -208,6 +208,9 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
   }
+  if (options.shopperLists && (!hasCart || !options.resolveShopperKind)) {
+    throw new Error("Shopper lists require a cart-enabled definition and shopper-kind resolver.");
+  }
   if (
     options.stockNotifications &&
     (!hasCart || !marketplacePolicyCollections.has(productStockNotificationCollection.name))
@@ -274,6 +277,7 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         saveForLater: options.saveForLater,
+        shopperLists: options.shopperLists,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,

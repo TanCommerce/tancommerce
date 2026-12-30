@@ -400,6 +400,7 @@ function configuredOptions(definition: ReturnType<typeof createTancommerceDefini
     definition,
     resolveCartOwner: () => null,
     resolveShopperKind: () => "account",
+    shopperLists: true,
     nativeShippingAddressBook: true,
     authorizeCheckoutRecovery: deny,
     authorizeGlobalMarketplaceRecovery: deny,
