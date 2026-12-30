@@ -49,6 +49,7 @@ export const productBundleSchema = z
     currency: z.string().regex(/^[A-Z]{3}$/),
     baseAmount: z.int().nonnegative().safe(),
     layout: z.enum(["standard", "tabular", "grid"]).default("standard"),
+    cartEditing: z.boolean().default(false),
     minItems: quantity.optional(),
     maxItems: quantity.optional(),
     shipping: z

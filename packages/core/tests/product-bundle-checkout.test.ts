@@ -1028,3 +1028,40 @@ it("projects assembled, partially assembled and unassembled shipping without dou
   });
   await expect(getQuote()).rejects.toMatchObject({ code: "CONFLICT" });
 }, 30_000);
+
+const edit = (entries: Array<object>) =>
+  op("tancommerceEditCartBundle", { variantId: "gift-v", quantity: 1, selection: entries }, "POST");
+it("edits an opted-in bundle atomically using current merchant settings", async () => {
+  await setup();
+  expect((await add()).status).toBe(200);
+  const original = await quote();
+  expect((await edit(selection)).status).toBe(409);
+  expect(await quote()).toMatchObject(original);
+  await commitDocument("product_variant", "cup-v2", {
+    product: "cup",
+    sku: "cup-2",
+    currency: "USD",
+    priceCents: 500,
+    inventory: 10,
+    published: true,
+  });
+  const config = {
+    ...definition,
+    cartEditing: true,
+    components: [
+      { ...definition.components[0], variantIds: ["cup-v", "cup-v2"] },
+      definition.components[1],
+    ],
+  };
+  await commitDocument("product_bundle", "gift-config", config);
+  const changed = [{ ...selection[0], variantId: "cup-v2" }, selection[1]];
+  expect((await edit([{ ...changed[0], variantId: "forged" }, changed[1]])).status).toBe(409);
+  expect((await edit(changed)).status).toBe(200);
+  const updated = await quote();
+  expect(updated.items.map((item) => item.variantId)).toEqual(["gift-v", "cup-v2", "plate-v"]);
+  expect(updated.subtotal).toBe(950);
+  expect((await confirm(original.version)).status).toBe(409);
+  await commitDocument("product_bundle", "gift-config", { ...config, cartEditing: false });
+  expect((await edit(selection)).status).toBe(409);
+  expect(await quote()).toMatchObject({ items: updated.items, subtotal: updated.subtotal });
+}, 30_000);

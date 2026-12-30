@@ -1,7 +1,8 @@
 import { isProductGalleryMeta, ProductGalleryMeta } from "../product-gallery-meta.tsx";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { createServerFn, useServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
+import { editableBundleSelection } from "../bundle-storefront.ts";
 import { z } from "zod";
 import { useState } from "react";
 import { Badge } from "../components/ui/badge.tsx";
@@ -53,7 +54,7 @@ const loadProductReviews = createServerFn({ method: "GET" })
   });
 
 const loadProduct = createServerFn({ method: "GET" })
-  .validator(z.object({ id: z.string() }))
+  .validator(z.object({ id: z.string(), editBundle: z.string().min(1).max(200).optional() }))
   .handler(async ({ data }) => {
     const api: CompatibleCatalogApi = await import("tancommerce/catalog");
     const { storefrontBundlesEnabled, loadStorefrontBundle } =
@@ -66,6 +67,15 @@ const loadProduct = createServerFn({ method: "GET" })
       return null;
     }
     const request = getRequest();
+    let bundleEdit: ReturnType<typeof editableBundleSelection> = null;
+    if (data.editBundle) {
+      setResponseHeader("cache-control", "private, no-store");
+      const { cmsCheckoutRequest } = await import("../checkout-host.ts");
+      const response = await cmsCheckoutRequest(request, "tancommerceGetCart", {});
+      if (response.ok) {
+        bundleEdit = editableBundleSelection(await response.json(), product.id, data.editBundle);
+      }
+    }
     const presentation = await loadCatalogTaxPricePresentation(request, [product]);
     const reviews =
       product.reviewsEnabled === false
@@ -92,6 +102,8 @@ const loadProduct = createServerFn({ method: "GET" })
         : null;
     return {
       product: presentation.products[0] ?? product,
+      bundleEdit,
+      editingBundle: Boolean(data.editBundle),
       variationOptions: variationOptions ?? [],
       descriptiveAttributes: descriptiveAttributes ?? [],
       defaultTerms,
@@ -118,8 +130,12 @@ const loadProduct = createServerFn({ method: "GET" })
   });
 
 export const Route = createFileRoute("/products/$productId")({
-  loader: async ({ params }) => {
-    const product = await loadProduct({ data: { id: params.productId } });
+  validateSearch: z.object({ editBundle: z.string().min(1).max(200).optional().catch(undefined) }),
+  loaderDeps: ({ search }) => ({ editBundle: search.editBundle }),
+  loader: async ({ params, deps }) => {
+    const product = await loadProduct({
+      data: { id: params.productId, editBundle: deps.editBundle },
+    });
     if (!product) {
       // oxlint-disable-next-line typescript/only-throw-error -- Router uses this signal for 404s.
       throw notFound();
@@ -151,6 +167,8 @@ function ProductDetail() {
     quantityGuidance,
     addOnGroups,
     bundle,
+    bundleEdit,
+    editingBundle,
     socialPreview,
   } = Route.useLoaderData();
   const [selection, setSelection] = useState<{
@@ -231,8 +249,8 @@ function ProductDetail() {
               />
             )}
             {(product.productType as string | undefined) === "bundle" &&
-              (bundle ? (
-                <ProductBundleAction bundle={bundle} />
+              (bundle && (!editingBundle || (bundleEdit && bundle.cartEditing)) ? (
+                <ProductBundleAction bundle={bundle} edit={bundleEdit ?? undefined} />
               ) : (
                 <p role="status">Bundle options are unavailable.</p>
               ))}

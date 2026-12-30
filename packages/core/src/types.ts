@@ -77,6 +77,8 @@ export type CommerceCartBundleExtension = {
     }>
   >;
   groupKey(configuration: JsonValue): string;
+  /** Authorize changes to an existing bundle using current merchant settings. */
+  canEdit?(configuration: JsonValue): Promise<boolean>;
   /** Reconstruct a validated bundle request from a server-owned cart line. */
   resize(
     configuration: JsonValue,

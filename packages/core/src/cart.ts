@@ -154,6 +154,30 @@ export function createCartOps(
             },
           }),
           defineOp({
+            name: "tancommerceEditCartBundle",
+            method: "POST",
+            access: "public",
+            description: "Replace the selections of an existing cart bundle atomically.",
+            input: z.strictObject({
+              variantId: z.string().min(1).max(200),
+              quantity: z.int().min(1).max(1000),
+              selection: z.json(),
+            }),
+            async run(input, { request, actor, session }) {
+              const shopper = await requireOwner(request, actor, session);
+              const { editCartBundle } = await import("./cart-store.ts");
+              return editCartBundle(
+                name,
+                shopper.owner,
+                input,
+                shopper.request,
+                options.cartBundles!,
+                options.validationExtensions,
+                options.itemPricingExtensions,
+              );
+            },
+          }),
+          defineOp({
             name: "tancommerceRemoveCartBundle",
             method: "POST",
             access: "public",

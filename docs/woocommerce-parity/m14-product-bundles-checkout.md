@@ -145,3 +145,23 @@ The [definition tests](../../packages/product-bundles/tests/definition.test.ts)
 reject unknown layouts. The [starter tests](../../packages/starter/tests/product-bundles.test.tsx)
 check the CMS setting, rendering and checkout form fields. Theme-specific
 presentation and deployed host verification remain open.
+
+## Editing bundles in the cart
+
+The [WooCommerce bundle configuration guide](https://woocommerce.com/document/bundles/bundles-configuration/#cart-editing)
+describes an optional Edit link that opens the existing configuration.
+Enable Allow editing in cart on the private bundle configuration to expose
+the link in the workspace starter cart drawer. The product page loads the
+current shopper's saved selections and submits an atomic replacement.
+The server derives the bundle product from the existing cart line and checks
+the current merchant setting, live catalog, price, stock and cart constraints.
+A rejected edit leaves the original cart intact. Disabling the setting blocks
+subsequent edits, including from a previously opened page.
+
+The [checkout integration tests](../../packages/core/tests/product-bundle-checkout.test.ts)
+cover disabled editing, a forged selection, a successful variant replacement,
+stale checkout confirmation and disabling editing after a cart was created.
+The [starter tests](../../packages/starter/tests/product-bundles.test.tsx)
+cover saved selections, rendered edit fields and replacement through the
+storefront handler. A deployed host still needs verification. Bundles added
+before editing is enabled may need to be re-added to display the link.
