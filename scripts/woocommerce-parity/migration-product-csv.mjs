@@ -9,6 +9,7 @@ import {
   tagMappings,
 } from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
+import { productSaleSchedule, saleScheduleFields } from "./migration-sale-schedule.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
 const headers = [
@@ -169,6 +170,11 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
+  const includeSchedule = products.some((product) =>
+    saleScheduleFields.some(
+      (key) => product?.[key] !== null && product?.[key] !== undefined && product?.[key] !== "",
+    ),
+  );
   const includeShipping = products.some(
     (product) =>
       Object.hasOwn(product ?? {}, "shipping_class") ||
@@ -184,6 +190,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...(includeCategories ? ["Categories"] : []),
     ...(includeTags ? ["Tags"] : []),
     ...(includeShipping ? ["Shipping class"] : []),
+    ...(includeSchedule
+      ? ["Date sale price starts", "Date sale price ends", "TanCommerce sale time zone"]
+      : []),
   ];
   const idCounts = new Map();
   const skuCounts = new Map();
@@ -367,6 +376,10 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const schedule = productSaleSchedule(product, snapshot.storeTimeZone, includeSchedule);
+    if (!schedule) {
+      errors.push("unsupported_sale_schedule");
+    }
     const shippingClass = includeShipping
       ? productShippingClass(product, shippingClasses)
       : undefined;
@@ -385,6 +398,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
+        saleScheduleFields.includes(key) ||
         (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
         (key === "categories" && includeCategories) ||
         (key === "tags" && includeTags) ||
@@ -448,6 +462,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeShipping) {
       cells.push(shippingClass ?? "");
+    }
+    if (includeSchedule) {
+      cells.push(schedule?.start ?? "", schedule?.end ?? "", snapshot.storeTimeZone ?? "");
     }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
