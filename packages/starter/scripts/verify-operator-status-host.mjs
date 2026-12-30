@@ -17,7 +17,7 @@ const scheduleId = "tancommerce.host-test-schedule";
 function read(staff) {
   return createCmsApiHandler()(
     new Request(origin + "/api/cms/v1/ops/tancommerceGetOperatorStatus", {
-      headers: staff ? { cookie: "staff=admin" } : {},
+      headers: new Headers(staff ? { cookie: "staff=admin" } : undefined),
     }),
   );
 }
@@ -29,7 +29,7 @@ function enable(id, staff) {
       headers: {
         origin,
         "content-type": "application/json",
-        ...(staff ? { cookie: "staff=admin" } : {}),
+        ...(staff ? { cookie: "staff=admin" } : null),
       },
       body: JSON.stringify({ handlerId: id }),
     }),
@@ -81,9 +81,11 @@ try {
   const { result } = JSON.parse(body);
   assert.ok(result.handlers.some((handler) => handler.id === handlerId && handler.disabled));
   assert.ok(result.schedules.some((schedule) => schedule.handlerId === scheduleId));
-  assert.ok(result.failures.some((failure) =>
-    failure.handlers.some((handler) => handler.handlerId === handlerId && handler.attempts === 1),
-  ));
+  assert.ok(
+    result.failures.some((failure) =>
+      failure.handlers.some((handler) => handler.handlerId === handlerId && handler.attempts === 1),
+    ),
+  );
   assert.equal((await enable(handlerId, false)).status, 403);
   assert.equal((await enable("tancommerce.unlisted", true)).status, 403);
   const enabled = await enable(handlerId, true);
