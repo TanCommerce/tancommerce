@@ -109,7 +109,9 @@ it("imports and reconciles reviewed category paths through CMS staff operations"
     categoryMappings: [
       { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
     ],
-    tagMappings: [{ sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" }],
+    tagMappings: [
+      { sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" },
+    ],
     products: [
       {
         id: 735,
@@ -206,9 +208,15 @@ it("blocks ambiguous and unpublished target category paths before any write", as
 it("blocks ambiguous and unpublished target tags", async () => {
   await commitDocument("product_tag", "gift-a", { name: "Gift", slug: "gift-a", published: true });
   await commitDocument("product_tag", "gift-b", { name: "Gift", slug: "gift-b", published: true });
-  await commitDocument("product_tag", "draft-tag", { name: "Draft tag", slug: "draft-tag", published: false });
+  await commitDocument("product_tag", "draft-tag", {
+    name: "Draft tag",
+    slug: "draft-tag",
+    published: false,
+  });
   for (const tag of ["Gift", "Draft tag"]) {
-    const csv = "Type,SKU,Name,Published,Regular price,TanCommerce currency,Tags\nsimple,SAFE-TAG,Safe,1,10.00,USD," + tag;
+    const csv =
+      "Type,SKU,Name,Published,Regular price,TanCommerce currency,Tags\nsimple,SAFE-TAG,Safe,1,10.00,USD," +
+      tag;
     for (const name of ["tancommercePreviewProductsCsvImport", "tancommerceImportProductsCsv"]) {
       const response = await op(name, { token: staff, method: "POST", input: { csv } });
       expect(await response.json()).toMatchObject({

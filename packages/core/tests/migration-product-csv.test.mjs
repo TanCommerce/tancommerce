@@ -304,7 +304,9 @@ it("rejects ambiguous or unsafe category mappings before producing CSV", () => {
 it("maps reviewed tags and rejects unknown or changed references", () => {
   const input = snapshot();
   input.products[0].tags = [{ id: 21, name: "Gift", slug: "gift" }];
-  input.tagMappings = [{ sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" }];
+  input.tagMappings = [
+    { sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" },
+  ];
   const report = planWooProductCsv(input, options);
   assert.deepEqual(report.diagnostics, []);
   assert.deepEqual(parseProductCsvImport(report.csv, undefined, "kg").rows[0].tags, ["Gift, wrap"]);

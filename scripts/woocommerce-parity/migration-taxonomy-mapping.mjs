@@ -79,7 +79,9 @@ export function productCategoryCell(categories, mappings) {
 /** Tags use the same reviewed source identities with a single target name. */
 export function tagMappings(snapshot) {
   const mappings = snapshot.tagMappings ?? [];
-  if (!Array.isArray(mappings) || mappings.length > 5000) throw new Error("Invalid tag mappings.");
+  if (!Array.isArray(mappings) || mappings.length > 5000) {
+    throw new Error("Invalid tag mappings.");
+  }
   return categoryMappings({
     categoryMappings: mappings.map(({ sourceId, sourceName, sourceSlug, targetName }) => ({
       sourceId,
