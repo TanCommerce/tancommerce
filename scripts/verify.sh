@@ -10,6 +10,7 @@ prepare() {
 
 docs() {
   pnpm --dir docs-site --ignore-workspace install --frozen-lockfile
+  node docs-site/scripts/check-vite-compatibility.mjs
   pnpm --dir docs-site --ignore-workspace run typecheck
   pnpm --dir docs-site --ignore-workspace run test
   pnpm --dir docs-site --ignore-workspace run build
