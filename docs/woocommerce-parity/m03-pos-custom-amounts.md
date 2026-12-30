@@ -34,7 +34,19 @@ POS receipts include the fee amounts.
 
 Taxable charges require a matching checkout tax breakdown when tax is due.
 The host resolves charges together. The starter applies the store rounding
-setting across the custom charges. Separately taxed host fees cannot be combined
-with taxable custom charges until their joint rounding is supported.
+setting across the custom charges. When taxable host fees are also present, the resolver receives the
+server-derived `hostFees` and must return `hostFeeTaxes` for each taxable
+host fee. The core preserves fee amounts, classes and rate identities, and
+reconciles the replacement taxes with the checkout total. Missing or substituted
+allocations fail closed. The CMS resolver first verifies that the original host
+fee taxes match the CMS policy, then calculates the host and custom fee lines
+together. This can move a rounding unit between fee lines. Custom hosts must
+implement the same contract before combining taxable fees.
+
+`packages/core/tests/pos-joint-fee-tax.test.ts` checks quote, cash persistence,
+and invalid allocation rejection. The CMS resolver test in
+`packages/starter/tests/checkout-proxy.test.ts` checks a rounding unit moving
+from a host fee to a custom charge and rejection of incompatible original taxes.
+
 Independent host/device verification remains open. Card
 reader, offline, and released-consumer verification remain separate gates.
