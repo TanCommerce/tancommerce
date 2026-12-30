@@ -42,6 +42,7 @@ const fields = [
   "tags",
   "shippingClass",
   "weight",
+  "dimensions",
   "menuOrder",
 ];
 
@@ -56,6 +57,19 @@ function normalized(row, field) {
     if (field === "stockStatus") {
       return row[field] ?? (row.productType === "external" ? "in_stock" : "");
     }
+  }
+  if (field === "weight") {
+    return row.weight === undefined || row.weight === "" ? null : Number(row.weight);
+  }
+  if (field === "dimensions") {
+    return Object.fromEntries(
+      ["length", "width", "height"].map((axis) => [
+        axis,
+        row.dimensions?.[axis] === undefined || row.dimensions[axis] === ""
+          ? null
+          : Number(row.dimensions[axis]),
+      ]),
+    );
   }
   if (field === "inventory") {
     return row.trackInventory ? (row.inventory ?? 0) : null;
