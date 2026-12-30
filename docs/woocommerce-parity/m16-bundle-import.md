@@ -8,7 +8,8 @@ configuration and destination parent price before importing.
 
 A host can enable `productBundlesCms({ authorizeImport })`. The callback must
 verify the source-to-destination identity and the staff member's permission
-for that destination using trusted host records and the supplied transaction.
+for that destination and every referenced component using trusted host records
+and the supplied transaction.
 Without the callback the import operations are absent.
 
 1. Create an unpublished bundle parent and verify the component catalog.

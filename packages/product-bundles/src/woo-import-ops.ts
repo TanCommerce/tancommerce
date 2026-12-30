@@ -18,6 +18,7 @@ export type BundleImportAuthorization = (input: {
   transaction: StorageOps;
   sourceProductId: number;
   productId: string;
+  bundle: z.output<typeof productBundleSchema>;
 }) => boolean | Promise<boolean>;
 
 const productId = z
@@ -86,6 +87,7 @@ export function wooBundleImportOps(authorize: BundleImportAuthorization) {
             transaction: tx,
             sourceProductId: row.sourceProductId,
             productId: row.productId,
+            bundle: row.bundle,
           })) !== true
         ) {
           throw new CmsError("Bundle import is not authorized.", "FORBIDDEN");

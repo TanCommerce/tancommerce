@@ -32,9 +32,10 @@ it("imports reviewed draft bundles atomically with host authorization and safe r
         plugins: [
           tancommerce({ definition: commerce, resolveCartOwner: () => null }),
           productBundlesCms({
-            authorizeImport: ({ sourceProductId, productId }) =>
-              (sourceProductId === 42 && productId === "gift") ||
-              (sourceProductId === 43 && productId === "gift-two"),
+            authorizeImport: ({ sourceProductId, productId, bundle }) =>
+              bundle.components.every((component) => component.productId === "cup") &&
+              ((sourceProductId === 42 && productId === "gift") ||
+                (sourceProductId === 43 && productId === "gift-two")),
           }),
         ],
       },
@@ -122,6 +123,21 @@ it("imports reviewed draft bundles atomically with host authorization and safe r
     expect([401, 403]).toContain((await call(preview, { rows: [row] }, false)).status);
     expect((await call(preview, { rows: [{ ...row, productId: "other" }] })).status).toBe(403);
     expect((await call(preview, { rows: [row, row] })).status).toBe(400);
+    expect(
+      (
+        await call(preview, {
+          rows: [
+            {
+              ...row,
+              bundle: {
+                ...row.bundle,
+                components: [{ ...row.bundle.components[0], productId: "foreign" }],
+              },
+            },
+          ],
+        })
+      ).status,
+    ).toBe(403);
     const second = { ...row, sourceProductId: 43, productId: "gift-two" };
     const deniedBatch = await call(preview, { rows: [row, { ...second, productId: "other" }] });
     expect(deniedBatch.status).toBe(403);
