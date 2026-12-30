@@ -44,8 +44,6 @@ const optional = new Set([
   "customs description",
 ]);
 const neutral = new Map([
-  ["categories", new Set([""])],
-  ["tags", new Set([""])],
   ["cost of goods", new Set(["", "0", "0.00"])],
   ["grouped products", new Set([""])],
   ["upsells", new Set([""])],
@@ -222,11 +220,40 @@ function attributeCells(row, columns) {
   });
 }
 
+function taxonomy(cell, entries, category) {
+  if (!cell) {
+    return [];
+  }
+  if (!Array.isArray(entries)) {
+    reject("unmapped_taxonomy");
+  }
+  const seen = new Set();
+  return values(cell).map((value) => {
+    const matches = entries.filter((entry) =>
+      category
+        ? Array.isArray(entry.sourcePath) && entry.sourcePath.join(" > ") === value
+        : entry.sourceName === value,
+    );
+    const entry = matches[0];
+    if (
+      matches.length !== 1 ||
+      seen.has(entry.sourceId) ||
+      (category &&
+        (entry.sourcePath.at(-1) !== entry.sourceName ||
+          entry.sourcePath.some((part) => typeof part !== "string" || !part || part.includes(">"))))
+    ) {
+      reject("unmapped_taxonomy");
+    }
+    seen.add(entry.sourceId);
+    return { id: entry.sourceId, name: entry.sourceName, slug: entry.sourceSlug };
+  });
+}
+
 /**
  * Convert a complete Woo CSV export to the existing mapped variable import.
  * The manifest supplies identities and variation flags that CSV does not carry.
  */
-export function planWooVariableCsv({ csv, mappings, options, sourceProducts, imageMappings }) {
+export function planWooVariableCsv({ csv, mappings, options, sourceProducts, imageMappings, categoryMappings, tagMappings }) {
   const media = productMediaMappings({ imageMappings });
   const byUrl = new Map([...media.values()].map((entry) => [entry.sourceUrl, entry]));
   if (byUrl.size !== media.size) {
@@ -279,6 +306,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts, ima
       continue;
     } else if (
       name !== "images" &&
+      name !== "categories" &&
+      name !== "tags" &&
       name !== "gtin, upc, ean, or isbn" &&
       !required.includes(name) &&
       !optional.has(name) &&
@@ -412,6 +441,10 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts, ima
     }
     const common = {
       ...(row.has("images") ? { images: csvImages(row.get("images")) } : null),
+      ...(row.has("categories")
+        ? { categories: taxonomy(row.get("categories"), categoryMappings, true) }
+        : null),
+      ...(row.has("tags") ? { tags: taxonomy(row.get("tags"), tagMappings, false) } : null),
       id: parent.id,
       type: "variable",
       sku: row.get("sku"),
@@ -461,6 +494,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts, ima
       if (
         data.get("description") ||
         data.get("short description") ||
+        data.get("categories") ||
+        data.get("tags") ||
         !["", "0"].includes(data.get("is featured?") ?? "") ||
         !["", "visible"].includes(data.get("visibility in catalog")) ||
         !["", "0"].includes(data.get("sold individually?")) ||
@@ -550,6 +585,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts, ima
       woocommerceVersion: options.woocommerceVersion,
       currencyDecimals: { [options.currency]: options.currencyDecimals },
       imageMappings,
+      categoryMappings,
+      tagMappings,
       products,
       variations: sourceVariations,
     },

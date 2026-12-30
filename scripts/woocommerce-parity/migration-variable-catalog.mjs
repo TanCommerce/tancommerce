@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
 import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
+import { variableTaxonomyBindings } from "./migration-variable-taxonomy.mjs";
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 const targetId = (value) =>
@@ -362,6 +363,9 @@ export function planWooVariableCatalog(source, mappings, options) {
     throw new Error("Invalid variable catalog inputs.");
   }
   const mediaMappings = productMediaMappings(source);
+  const taxonomyFields = ["categories", "tags"].filter((field) =>
+    source.products.some((product) => Object.hasOwn(product ?? {}, field)),
+  );
   const products = [];
   const diagnostics = [];
   const seenProducts = new Set();
@@ -434,6 +438,11 @@ export function planWooVariableCatalog(source, mappings, options) {
         backorders: "no",
         low_stock_amount: null,
       });
+      if (taxonomyFields.some((field) => !Object.hasOwn(product, field))) {
+        reject("incomplete_taxonomy");
+      }
+      const categories = variableTaxonomyBindings(source, product, "category");
+      const tags = variableTaxonomyBindings(source, product, "tag");
       const parentPlan = planWooProductCsv({ ...source, products: [parent] }, options);
       if (!parentPlan.csv) {
         reject("unsupported_product_fields");
@@ -498,6 +507,8 @@ export function planWooVariableCatalog(source, mappings, options) {
       }
       products.push({
         ...(images ? { images } : null),
+        ...(categories ? { categories } : null),
+        ...(tags ? { tags } : null),
         sourceId,
         title: product.name.trim(),
         slug: product.slug,

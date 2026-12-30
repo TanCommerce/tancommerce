@@ -279,3 +279,50 @@ void test("maps reviewed parent galleries and variation images without fetching 
     assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
   }
 });
+
+void test("maps reviewed variable product taxonomy to explicit target identities", async () => {
+  const f = await fixture();
+  f.source.categoryMappings = [
+    {
+      sourceId: 1,
+      sourceName: "Clothing",
+      sourceSlug: "clothing",
+      targetId: "clothing",
+      path: ["Clothing"],
+    },
+    {
+      sourceId: 2,
+      sourceName: "Shirts",
+      sourceSlug: "shirts",
+      targetId: "shirts",
+      path: ["Clothing", "Shirts"],
+    },
+  ];
+  f.source.tagMappings = [
+    {
+      sourceId: 3,
+      sourceName: "Summer",
+      sourceSlug: "summer",
+      targetId: "summer",
+      targetName: "Summer",
+    },
+  ];
+  f.source.products[0].categories = [{ id: 2, name: "Shirts", slug: "shirts" }];
+  f.source.products[0].tags = [{ id: 3, name: "Summer", slug: "summer" }];
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].categories, [
+    { id: "shirts", path: ["Clothing", "Shirts"] },
+  ]);
+  assert.deepEqual(plan.request.products[0].tags, [{ id: "summer", path: ["Summer"] }]);
+  for (const change of [
+    (x) => (x.source.categoryMappings[1].targetId = "../bad"),
+    (x) => (x.source.products[0].categories[0].slug = "changed"),
+    (x) => (x.source.tagMappings[0].targetId = ""),
+    (x) => x.source.products[0].tags.push({ id: 3, name: "Summer", slug: "summer" }),
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
