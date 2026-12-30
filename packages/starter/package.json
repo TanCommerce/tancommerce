@@ -41,6 +41,7 @@
     "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs",
     "catalog-collections:verify-host": "node scripts/verify-catalog-collections-host.mjs",
     "catalog-readiness:verify-host": "node scripts/verify-catalog-readiness-host.mjs",
+    "review-moderation:verify-host": "node scripts/verify-review-moderation-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",
     "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs",
     "tax-suffix:verify-host": "node scripts/verify-tax-suffix-host.mjs",
