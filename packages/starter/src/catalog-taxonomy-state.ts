@@ -22,9 +22,27 @@ export function catalogTaxonomyQuery({
 export function parseCatalogSearch(search: string) {
   const parsed = defaultParseSearch(search);
   const params = new URLSearchParams(search);
-  const categoryIds = params.getAll("categoryIds");
-  const tagIds = params.getAll("tagIds");
-  const attributeTermIds = params.getAll("attributeTermIds");
+  function ids(key: "categoryIds" | "tagIds" | "attributeTermIds") {
+    const values = params.getAll(key);
+    // Older router URLs encoded an entire selection as a JSON array.
+    if (values.length === 1 && values[0]?.startsWith("[")) {
+      try {
+        const decoded: unknown = JSON.parse(values[0]);
+        if (
+          Array.isArray(decoded) &&
+          decoded.every((value): value is string => typeof value === "string")
+        ) {
+          return decoded;
+        }
+      } catch {
+        // A literal ID may begin with a bracket.
+      }
+    }
+    return values;
+  }
+  const categoryIds = ids("categoryIds");
+  const tagIds = ids("tagIds");
+  const attributeTermIds = ids("attributeTermIds");
   const textFields = Object.fromEntries(
     ["q", "category", "tag", "minPrice", "maxPrice", "rating"].flatMap((key) => {
       const value = params.get(key);

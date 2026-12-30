@@ -19,6 +19,10 @@ it("preserves repeated filters when navigating and sharing the catalog URL", () 
     currency: "USD",
   };
   expect(parseStoreSearch(stringifyStoreSearch(search))).toEqual(search);
+  expect(parseStoreSearch("?categoryIds=%5B%22001%22%2C%22two%22%5D").categoryIds).toEqual([
+    "001",
+    "two",
+  ]);
   const onSearch = vi.fn();
   render(
     createElement(CatalogSearch, {
