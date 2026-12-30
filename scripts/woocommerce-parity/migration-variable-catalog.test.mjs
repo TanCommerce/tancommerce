@@ -406,3 +406,18 @@ void test("maps ordered recommendations between variable parents and rejects inc
   delete f.source.products[1].upsell_ids;
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("maps reviewed simple targets without interpreting source IDs as target IDs", async () => {
+  const f = await fixture();
+  f.source.linkedProducts = [
+    { id: 30, type: "simple", status: "publish", sku: "SIMPLE", targetProductId: "simple-target" },
+  ];
+  f.source.products[0].upsell_ids = [30];
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.linkedProducts, [
+    { sourceId: 30, productId: "simple-target", sku: "SIMPLE" },
+  ]);
+  f.source.linkedProducts[0].type = "external";
+  assert.throws(() => planWooVariableCatalog(f.source, f.mappings, f.options));
+});

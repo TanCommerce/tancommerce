@@ -387,7 +387,35 @@ export function planWooVariableCatalog(source, mappings, options) {
   const linkFields = ["upsell_ids", "cross_sell_ids"].filter((field) =>
     source.products.some((product) => Object.hasOwn(product ?? {}, field)),
   );
+  const linkedProducts = source.linkedProducts ?? [];
+  if (
+    !Array.isArray(linkedProducts) ||
+    linkedProducts.length > 1000 ||
+    linkedProducts.some(
+      (row) =>
+        !positiveId(row?.id) ||
+        row.type !== "simple" ||
+        row.status !== "publish" ||
+        typeof row.sku !== "string" ||
+        !row.sku ||
+        row.sku !== row.sku.trim() ||
+        row.sku.length > 200 ||
+        !targetId(row.targetProductId),
+    ) ||
+    new Set(linkedProducts.map((row) => row.id)).size !== linkedProducts.length ||
+    new Set(linkedProducts.map((row) => row.sku)).size !== linkedProducts.length ||
+    new Set(linkedProducts.map((row) => row.targetProductId)).size !== linkedProducts.length
+  ) {
+    throw new Error("Invalid reviewed simple product mappings.");
+  }
   const sourceIds = new Set(source.products.map((product) => product?.id));
+  const variationIds = new Set(source.variations.map((row) => row?.data?.id));
+  if (linkedProducts.some((row) => sourceIds.has(row.id) || variationIds.has(row.id))) {
+    throw new Error("Duplicate reviewed source identity.");
+  }
+  for (const row of linkedProducts) {
+    sourceIds.add(row.id);
+  }
   const taxonomyFields = ["categories", "tags"].filter((field) =>
     source.products.some((product) => Object.hasOwn(product ?? {}, field)),
   );
@@ -487,7 +515,10 @@ export function planWooVariableCatalog(source, mappings, options) {
       }
       const categories = variableTaxonomyBindings(source, product, "category");
       const tags = variableTaxonomyBindings(source, product, "tag");
-      const parentPlan = planWooProductCsv({ ...source, products: [parent] }, options);
+      const parentPlan = planWooProductCsv(
+        { ...source, linkedProducts: [], products: [parent] },
+        options,
+      );
       if (!parentPlan.csv) {
         reject("unsupported_product_fields");
       }
@@ -616,6 +647,9 @@ export function planWooVariableCatalog(source, mappings, options) {
       });
     }
   }
+  if (linkedProducts.some((row) => seenSkus.has(row.sku))) {
+    diagnostics.push({ sourceId: null, reason: "duplicate_linked_sku" });
+  }
   if (
     seenVariations.size !== source.variations.length ||
     mappings.length !== source.products.length
@@ -631,6 +665,15 @@ export function planWooVariableCatalog(source, mappings, options) {
         ? null
         : {
             sourceKey: options.sourceKey,
+            ...(linkedProducts.length
+              ? {
+                  linkedProducts: linkedProducts.map((row) => ({
+                    sourceId: row.id,
+                    productId: row.targetProductId,
+                    sku: row.sku,
+                  })),
+                }
+              : null),
             ...(measurementColumns.length
               ? {
                   measurementUnits: {

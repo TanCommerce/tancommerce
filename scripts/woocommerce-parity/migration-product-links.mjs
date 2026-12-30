@@ -8,7 +8,8 @@ export function linkedProductSkus(ids, product, productsById, idCounts, skuCount
     const target = productsById.get(id);
     const sku = target?.sku;
     if (
-      target?.type !== "simple" ||
+      (target?.type !== "simple" &&
+        !(target?.type === "variable" && target.status === "publish")) ||
       !Number.isSafeInteger(id) ||
       id <= 0 ||
       id === product?.id ||
@@ -19,6 +20,7 @@ export function linkedProductSkus(ids, product, productsById, idCounts, skuCount
       sku.length > 200 ||
       /[,\\\r\n]/.test(sku) ||
       /^id:/i.test(sku) ||
+      (target.type === "variable" && /^[=+\-@]/.test(sku)) ||
       skuCounts.get(sku) !== 1
     ) {
       return null;

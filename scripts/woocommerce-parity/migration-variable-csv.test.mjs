@@ -602,3 +602,28 @@ void test("maps forward and reverse CSV links without treating variation SKUs as
   assert.deepEqual(plan.request.products[0].upsellSourceIds, [20]);
   assert.deepEqual(plan.request.products[1].crossSellSourceIds, [10]);
 });
+
+void test("resolves reviewed simple targets from CSV and rejects ambiguous SKUs", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  input.linkedProducts = [
+    { id: 30, type: "simple", status: "publish", sku: "SIMPLE", targetProductId: "simple-target" },
+  ];
+  input.csv = records
+    .map(({ cells }, index) =>
+      encode([
+        ...cells,
+        ...(index === 0
+          ? ["Upsells", "Cross-sells"]
+          : index === 1
+            ? ["SIMPLE", "id:30"]
+            : ["", ""]),
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.request.products[0].upsellSourceIds, [30]);
+  assert.deepEqual(plan.request.products[0].crossSellSourceIds, [30]);
+  input.linkedProducts[0].sku = "SHIRT-RED";
+  assert.throws(() => planWooVariableCsv(input));
+});
