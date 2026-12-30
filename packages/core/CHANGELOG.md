@@ -1,5 +1,20 @@
 # tancommerce
 
+## 0.16.0
+
+### Minor Changes
+
+- 4dd61b0: Add staff CLI transfers for tax classes, tax-rate CSV and coupon policy with reviewed inputs and guarded apply.
+
+### Patch Changes
+
+- bbab6eb: Reject product CSV weight conversions that would silently round a positive weight to zero.
+- 6ff4b41: Preserve unaffected digital download access after reconciled, attributed partial refunds and deny fully refunded variants.
+- e1a0cf5: Reject ambiguous or unpublished category paths and tags during product CSV import.
+- 2e1215f: Support reviewed public CMS media paths in product CSV imports and exports.
+- 38d8dc7: Allow product CSV imports to require a matching store time zone for sale dates.
+- 3421300: Require a unique published shipping class when importing product CSV rows.
+
 ## 0.15.0
 
 ### Minor Changes
