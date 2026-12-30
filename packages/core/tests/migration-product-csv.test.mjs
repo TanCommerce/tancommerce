@@ -265,3 +265,36 @@ it("maps external and grouped products using stable source SKUs", () => {
   assert.equal(invalid.csv, null);
   assert.ok(invalid.diagnostics.length);
 });
+
+it("maps reviewed category paths and rejects missing or changed source identities", () => {
+  const input = snapshot();
+  input.products[0].categories = [{ id: 17, name: "Mugs", slug: "mugs" }];
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
+  ];
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.rows[0].categories, [["Home", "Cups, mugs"]]);
+  input.products[0].categories[0].slug = "changed";
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories[0].slug = "mugs";
+  input.products[0].categories.push({ id: 17, name: "Mugs", slug: "mugs" });
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories.pop();
+  input.categoryMappings = [];
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});
+
+it("rejects ambiguous or unsafe category mappings before producing CSV", () => {
+  const input = snapshot();
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Mugs"] },
+    { sourceId: 18, sourceName: "Cups", sourceSlug: "cups", path: ["home", "mugs"] },
+  ];
+  assert.throws(() => planWooProductCsv(input, options), /distinct target paths/);
+  input.categoryMappings.pop();
+  input.categoryMappings[0].path = ["Home > Other"];
+  assert.throws(() => planWooProductCsv(input, options), /Invalid or duplicate/);
+});
