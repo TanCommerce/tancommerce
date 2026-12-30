@@ -77,6 +77,8 @@ export type CommerceCartBundleExtension = {
     }>
   >;
   groupKey(configuration: JsonValue): string;
+  /** Authorize changes to an existing bundle using current merchant settings. */
+  canEdit?(configuration: JsonValue): Promise<boolean>;
   /** Reconstruct a validated bundle request from a server-owned cart line. */
   resize(
     configuration: JsonValue,
@@ -321,10 +323,12 @@ export type CommerceProductCsvExtension = {
   authorize(input: { context: CmsOpContext; action: "export" | "import" }): void | Promise<void>;
   exportFields(input: {
     productIds: ReadonlyArray<string>;
+    variantIds?: ReadonlyArray<string>;
     storage: StorageOps;
     context: CmsOpContext;
   }): Promise<{
     fieldsByProductId: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    fieldsByVariantId?: Readonly<Record<string, Readonly<Record<string, string>>>>;
     omissions: ReadonlyArray<{
       productId: string;
       field: string;
@@ -335,6 +339,7 @@ export type CommerceProductCsvExtension = {
     rows: ReadonlyArray<{
       row: number;
       productId?: string;
+      scope?: "product" | "variant";
       fields: Readonly<Record<string, string>>;
     }>;
     storage: StorageOps;
@@ -343,6 +348,7 @@ export type CommerceProductCsvExtension = {
   prepareImport(input: { transaction: StorageOps; context: CmsOpContext }): Promise<void>;
   importFields(input: {
     productId: string;
+    scope?: "product" | "variant";
     fields: Readonly<Record<string, string>>;
     transaction: StorageOps;
     context: CmsOpContext;

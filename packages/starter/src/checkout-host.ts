@@ -283,7 +283,7 @@ export async function addToCart(request: Request) {
   let bundleSelection:
     | Array<{ key: string; variantId: string; quantity: number; attributeTermIds?: Array<string> }>
     | undefined;
-  if (bundle?.mode === "add") {
+  if (bundle?.mode === "add" || bundle?.mode === "edit") {
     bundleSelection = [];
     const api: CompatibleCatalogApi = await import("tancommerce/catalog");
     for (const entry of bundle.selection) {
@@ -310,18 +310,22 @@ export async function addToCart(request: Request) {
     bundle
       ? bundle.mode === "add"
         ? "tancommerceAddCartBundle"
-        : bundle.mode === "resize"
-          ? "tancommerceSetCartBundleQuantity"
-          : "tancommerceRemoveCartBundle"
+        : bundle.mode === "edit"
+          ? "tancommerceEditCartBundle"
+          : bundle.mode === "resize"
+            ? "tancommerceSetCartBundleQuantity"
+            : "tancommerceRemoveCartBundle"
       : groupedInput
         ? "tancommerceAddGroupedCartItems"
         : "tancommerceSetCartItem",
     bundle
       ? bundle.mode === "add"
         ? { productId: bundle.productId, quantity: bundle.quantity, selection: bundleSelection }
-        : bundle.mode === "resize"
-          ? { variantId: bundle.variantId, quantity: bundle.quantity }
-          : { variantId: bundle.variantId }
+        : bundle.mode === "edit"
+          ? { variantId: bundle.variantId, quantity: bundle.quantity, selection: bundleSelection }
+          : bundle.mode === "resize"
+            ? { variantId: bundle.variantId, quantity: bundle.quantity }
+            : { variantId: bundle.variantId }
       : (groupedInput ?? {
           variantId: typeof variantId === "string" ? variantId : "",
           quantity,
@@ -357,7 +361,7 @@ export async function addToCart(request: Request) {
     return new Response(JSON.stringify({ redirectAfterAdd }), { status: 200, headers });
   }
   let destination = "/checkout";
-  if (!redirectAfterAdd) {
+  if (!redirectAfterAdd && bundle?.mode !== "edit") {
     const referer = URL.parse(request.headers.get("referer") ?? "");
     if (
       referer?.origin === origin &&

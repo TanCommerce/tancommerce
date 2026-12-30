@@ -3,6 +3,7 @@ import { z } from "zod";
 export type StorefrontBundle = {
   productId: string;
   layout?: "standard" | "tabular" | "grid";
+  cartEditing?: boolean;
   components: Array<{
     key: string;
     title: string;
@@ -17,7 +18,11 @@ export type StorefrontBundle = {
   }>;
 };
 
-const cartBundleLine = z.object({ quantity: z.int().positive(), key: z.string() });
+const cartBundleLine = z.object({
+  quantity: z.int().positive(),
+  key: z.string(),
+  editable: z.boolean().optional(),
+});
 export function bundleCartLine(configuration: unknown) {
   if (
     !configuration ||
@@ -28,7 +33,11 @@ export function bundleCartLine(configuration: unknown) {
   }
   const parsed = cartBundleLine.safeParse(configuration["product-bundles"]);
   return parsed.success
-    ? { quantity: parsed.data.quantity, parent: parsed.data.key === "$parent" }
+    ? {
+        quantity: parsed.data.quantity,
+        parent: parsed.data.key === "$parent",
+        ...(parsed.data.editable ? { editable: true } : null),
+      }
     : null;
 }
 
@@ -36,6 +45,15 @@ export type BundleForm =
   | {
       mode: "add";
       productId: string;
+      quantity: number;
+      selection: Array<
+        | { key: string; variantId: string; quantity: number }
+        | { key: string; productId: string; attributeTermIds: Array<string>; quantity: number }
+      >;
+    }
+  | {
+      mode: "edit";
+      variantId: string;
       quantity: number;
       selection: Array<
         | { key: string; variantId: string; quantity: number }
@@ -70,7 +88,7 @@ export function parseBundleForm(form: FormData): BundleForm | null | undefined {
     return variantId ? { mode, variantId, quantity } : null;
   }
   const productId = formId(form.get("bundleProductId"));
-  if (mode !== "add" || !productId) {
+  if ((mode !== "add" && mode !== "edit") || (mode === "add" ? !productId : !variantId)) {
     return null;
   }
   const entries = [...form.entries()].filter(
@@ -122,5 +140,49 @@ export function parseBundleForm(form: FormData): BundleForm | null | undefined {
   if (termFields.some(([field]) => !consumedTerms.has(field.slice("bundleTerm:".length)))) {
     return null;
   }
-  return { mode, productId, quantity, selection };
+  return mode === "edit"
+    ? { mode, variantId: variantId!, quantity, selection }
+    : { mode: "add", productId: productId!, quantity, selection };
 }
+
+/** Read only the shopper's own editable parent configuration from a cart response. */
+export function editableBundleSelection(cart: unknown, productId: string, variantId: string) {
+  const schema = z.object({
+    result: z.object({
+      items: z.array(
+        z.object({
+          productId: z.string(),
+          variantId: z.string(),
+          configuration: z.record(z.string(), z.json()).optional(),
+        }),
+      ),
+    }),
+  });
+  const parsed = schema.safeParse(cart);
+  const item = parsed.success
+    ? parsed.data.result.items.find(
+        (line) => line.productId === productId && line.variantId === variantId,
+      )
+    : undefined;
+  const config = z
+    .object({
+      productId: z.string(),
+      key: z.literal("$parent"),
+      editable: z.literal(true),
+      quantity: z.int().min(1).max(1000),
+      selection: z.array(
+        z.object({
+          key: z.string(),
+          variantId: z.string(),
+          quantity: z.int().min(0).max(1000),
+          attributeTermIds: z.array(z.string()).optional(),
+        }),
+      ),
+    })
+    .safeParse(item?.configuration?.["product-bundles"]);
+  return config.success && config.data.productId === productId
+    ? { variantId, quantity: config.data.quantity, selection: config.data.selection }
+    : null;
+}
+
+export type EditableBundleSelection = NonNullable<ReturnType<typeof editableBundleSelection>>;

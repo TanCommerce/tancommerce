@@ -392,3 +392,36 @@ void test("maps parent and variation customs columns and rejects invalid values"
     planWooVariableCsv({ ...input, csv: records.map(({ cells }) => encode(cells)).join("\n") }),
   );
 });
+
+void test("maps opted-in product and variation quantity metadata without accepting invalid values", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, index) =>
+      encode([
+        ...cells,
+        ...(index === 0
+          ? [
+              "Meta: minimum_allowed_quantity",
+              "Meta: maximum_allowed_quantity",
+              "Meta: minmax_cart_exclude",
+            ]
+          : index === 1
+            ? ["2", "8", "no"]
+            : index === 2
+              ? ["3", "6", "yes"]
+              : ["", "", "no"]),
+      ]),
+    )
+    .join("\n");
+  assert.throws(() => planWooVariableCsv(input), /unsupported_header/);
+  input.options.includeQuantityRules = true;
+  const product = planWooVariableCsv(input).request.products[0];
+  assert.equal(product.csvMeta["Meta: minimum_allowed_quantity"], "2");
+  assert.equal(product.variants[0].csvMeta["Meta: minimum_allowed_quantity"], "3");
+  assert.equal(product.variants[0].csvMeta["Meta: minmax_cart_exclude"], "yes");
+  assert.throws(
+    () => planWooVariableCsv({ ...input, csv: input.csv.replace(",3,6,yes", ",bad,6,yes") }),
+    /invalid_quantity_rule/,
+  );
+});

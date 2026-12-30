@@ -743,3 +743,21 @@ it("persists low-stock overrides and preserves zero through retry", async () => 
   ).toMatchObject({ lowStockAmountOverrideEnabled: true, lowStockAmount: 0 });
   expect((await importCatalog(request)).status).toBe(200);
 });
+
+it("rejects variable CSV metadata when its extension is unavailable", async () => {
+  await attributes();
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    csvMeta: { "Meta: minimum_allowed_quantity": "2" },
+  };
+  const response = await importCatalog({ ...input, products: [product], apply: true });
+  expect(response.status).toBe(409);
+  const storage = await getStorage();
+  const products = await storage.queryDocuments({
+    collections: ["product"],
+    publishedOnly: false,
+    limit: 100,
+  });
+  expect(products.items.some((row) => row.doc.slug === "shirt")).toBe(false);
+});

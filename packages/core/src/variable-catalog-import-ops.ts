@@ -10,6 +10,7 @@ import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { z } from "zod";
+import type { CommerceProductCsvExtension } from "./types.ts";
 import { STAFF_ROLES } from "./access.ts";
 import {
   catalogCurrencies,
@@ -42,9 +43,11 @@ const customsInput = {
   customsCountryOfOrigin: customsValue("customsCountryOfOrigin"),
   customsDescription: customsValue("customsDescription"),
 };
+const csvMeta = z.record(z.string().min(1).max(150), z.string().max(2000)).optional();
 const variantInput = z
   .strictObject({
     ...customsInput,
+    csvMeta,
     sourceId: z.int().positive().safe(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
@@ -81,6 +84,7 @@ const variantInput = z
 const productInput = z
   .strictObject({
     ...customsInput,
+    csvMeta,
     sourceId: z.int().positive().safe(),
     title: z.string().trim().min(1).max(200),
     slug: z
@@ -457,7 +461,9 @@ function canonicalZone(zone: string) {
   return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
 }
 
-export function variableCatalogImportOps() {
+export function variableCatalogImportOps(
+  extensions: ReadonlyArray<CommerceProductCsvExtension> = [],
+) {
   return [
     defineOp({
       name: "tancommerceImportVariableCatalog",
@@ -521,7 +527,17 @@ export function variableCatalogImportOps() {
           const slugs = new Set<string>();
           const skus = new Set<string>();
           const gtins = new Set<string>();
-          const planned = [];
+          const planned: Array<{
+            id: string;
+            doc: ReturnType<typeof variableCatalogProductDocument>;
+            existing: boolean;
+            entries: Array<{
+              id: string;
+              sourceId: number;
+              doc: ReturnType<typeof variableCatalogVariantDocument>;
+              existing: boolean;
+            }>;
+          }> = [];
           for (const product of input.products) {
             if (
               productIds.has(product.sourceId) ||
@@ -603,6 +619,70 @@ export function variableCatalogImportOps() {
             }
             planned.push({ id: productId, doc: document, existing: Boolean(existing), entries });
           }
+          const metadata = input.products.flatMap((product, index) => {
+            const target = planned[index];
+            return [
+              ...(product.csvMeta
+                ? [{ targetId: target.id, scope: "product" as const, fields: product.csvMeta }]
+                : []),
+              ...product.variants.flatMap((variant) => {
+                const match = target.entries.find((entry) => entry.sourceId === variant.sourceId)!;
+                return variant.csvMeta
+                  ? [{ targetId: match.id, scope: "variant" as const, fields: variant.csvMeta }]
+                  : [];
+              }),
+            ];
+          });
+          const columns = new Map<string, CommerceProductCsvExtension>();
+          for (const extension of extensions) {
+            for (const column of extension.columns) {
+              if (columns.has(column)) {
+                throw new CmsError("Duplicate product CSV metadata registration.", "INTERNAL");
+              }
+              columns.set(column, extension);
+            }
+          }
+          for (const entry of metadata) {
+            if (Object.keys(entry.fields).some((column) => !columns.has(column))) {
+              throw new CmsError("A product CSV metadata extension is not configured.", "CONFLICT");
+            }
+          }
+          const metadataImports: Array<{
+            extension: CommerceProductCsvExtension;
+            entry: (typeof metadata)[number];
+            fields: Record<string, string>;
+          }> = [];
+          for (const extension of extensions) {
+            const rows = metadata.flatMap((entry, index) => {
+              const fields = Object.fromEntries(
+                Object.entries(entry.fields).filter(
+                  ([column]) => columns.get(column) === extension,
+                ),
+              );
+              return Object.keys(fields).length ? [{ ...entry, row: index + 1, fields }] : [];
+            });
+            if (!rows.length) {
+              continue;
+            }
+            await extension.authorize({ context, action: "import" });
+            await extension.prepareImport({ transaction: tx, context });
+            const issues = await extension.validateImportRows({
+              rows: rows.map(({ targetId, scope, fields, row }) => ({
+                row,
+                productId: targetId,
+                scope,
+                fields,
+              })),
+              storage: tx,
+              context,
+            });
+            if (issues.length) {
+              throw new CmsError("Product CSV metadata is invalid.", "BAD_REQUEST", { issues });
+            }
+            for (const entry of rows) {
+              metadataImports.push({ extension, entry, fields: entry.fields });
+            }
+          }
           const created = planned.filter((product) => !product.existing).length;
           if (input.apply) {
             const options = {
@@ -626,6 +706,15 @@ export function variableCatalogImportOps() {
                   options,
                 );
               }
+            }
+            for (const { extension, entry, fields } of metadataImports) {
+              await extension.importFields({
+                productId: entry.targetId,
+                scope: entry.scope,
+                fields,
+                transaction: tx,
+                context,
+              });
             }
           }
           return {

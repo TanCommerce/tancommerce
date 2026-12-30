@@ -9,6 +9,7 @@ import { closeStore, commitDocument, getStorage } from "@tanstack/cms-core/serve
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { tokenizeProductCsv } from "../src/product-csv-import.ts";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
 import { minMaxQuantity, minMaxQuantityCms } from "../../min-max-quantity/src/index.ts";
 import { minMaxQuantityDefinition } from "../../min-max-quantity/src/definition.ts";
@@ -403,3 +404,112 @@ it("fails closed when the transaction cannot lock the private quantity-rule coll
     transaction.mockRestore();
   }
 });
+
+it("imports and exports variable product and variation quantity metadata atomically", async () => {
+  await setupCms();
+  await commitDocument("product_attribute", "color", { name: "Color", published: true });
+  for (const [id, name] of [
+    ["red", "Red"],
+    ["blue", "Blue"],
+  ]) {
+    await commitDocument("product_attribute_term", id, {
+      name,
+      attribute: "color",
+      published: true,
+    });
+  }
+  const input = {
+    sourceKey: "quantity-csv",
+    apply: true,
+    products: [
+      {
+        sourceId: 10,
+        title: "Shirt",
+        slug: "shirt",
+        sku: "SHIRT",
+        description: "",
+        mpn: "",
+        published: true,
+        visibility: "visible",
+        taxStatus: "taxable",
+        taxClass: "",
+        reviewsEnabled: true,
+        soldIndividually: false,
+        menuOrder: 0,
+        termIds: ["red", "blue"],
+        attributeBindings: [{ attributeId: "color", termIds: ["red", "blue"] }],
+        csvMeta: { "Meta: minimum_allowed_quantity": "2", "Meta: maximum_allowed_quantity": "8" },
+        variants: [
+          {
+            sourceId: 11,
+            sku: "SHIRT-RED",
+            termIds: ["red"],
+            anyAttributeIds: [],
+            menuOrder: 0,
+            published: true,
+            active: true,
+            currency: "USD",
+            priceCents: 1200,
+            salePriceCents: null,
+            trackInventory: true,
+            inventory: 10,
+            stockStatus: "in_stock",
+            backorders: "no",
+            virtual: false,
+            csvMeta: { "Meta: minimum_allowed_quantity": "3", "Meta: minmax_cart_exclude": "yes" },
+          },
+        ],
+      },
+    ],
+  };
+  const call = (body: Record<string, JsonValue>, token = staffToken) =>
+    callOp("tancommerceImportVariableCatalog", body, {
+      token,
+      method: "POST",
+    });
+  const invalid = structuredClone(input);
+  invalid.products[0].variants[0].csvMeta["Meta: minimum_allowed_quantity"] = "bad";
+  expect((await call(invalid)).status).not.toBe(200);
+  expect((await call(input, viewerToken)).status).toBe(403);
+  const preview = await call({ ...input, apply: false });
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  const applied = await call(input);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const result = z
+    .object({ result: z.object({ mappings: z.array(z.object({ productId: z.string() })) }) })
+    .parse(await applied.json());
+  const productId = result.result.mappings[0].productId;
+  const exported = await callOp(
+    "tancommerceExportVariableProductsCsv",
+    { productIds: [productId] },
+    { token: staffToken },
+  );
+  expect(exported.status, await exported.clone().text()).toBe(200);
+  const csv = z.object({ result: z.object({ csv: z.string() }) }).parse(await exported.json())
+    .result.csv;
+  expect(csv).toContain("Meta: minimum_allowed_quantity");
+  expect(csv).toContain("SHIRT-RED");
+  const parsed = tokenizeProductCsv(csv);
+  expect(parsed.issue).toBeUndefined();
+  const [header, parent, variation] = parsed.records;
+  const minimum = header.cells.indexOf("Meta: minimum_allowed_quantity");
+  const exclusion = header.cells.indexOf("Meta: minmax_cart_exclude");
+  expect(parent.cells[minimum]).toBe("2");
+  expect(variation.cells[minimum]).toBe("3");
+  expect(variation.cells[exclusion]).toBe("yes");
+  const storage = await getStorage();
+  const rules = await storage.queryDocuments({
+    collections: ["quantity_rule"],
+    publishedOnly: false,
+    limit: 10,
+  });
+  expect(rules.items[0].doc.rules).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ scope: "product", targetId: productId, min: 2, max: 8 }),
+      expect.objectContaining({ scope: "variant", min: 3, excludeFromOrderRules: true }),
+    ]),
+  );
+  expect((await call(input)).status).toBe(200);
+  const afterRetry = await storage.getDocument("quantity_rule", rules.items[0].id);
+  expect(afterRetry?.doc._revision).toBe(rules.items[0].doc._revision);
+}, 30_000);

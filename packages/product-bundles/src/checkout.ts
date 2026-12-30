@@ -131,6 +131,10 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
     groupKey(value) {
       return groupIdentity(configurationSchema.parse(value));
     },
+    async canEdit(value) {
+      const config = configurationSchema.parse(value);
+      return (await loadProductBundle(config.productId)).cartEditing;
+    },
     resize(value, quantity) {
       const config = configurationSchema.parse(value);
       return { productId: config.productId, quantity, selection: z.json().parse(config.selection) };
@@ -140,7 +144,12 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
       if (!parsed.success) {
         throw new CmsError("Bundle selections are invalid.", "CONFLICT");
       }
-      const { components, parent } = await checkoutQuote(productId, parsed.data, quantity);
+      const { definition, components, parent } = await checkoutQuote(
+        productId,
+        parsed.data,
+        quantity,
+      );
+      const editing = definition.cartEditing ? { editable: true } : {};
       return [
         {
           variantId: parent,
@@ -148,7 +157,7 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
           configuration: {
             [extensionId]: z
               .json()
-              .parse({ productId, quantity, selection: parsed.data, key: "$parent" }),
+              .parse({ productId, quantity, selection: parsed.data, key: "$parent", ...editing }),
           },
         },
         ...components.map(({ key, variantId, quantity: units, attributeTermIds }) => ({
@@ -156,7 +165,9 @@ export function productBundlesCheckout(): CommerceCartBundleExtension {
           quantity: units,
           ...(attributeTermIds ? { attributeTermIds } : null),
           configuration: {
-            [extensionId]: z.json().parse({ productId, quantity, selection: parsed.data, key }),
+            [extensionId]: z
+              .json()
+              .parse({ productId, quantity, selection: parsed.data, key, ...editing }),
           },
         })),
       ];

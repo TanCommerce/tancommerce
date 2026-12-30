@@ -619,6 +619,10 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
           }
         }
         const rows: Array<Record<string, string>> = [];
+        const productRows = new Map<string, Record<string, string>>();
+        const variantRows = new Map<string, Record<string, string>>();
+        const exportedProducts: Array<string> = [];
+        const exportedVariants: Array<string> = [];
         const headers = new Set<string>(variableProductCsvHeaders());
         const unsupported: Array<{ productId: string; reason: string }> = [];
         for (const productId of input.productIds) {
@@ -647,6 +651,12 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               headers.add(header);
             }
             rows.push(...result.rows);
+            exportedProducts.push(productId);
+            productRows.set(productId, result.rows[0]);
+            for (const [index, child] of children.entries()) {
+              exportedVariants.push(child.id);
+              variantRows.set(child.id, result.rows[index + 1]);
+            }
           } catch (error) {
             unsupported.push({
               productId,
@@ -655,8 +665,38 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
           }
         }
         try {
+          const omissions: Array<{ productId: string; field: string; reason: string }> = [];
+          for (const extension of extensions) {
+            await extension.authorize({ context, action: "export" });
+            const result = await extension.exportFields({
+              productIds: exportedProducts,
+              variantIds: exportedVariants,
+              storage,
+              context,
+            });
+            for (const column of extension.columns) {
+              headers.add(column);
+            }
+            for (const [fieldsById, rowsById] of [
+              [result.fieldsByProductId, productRows],
+              [result.fieldsByVariantId ?? {}, variantRows],
+            ] as const) {
+              for (const [id, fields] of Object.entries(fieldsById)) {
+                const row = rowsById.get(id);
+                if (row) {
+                  Object.assign(row, fields);
+                }
+              }
+            }
+            omissions.push(
+              ...result.omissions.filter(
+                ({ productId }) => productRows.has(productId) || variantRows.has(productId),
+              ),
+            );
+          }
           return {
             csv: serializeVariableProductCsv([...headers], rows),
+            omissions,
             count: rows.filter((row) => row.Type === "variable").length,
             unsupported,
             limitations: [

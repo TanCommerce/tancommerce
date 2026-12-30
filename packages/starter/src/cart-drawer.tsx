@@ -406,6 +406,19 @@ export function CartDrawer({
                         >
                           +
                         </Button>
+                        {bundleLine?.parent && bundleLine.editable && (
+                          <a
+                            href={
+                              "/products/" +
+                              encodeURIComponent(item.productId) +
+                              "?editBundle=" +
+                              encodeURIComponent(item.variantId)
+                            }
+                            className="text-sm underline"
+                          >
+                            Edit bundle
+                          </a>
+                        )}
                         {savedCart.items && !bundleLine && (
                           <Button
                             variant="ghost"

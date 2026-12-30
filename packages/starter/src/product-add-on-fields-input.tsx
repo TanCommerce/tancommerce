@@ -3,6 +3,7 @@ import { ImageField } from "@tanstack/cms-ui-react";
 import {
   exportAddOnFields,
   importAddOnFields,
+  importWooAddOnFields,
   mergeAddOnFields,
 } from "@tancommerce/product-add-ons/definition";
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +26,8 @@ const imageChoice = z.object({
 export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInputProps) {
   const [draft, setDraft] = useState(() => formatFields(value));
   const [transfer, setTransfer] = useState("");
+  const [wooData, setWooData] = useState("");
+  const [wooCurrency, setWooCurrency] = useState("");
   const [message, setMessage] = useState("");
   const [selectedImage, setSelectedImage] = useState("");
   const committed = useRef(JSON.stringify(value));
@@ -70,6 +73,21 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
       setMessage("Export ready. Copy the text below.");
     } catch {
       setMessage("Correct the field definitions before exporting.");
+    }
+  }
+
+  function convertWooFields() {
+    try {
+      const source: unknown = JSON.parse(wooData);
+      const fields = importWooAddOnFields(source, { currency: wooCurrency.trim().toUpperCase() });
+      setTransfer(exportAddOnFields(fields));
+      setMessage(
+        "WooCommerce fields converted. Review the transfer data before appending or replacing.",
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error ? "Conversion rejected. " + error.message : "Conversion rejected.",
+      );
     }
   }
 
@@ -202,6 +220,37 @@ export function ProductAddOnFieldsInput({ value, onChange, disabled }: FieldInpu
           Replace fields with import
         </button>
       </div>
+      <details className="grid gap-2">
+        <summary>Convert WooCommerce REST add-ons</summary>
+        <label className="grid gap-1">
+          Source store currency
+          <input
+            value={wooCurrency}
+            maxLength={3}
+            disabled={disabled}
+            onChange={(event) => setWooCurrency(event.currentTarget.value.toUpperCase())}
+            className="rounded-md border border-current/30 bg-transparent p-2"
+          />
+        </label>
+        <label className="grid gap-1">
+          WooCommerce edit-context add-ons array
+          <textarea
+            value={wooData}
+            rows={5}
+            disabled={disabled}
+            onChange={(event) => setWooData(event.currentTarget.value)}
+            className="rounded-md border border-current/30 bg-transparent p-2 font-mono text-xs"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={disabled || !wooData || wooCurrency.length !== 3}
+          onClick={convertWooFields}
+          className="w-fit rounded-md border border-current/30 px-3 py-2"
+        >
+          Convert to transfer data
+        </button>
+      </details>
       <p role="status">{message}</p>
     </div>
   );

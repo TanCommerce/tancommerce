@@ -197,7 +197,7 @@ export function createTancommerceRuntime(
             ...productCsvOps(productCsvExtensions),
             ...productCsvImportOps(productCsvExtensions),
             ...productMpnCsvOps(),
-            ...variableCatalogImportOps(),
+            ...variableCatalogImportOps(productCsvExtensions),
           ]
         : []),
     ],
