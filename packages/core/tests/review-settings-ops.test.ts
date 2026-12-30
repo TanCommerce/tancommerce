@@ -317,9 +317,29 @@ it("publishes and withdraws bulk decisions while skipping stale or missing revie
   ).toBe(400);
   const result = await moderate(staff, approve);
   expect(result.status).toBe(200);
-  expect(await result.json()).toEqual({ result: { updated: 2, skipped: 2 } });
+  expect(await result.json()).toEqual({
+    result: {
+      updated: 2,
+      skipped: 2,
+      results: [
+        { id: "first", status: "updated" },
+        { id: "second", status: "updated" },
+        { id: "stale", status: "changed" },
+        { id: "absent", status: "unavailable" },
+      ],
+    },
+  });
   expect(await (await moderate(staff, approve)).json()).toEqual({
-    result: { updated: 0, skipped: 4 },
+    result: {
+      updated: 0,
+      skipped: 4,
+      results: [
+        { id: "first", status: "changed" },
+        { id: "second", status: "changed" },
+        { id: "stale", status: "changed" },
+        { id: "absent", status: "unavailable" },
+      ],
+    },
   });
   expect((await storage.getDocument("review", "stale"))?.doc).toMatchObject({
     status: "pending",
@@ -340,7 +360,9 @@ it("publishes and withdraws bulk decisions while skipping stale or missing revie
       status,
       reviews: [{ id, revision: await revision(id) }],
     });
-    expect(await response.json()).toEqual({ result: { updated: 1, skipped: 0 } });
+    expect(await response.json()).toEqual({
+      result: { updated: 1, skipped: 0, results: [{ id, status: "updated" }] },
+    });
     expect((await storage.getDocument("review", id))?.doc).toMatchObject({
       status,
       published: false,
