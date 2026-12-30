@@ -489,10 +489,14 @@ function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit
     oz: 0.028349523125,
   };
   const converted = (Number(value) * kgFactors[from]) / kgFactors[to];
-  if (!Number.isFinite(converted) || converted < 0) {
+  if (!Number.isFinite(converted) || converted < 0 || converted >= 1e21) {
     return undefined;
   }
-  return Number(converted.toFixed(6)).toString();
+  const rounded = Number(converted.toFixed(6));
+  if (converted > 0 && rounded === 0) {
+    return undefined;
+  }
+  return rounded.toString();
 }
 
 /** Parse the supported simple-product subset of WooCommerce 11.4.1 product CSV. */
