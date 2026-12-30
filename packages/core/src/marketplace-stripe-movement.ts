@@ -169,6 +169,36 @@ export async function readStripeSellerTransferObservation(value: {
   };
 }
 
+/** Private recovery proof. The caller must independently authorize the refund association. */
+export async function readStripeSellerRecoveryTransfer(
+  value: Parameters<typeof readStripeSellerTransferObservation>[0],
+) {
+  const observation = await readStripeSellerTransferObservation(value);
+  if (observation?.status !== "transfer_observed") {
+    return null;
+  }
+  const key = movementId(value.orderId, value.sellerId);
+  const row = await value.transaction.getDocument(marketplaceSellerMovementCollection.name, key);
+  const parsed = movementSchema.safeParse(row?.doc.movement);
+  if (!row || row.deletedAt || !parsed.success) {
+    return null;
+  }
+  const movement = parsed.data;
+  if (movement.state !== "submitted" || !movement.providerTransferId || !movement.sourceChargeId) {
+    return null;
+  }
+  return {
+    scope: movement.scope,
+    transferId: movement.providerTransferId,
+    recipientId: movement.recipientId,
+    sourceChargeId: movement.sourceChargeId,
+    movementId: movement.movementId,
+    transferGroup: movement.transferGroup,
+    amount: movement.amount,
+    currency: movement.currency,
+  };
+}
+
 /** Internal worker boundary. Caller must authorize the worker and lock its host subject mapping. */
 export async function claimStripeSellerMovement(value: {
   orderId: string;

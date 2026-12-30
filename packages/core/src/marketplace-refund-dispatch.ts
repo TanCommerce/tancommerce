@@ -21,6 +21,9 @@ import {
   readStripeMarketplaceRouting,
 } from "./marketplace-onboarding.ts";
 import { validateMarketplaceAllocationSnapshot } from "./marketplace-refund-allocation.ts";
+import { readStripeSellerRecoveryTransfer } from "./marketplace-stripe-movement.ts";
+import { inspectStripeTransferReversal } from "./payment-provider/stripe-transfer-reversal.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
 import { assertStripeIdentity } from "./payment-provider/stripe-identity.ts";
 import { inspectStripeRefund, submitStripeRefundOnce } from "./payment-provider/stripe-refund.ts";
 import type { PaymentProviderScope } from "./payment-provider/types.ts";
@@ -109,6 +112,19 @@ const dispatchSchema = z.strictObject({
       "new",
     ])
     .optional(),
+  sellerRecoveries: z
+    .array(
+      z.strictObject({
+        sellerId: z.string().min(1).max(256),
+        transferId: z.string().regex(/^tr_[a-zA-Z0-9]+$/),
+        reversalId: z.string().regex(/^trr_[a-zA-Z0-9]+$/),
+        amount: z.int().positive(),
+        actor: z.string().min(1).max(256),
+        observedAt: z.int().positive(),
+      }),
+    )
+    .max(100)
+    .optional(),
   createdAt: z.int().positive(),
   updatedAt: z.int().positive(),
 });
@@ -122,7 +138,11 @@ type RefundStatusView = {
   actor: string;
   exposureAcknowledged: boolean;
   sellerRecovery: Entry["allocation"]["sellers"];
-  sellerRecoveryStatus: "manual_review_required" | "not_required";
+  sellerRecoveryStatus:
+    | "manual_review_required"
+    | "not_required"
+    | "partially_recorded"
+    | "recorded";
   providerStatus?: string;
   refundId?: string;
   restocked?: { actor: string; at: number };
@@ -222,6 +242,24 @@ function parseDispatch(row: NonNullable<Row>, entry: Entry, orderId: string, req
     throw new CmsError("Refund dispatch is inconsistent.", "CONFLICT");
   }
   const dispatch = parsed.data;
+  const recoveries = dispatch.sellerRecoveries ?? [];
+  if (
+    new Set(recoveries.map(({ sellerId }) => sellerId)).size !== recoveries.length ||
+    new Set(recoveries.map(({ reversalId }) => reversalId)).size !== recoveries.length ||
+    recoveries.some(
+      (recovery) =>
+        !entry.allocation.sellers.some(
+          (seller) => seller.sellerId === recovery.sellerId && seller.recovery === recovery.amount,
+        ),
+    ) ||
+    (recoveries.length > 0 &&
+      (dispatch.paystack ||
+        dispatch.flutterwave ||
+        dispatch.status !== "observed" ||
+        dispatch.providerStatus !== "succeeded"))
+  ) {
+    throw new CmsError("Seller recovery evidence is inconsistent.", "CONFLICT");
+  }
   const evidence = [
     dispatch.scope,
     dispatch.paymentIntentId,
@@ -476,6 +514,224 @@ export async function markMarketplaceRefundUnknown(
   });
 }
 
+function sellerRecoveryStatus(entry: Entry, dispatch: z.infer<typeof dispatchSchema> | null) {
+  const required = entry.allocation.sellers.filter(({ recovery }) => recovery > 0);
+  const count = dispatch?.sellerRecoveries?.length ?? 0;
+  if (!required.length) {
+    return "not_required" as const;
+  }
+  if (!count) {
+    return "manual_review_required" as const;
+  }
+  return count === required.length ? ("recorded" as const) : ("partially_recorded" as const);
+}
+
+/**
+ * Record an externally completed Stripe reversal. The host must authorize the
+ * actor and independently attest that this reversal belongs to this refund.
+ * This function never creates a transfer reversal.
+ */
+export async function recordStripeMarketplaceSellerRecovery(value: {
+  orderId: string;
+  requestId: string;
+  sellerId: string;
+  reversalId: string;
+  scope: PaymentProviderScope;
+  secretKey: string;
+  authorize: (input: {
+    transaction: StorageOps;
+    orderId: string;
+    requestId: string;
+    sellerId: string;
+    refundId: string;
+    reversalId: string;
+    amount: number;
+    currency: string;
+  }) => string | null | Promise<string | null>;
+}) {
+  const input = { ...value, scope: { ...value.scope } };
+  const identity = identitySchema.safeParse({ orderId: input.orderId, requestId: input.requestId });
+  const scope = scopeSchema.safeParse(input.scope);
+  if (
+    !identity.success ||
+    !scope.success ||
+    !/^trr_[a-zA-Z0-9]+$/.test(input.reversalId) ||
+    !input.sellerId ||
+    input.sellerId.length > 256
+  ) {
+    return { status: "ineligible" as const };
+  }
+  const identityData = { ...identity.data, requestId: identity.data.requestId.toLowerCase() };
+  const scopeData = scope.data;
+
+  async function inspect(
+    tx: StorageOps,
+    entry: Entry,
+    row: Row,
+    attempt: NonNullable<Row>,
+    order: NonNullable<Row>,
+  ) {
+    if (!row) {
+      return null;
+    }
+    const dispatch = parseDispatch(row, entry, identityData.orderId, identityData.requestId);
+    const payment = refundPayment(attempt, order, scopeData);
+    const seller = entry.allocation.sellers.find(({ sellerId }) => sellerId === input.sellerId);
+    if (
+      !samePayment(dispatch, payment) ||
+      dispatch.status !== "observed" ||
+      dispatch.providerStatus !== "succeeded" ||
+      !dispatch.refundId ||
+      !seller?.recovery
+    ) {
+      return null;
+    }
+    const actor = await input.authorize({
+      transaction: tx,
+      orderId: identityData.orderId,
+      requestId: identityData.requestId,
+      sellerId: input.sellerId,
+      refundId: dispatch.refundId,
+      reversalId: input.reversalId,
+      amount: seller.recovery,
+      currency: dispatch.currency,
+    });
+    if (!idForRecovery(actor)) {
+      return null;
+    }
+    const route = readStripeMarketplaceRouting(
+      attempt.doc,
+      z.string().min(1).parse(order.doc.checkoutAttemptId),
+      scopeData,
+    );
+    const original = route.sellers.find(({ sellerId }) => sellerId === input.sellerId);
+    if (!original || seller.recovery > original.amount) {
+      return null;
+    }
+    const transfer = await readStripeSellerRecoveryTransfer({
+      transaction: tx,
+      orderId: identityData.orderId,
+      checkoutId: z.string().min(1).parse(order.doc.checkoutAttemptId),
+      sellerId: input.sellerId,
+      marketplaceId: scopeData.marketplace,
+      amount: original.amount,
+      currency: dispatch.currency,
+      attempt: attempt.doc,
+      order: order.doc,
+    });
+    if (!transfer || JSON.stringify(transfer.scope) !== JSON.stringify(scopeData)) {
+      return null;
+    }
+    return { dispatch, transfer, actor, amount: seller.recovery };
+  }
+
+  try {
+    const initial = await withReservation(identityData, async (entry, row, attempt, order, tx) =>
+      inspect(tx, entry, row, attempt, order),
+    );
+    if (!initial) {
+      return { status: "ineligible" as const };
+    }
+    const observation = await inspectStripeTransferReversal({
+      ...initial.transfer,
+      secretKey: input.secretKey,
+      reversalId: input.reversalId,
+      expectedAmount: initial.amount,
+    });
+    if (observation.status !== "observed") {
+      return { status: "unavailable" as const };
+    }
+    return await withReservation(identityData, async (entry, row, attempt, order, tx) => {
+      const current = await inspect(tx, entry, row, attempt, order);
+      if (
+        !current ||
+        !row ||
+        current.amount !== observation.amount ||
+        current.dispatch.refundId !== initial.dispatch.refundId ||
+        JSON.stringify(current.transfer) !== JSON.stringify(initial.transfer)
+      ) {
+        return { status: "ineligible" as const };
+      }
+      const existing = current.dispatch.sellerRecoveries ?? [];
+      const prior = existing.find(({ sellerId }) => sellerId === input.sellerId);
+      if (prior) {
+        return prior.reversalId === input.reversalId
+          ? { status: "recorded" as const, duplicate: true }
+          : { status: "conflict" as const };
+      }
+      const ledgerRow = await tx.getDocument(
+        marketplaceRefundLedgerCollection.name,
+        ledgerId(identityData.orderId),
+      );
+      const ledger = marketplaceRefundLedgerSchema.safeParse(ledgerRow?.doc.ledger);
+      if (!ledgerRow || !ledger.success) {
+        return { status: "unavailable" as const };
+      }
+      const rows = await tx.getDocuments(
+        marketplaceRefundDispatchCollection.name,
+        ledger.data.entries.map(({ requestId }) => dispatchId(identityData.orderId, requestId)),
+      );
+      for (const other of rows) {
+        const otherEntry = ledger.data.entries.find(
+          ({ requestId }) => dispatchId(identityData.orderId, requestId) === other.id,
+        );
+        if (!otherEntry) {
+          return { status: "unavailable" as const };
+        }
+        const saved = parseDispatch(other, otherEntry, identityData.orderId, otherEntry.requestId);
+        if (saved.sellerRecoveries?.some(({ reversalId }) => reversalId === input.reversalId)) {
+          return { status: "conflict" as const };
+        }
+      }
+      // Serialize association changes on the shared order refund ledger.
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceRefundLedgerCollection.name,
+        id: ledgerRow.id,
+        title: ledgerRow.id,
+        existing: ledgerRow,
+        expectedRevision: z.int().positive().parse(ledgerRow.doc._revision),
+        document: { ledger: ledger.data, published: false },
+      });
+      await putTransactionalDocument({
+        tx,
+        collection: marketplaceRefundDispatchCollection.name,
+        id: row.id,
+        title: row.id,
+        existing: row,
+        expectedRevision: z.int().positive().parse(row.doc._revision),
+        document: {
+          dispatch: {
+            ...current.dispatch,
+            sellerRecoveries: [
+              ...existing,
+              {
+                sellerId: input.sellerId,
+                transferId: current.transfer.transferId,
+                reversalId: input.reversalId,
+                amount: current.amount,
+                actor: current.actor,
+                observedAt: Date.now(),
+              },
+            ],
+            updatedAt: Date.now(),
+          },
+          published: false,
+        },
+      });
+      return { status: "recorded" as const, duplicate: false };
+    });
+  } catch {
+    return { status: "unavailable" as const };
+  }
+}
+
+function idForRecovery(value: unknown): value is string {
+  return (
+    typeof value === "string" && value.length > 0 && value.length <= 256 && value.trim() === value
+  );
+}
+
 /** Resolve and authorize the stored selection under the same transaction as the read. */
 export async function readMarketplaceRefundStatus(value: {
   orderId: string;
@@ -513,9 +769,7 @@ export async function readMarketplaceRefundStatus(value: {
       actor: entry.actor,
       exposureAcknowledged: entry.exposureAcknowledged,
       sellerRecovery: structuredClone(entry.allocation.sellers),
-      sellerRecoveryStatus: entry.allocation.sellers.some((seller) => seller.recovery > 0)
-        ? "manual_review_required"
-        : "not_required",
+      sellerRecoveryStatus: sellerRecoveryStatus(entry, dispatch),
     };
     if (entry.restocked) {
       result.restocked = entry.restocked;
