@@ -253,10 +253,7 @@ function parseDispatch(row: NonNullable<Row>, entry: Entry, orderId: string, req
         ),
     ) ||
     (recoveries.length > 0 &&
-      (dispatch.paystack ||
-        dispatch.flutterwave ||
-        dispatch.status !== "observed" ||
-        dispatch.providerStatus !== "succeeded"))
+      (dispatch.paystack || dispatch.flutterwave || dispatch.status !== "observed"))
   ) {
     throw new CmsError("Seller recovery evidence is inconsistent.", "CONFLICT");
   }
@@ -520,7 +517,7 @@ function sellerRecoveryStatus(entry: Entry, dispatch: z.infer<typeof dispatchSch
   if (!required.length) {
     return "not_required" as const;
   }
-  if (!count) {
+  if (!count || dispatch?.providerStatus !== "succeeded") {
     return "manual_review_required" as const;
   }
   return count === required.length ? ("recorded" as const) : ("partially_recorded" as const);

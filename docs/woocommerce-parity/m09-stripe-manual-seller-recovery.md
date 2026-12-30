@@ -6,7 +6,7 @@ The host must authorize the actor and independently verify that the supplied rev
 
 The operation verifies the platform account and mode, original transfer, seller destination, source charge, transfer group and movement metadata. It then retrieves the specific reversal and checks its transfer, currency and exact allocated amount. A transfer's aggregate reversed amount alone cannot establish the refund association. The current operation supports one exact reversal per seller allocation per refund. Split reversals and unverified associations remain manual review.
 
-A repeated recording of the same reversal is idempotent. Conflicting or unavailable evidence is not recorded. The refund status distinguishes manual review, partial recording, and complete recording. Recording a reversal does not establish a bank payout or prove that funds reached the platform bank account.
+If the provider later reports that the refund failed or was canceled, the recorded reversal remains in the history and the status returns to manual review. A repeated recording of the same reversal is idempotent. Conflicting or unavailable evidence is not recorded. The refund status distinguishes manual review, partial recording, and complete recording. Recording a reversal does not establish a bank payout or prove that funds reached the platform bank account.
 
 Provider references
 

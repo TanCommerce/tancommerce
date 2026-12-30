@@ -2898,6 +2898,7 @@ it("records only an authorized, independently verified seller reversal for a suc
   let reversed = false;
   let refundKey = "";
   let refundAmount = 0;
+  let refundStatus = "succeeded";
   const calls: Array<string> = [];
   const transfer = () => ({
     id: "tr_123",
@@ -2920,7 +2921,7 @@ it("records only an authorized, independently verified seller reversal for a suc
     created: 1_797_360_000,
     amount: refundAmount,
     currency: "usd",
-    status: "succeeded",
+    status: refundStatus,
     metadata: { tancommerceRefundRequest: refundKey },
   });
   vi.stubGlobal(
@@ -2993,6 +2994,9 @@ it("records only an authorized, independently verified seller reversal for a suc
           amount: 1610,
           currency: "usd",
         });
+      }
+      if (url.pathname === "/v1/refunds" && method === "GET") {
+        return Response.json({ object: "list", data: [refund()], has_more: false });
       }
       if (url.pathname === "/v1/refunds" && method === "POST") {
         const form = new URLSearchParams(String(init?.body));
@@ -3067,4 +3071,18 @@ it("records only an authorized, independently verified seller reversal for a suc
       authorize: async () => true,
     }),
   ).toMatchObject({ sellerRecoveryStatus: "recorded" });
+  refundStatus = "failed";
+  expect(
+    await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope }),
+  ).toMatchObject({
+    status: "observed",
+    providerStatus: "failed",
+  });
+  expect(
+    await readMarketplaceRefundStatus({
+      orderId: checkoutId,
+      requestId,
+      authorize: async () => true,
+    }),
+  ).toMatchObject({ sellerRecoveryStatus: "manual_review_required" });
 });
