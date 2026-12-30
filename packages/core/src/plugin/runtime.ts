@@ -73,6 +73,7 @@ export function createTancommerceRuntime(
     stripeCheckout?: StripeCheckoutOptions;
     resolveShopperKind?: TanCommerceOptions["resolveShopperKind"];
     saveForLater?: boolean;
+    shopperLists?: boolean;
     shopperAddresses?: TanCommerceOptions["shopperAddresses"];
     nativeShippingAddressBook?: boolean;
     authorizeCheckoutRecovery?: TanCommerceOptions["authorizeCheckoutRecovery"];

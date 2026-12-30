@@ -54,6 +54,7 @@ export function createCartOps(
     TanCommerceOptions,
     | "resolveShopperKind"
     | "saveForLater"
+    | "shopperLists"
     | "shopperAddresses"
     | "nativeShippingAddressBook"
     | "authorizeCheckoutRecovery"
@@ -517,13 +518,15 @@ export function createCartOps(
                 options.cartBundles?.id,
               )
             : []),
-          ...shopperProductListOps(
-            name,
-            resolveOwner,
-            options.resolveShopperKind,
-            options.validationExtensions,
-            options.itemPricingExtensions,
-          ),
+          ...(options.shopperLists
+            ? shopperProductListOps(
+                name,
+                resolveOwner,
+                options.resolveShopperKind,
+                options.validationExtensions,
+                options.itemPricingExtensions,
+              )
+            : []),
           ...shopperPrivacyOps(
             name,
             resolveOwner,
