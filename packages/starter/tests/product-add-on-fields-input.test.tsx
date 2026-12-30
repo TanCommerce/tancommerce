@@ -120,3 +120,29 @@ it("stores the selected CMS media reference on the chosen option only", () => {
     },
   ]);
 });
+
+it("converts WooCommerce fields for review before explicitly replacing the draft", () => {
+  render(<Editor />);
+  const source = screen.getByRole("textbox", { name: "WooCommerce edit-context add-ons array" });
+  const currency = screen.getByRole("textbox", { name: "Source store currency" });
+  fireEvent.change(currency, { target: { value: "USD" } });
+  fireEvent.change(source, {
+    target: {
+      value: JSON.stringify([{ id: 42, name: "Engraving", type: "custom_text", max: 20 }]),
+    },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Convert to transfer data" }));
+  expect(screen.getByRole("status").textContent).toContain("Review");
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
+    "value",
+    expect.not.stringContaining("woo-42"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Replace fields with import" }));
+  expect(screen.getByLabelText("Field definitions")).toHaveProperty(
+    "value",
+    expect.stringContaining("woo-42"),
+  );
+  fireEvent.change(source, { target: { value: '[{"name":"Unknown","type":"unknown"}]' } });
+  fireEvent.click(screen.getByRole("button", { name: "Convert to transfer data" }));
+  expect(screen.getByRole("status").textContent).toContain("Conversion rejected");
+});
