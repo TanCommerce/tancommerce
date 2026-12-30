@@ -98,3 +98,15 @@ it("rejects a weight that would disappear in the target unit", () => {
   const parsed = parseProductCsvImport(plan.csv, undefined, "kg", [], "cm");
   assert.ok(parsed.errors.some((error) => error.field === "Weight (g)"));
 });
+
+it("requires explicit measurements for every product when columns are present", () => {
+  const input = snapshot();
+  input.products.push({ ...input.products[0], id: 2, sku: "OTHER", slug: "other" });
+  delete input.products[1].weight;
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[1].weight = "";
+  delete input.products[1].dimensions;
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[1].dimensions = { length: "", width: "", height: "" };
+  assert.deepEqual(planWooProductCsv(input, options).diagnostics, []);
+});

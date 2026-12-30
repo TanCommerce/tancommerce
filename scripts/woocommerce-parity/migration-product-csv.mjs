@@ -362,7 +362,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
-    const productMeasures = productMeasurements(product, snapshot);
+    const productMeasures = productMeasurements(product, snapshot, measurements);
     if (!productMeasures) {
       errors.push("invalid_measurements_or_units");
     }

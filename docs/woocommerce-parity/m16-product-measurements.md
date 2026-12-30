@@ -18,7 +18,10 @@ Supported weight units are kg, g, lbs and oz. Supported dimension units are
 m, cm, mm, in and yd. Nonempty values require the corresponding unit. Values
 must be nonnegative decimal strings with at most six decimal places and a
 scaled value within the safe integer range. Unknown dimension fields and
-invalid values block conversion. Empty measurements remain empty.
+invalid values block conversion. When any product uses a measurement column,
+every product must explicitly include that field. Dimensions must include all
+three axes. Use empty strings for known empty measurements. This prevents
+missing source fields from clearing target values during an update.
 
 The converter emits unit-bearing CSV columns. Staff preview and import use the
 target store's configured units. The existing CSV importer rounds conversions

@@ -16,7 +16,7 @@ function measurement(value) {
 }
 
 /** Validate source measurements without inferring the store's units. */
-export function productMeasurements(product, snapshot) {
+export function productMeasurements(product, snapshot, columns = []) {
   const dimensions = product?.dimensions;
   if (
     dimensions !== null &&
@@ -24,6 +24,15 @@ export function productMeasurements(product, snapshot) {
     (typeof dimensions !== "object" ||
       Array.isArray(dimensions) ||
       Object.keys(dimensions).some((key) => !axes.includes(key)))
+  ) {
+    return null;
+  }
+  if (columns.some(({ field }) => field === "weight") && !Object.hasOwn(product ?? {}, "weight")) {
+    return null;
+  }
+  if (
+    columns.some(({ field }) => axes.includes(field)) &&
+    (!dimensions || axes.some((axis) => !Object.hasOwn(dimensions, axis)))
   ) {
     return null;
   }
