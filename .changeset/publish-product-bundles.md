@@ -1,5 +1,6 @@
 ---
-"@tancommerce/product-bundles": minor
+"@tancommerce/product-bundles": patch
+"@tancommerce/product-add-ons": patch
 ---
 
-Publish the product bundles extension with opt-in cart checkout and reviewed WooCommerce import.
+Release Product Bundles and Product Add-ons through the automated npm workflow after their initial manual publications.
