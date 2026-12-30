@@ -127,3 +127,32 @@ shopper-facing rule behavior.
   integration. The result may differ from an untested Min/Max 5.4.1 artifact.
 - This slice does not close M14, M08 core parity, or the selected Min/Max
   extension parity gate.
+
+## Variable products and variations
+
+The [Min/Max guide](https://woocommerce.com/document/minmax-quantities/#transfer-product-rules-by-csv)
+documents five product-level metadata columns and separately describes
+[variation rules](https://woocommerce.com/document/minmax-quantities/#variation-rules).
+The workspace now exports registered metadata on variable parents and their
+variations. The native variable catalog import accepts registered `csvMeta`
+fields for each target, validates them with the extension and writes them
+within the catalog transaction. Unknown fields and invalid bounds are rejected.
+An unchanged retry leaves the quantity-rule revision unchanged.
+
+For a Woo CSV migration, set `options.includeQuantityRules` to `true` in the
+variable CSV manifest. The planner maps the five recognized columns to the
+parent or variation row. Without this option, metadata headers are rejected.
+Review the preview, apply with the Min/Max extension configured, and export
+the resulting catalog to compare the metadata. Blank cells clear the
+corresponding field on an existing rule. Applying an import can therefore
+change existing quantity rules.
+
+The [CMS tests](../../packages/core/tests/min-max-product-csv.test.ts)
+verify parent and variation values in the exported CSV, staff authorization,
+invalid input, and retry behavior. The [planner tests](../../scripts/woocommerce-parity/migration-variable-csv.test.mjs)
+cover explicit opt-in and invalid cells. Category and order rules are outside
+these columns. Combined-variation settings and broader category exclusions
+are reported as omissions when present. The extension guide documents
+product-level CSV transfer. The variation-row mapping is a TanCommerce
+integration whose WooCommerce 5.4.1 behavior still requires licensed
+artifact verification. This does not establish full extension parity.
