@@ -326,3 +326,53 @@ void test("maps reviewed variable product taxonomy to explicit target identities
     assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
   }
 });
+
+void test("maps parent and variation measurements with explicit source units", async () => {
+  const f = await fixture();
+  f.source.weightUnit = "lbs";
+  f.source.dimensionUnit = "in";
+  for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+    row.weight = "2";
+    row.dimensions = { length: "3", width: "", height: "1" };
+  }
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.measurementUnits, { weight: "lbs", dimension: "in" });
+  assert.deepEqual(plan.request.products[0].measurements, {
+    weight: "2",
+    length: "3",
+    width: "",
+    height: "1",
+  });
+  assert.deepEqual(
+    plan.request.products[0].variants[0].measurements,
+    plan.request.products[0].measurements,
+  );
+  for (const change of [
+    (x) => delete x.source.weightUnit,
+    (x) => delete x.source.variations[0].data.weight,
+    (x) => (x.source.variations[0].data.dimensions.width = "-1"),
+    (x) => delete x.source.products[0].dimensions.height,
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
+
+void test("maps reviewed shipping classes and preserves variation inheritance", async () => {
+  const f = await fixture();
+  f.source.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+    Object.assign(row, { shipping_class: "", shipping_class_id: 0 });
+  }
+  Object.assign(f.source.products[0], { shipping_class: "bulky", shipping_class_id: 4 });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  f.source.variations[0].data.shipping_class_id = 4;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});

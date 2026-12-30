@@ -3,6 +3,11 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
+import {
+  variableMeasurementColumns,
+  variableMeasurements,
+} from "./migration-variable-measurements.mjs";
+import { variableShippingClass } from "./migration-variable-shipping.mjs";
 import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 import { variableTaxonomyBindings } from "./migration-variable-taxonomy.mjs";
 
@@ -204,7 +209,17 @@ function saleDate(local, gmt, boundary, timeZone) {
   return local.slice(0, 10);
 }
 
-function planVariation(row, attributes, parent, currency, timeZone, mediaMappings) {
+function planVariation(
+  row,
+  attributes,
+  parent,
+  currency,
+  timeZone,
+  mediaMappings,
+  source,
+  measurementColumns,
+  hasShippingClass,
+) {
   const variation = row?.data;
   const shared = variation?.manage_stock === "parent";
   if (
@@ -262,7 +277,7 @@ function planVariation(row, attributes, parent, currency, timeZone, mediaMapping
     }
   }
   for (const [key, value] of Object.entries(variation)) {
-    if (key === "image") {
+    if (["image", "weight", "dimensions", "shipping_class", "shipping_class_id"].includes(key)) {
       continue;
     } else if (!variationFields.has(key) && meaningful(value)) {
       reject("unsupported_variation_field");
@@ -317,7 +332,13 @@ function planVariation(row, attributes, parent, currency, timeZone, mediaMapping
   }
   return {
     ...wooProductCustoms(variation),
+    ...(hasShippingClass
+      ? { shippingClass: variableShippingClass(variation, source, true) }
+      : null),
     ...(images ? { images } : null),
+    ...(measurementColumns.length
+      ? { measurements: variableMeasurements(variation, source, measurementColumns) }
+      : null),
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
@@ -365,6 +386,11 @@ export function planWooVariableCatalog(source, mappings, options) {
   const mediaMappings = productMediaMappings(source);
   const taxonomyFields = ["categories", "tags"].filter((field) =>
     source.products.some((product) => Object.hasOwn(product ?? {}, field)),
+  );
+  const measurementColumns = variableMeasurementColumns(source);
+  const hasShippingClass = [...source.products, ...source.variations.map((row) => row.data)].some(
+    (row) =>
+      Object.hasOwn(row ?? {}, "shipping_class") || Object.hasOwn(row ?? {}, "shipping_class_id"),
   );
   const products = [];
   const diagnostics = [];
@@ -472,6 +498,9 @@ export function planWooVariableCatalog(source, mappings, options) {
           options.currency,
           options.timeZone,
           mediaMappings,
+          source,
+          measurementColumns,
+          hasShippingClass,
         );
         if (
           seenVariations.has(variant.sourceId) ||
@@ -506,9 +535,15 @@ export function planWooVariableCatalog(source, mappings, options) {
         reject("product_image");
       }
       products.push({
+        ...(hasShippingClass
+          ? { shippingClass: variableShippingClass(product, source, true) }
+          : null),
         ...(images ? { images } : null),
         ...(categories ? { categories } : null),
         ...(tags ? { tags } : null),
+        ...(measurementColumns.length
+          ? { measurements: variableMeasurements(product, source, measurementColumns) }
+          : null),
         sourceId,
         title: product.name.trim(),
         slug: product.slug,
@@ -577,6 +612,14 @@ export function planWooVariableCatalog(source, mappings, options) {
         ? null
         : {
             sourceKey: options.sourceKey,
+            ...(measurementColumns.length
+              ? {
+                  measurementUnits: {
+                    ...(source.weightUnit ? { weight: source.weightUnit } : null),
+                    ...(source.dimensionUnit ? { dimension: source.dimensionUnit } : null),
+                  },
+                }
+              : null),
             products,
             ...(products.some((product) =>
               product.variants.some((variant) => variant.saleStartsOn || variant.saleEndsOn),

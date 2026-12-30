@@ -8,6 +8,7 @@ import {
 } from "../../packages/core/src/variable-catalog-import-ops.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { productMediaPaths } from "../../packages/core/src/product-media.ts";
+import { normalizeProductMeasurements } from "../../packages/core/src/product-measurements.ts";
 
 const ref = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
@@ -17,6 +18,10 @@ const timestamp = (value) =>
   new Date(value).toISOString() === value;
 const matches = (doc, expected) =>
   doc &&
+  (doc.shippingClass ?? "") === (expected.shippingClass ?? "") &&
+  ["weight", "length", "width", "height"].every(
+    (field) => (doc[field] ?? "") === (expected[field] ?? ""),
+  ) &&
   isDeepStrictEqual(
     productMediaPaths(doc.image, doc.galleryImages),
     productMediaPaths(expected.image, expected.galleryImages),
@@ -47,11 +52,6 @@ const productExtras = [
   "downloadLimit",
   "downloadExpiryDays",
   "groupedProducts",
-  "shippingClass",
-  "length",
-  "width",
-  "height",
-  "weight",
   "externalCurrency",
   "externalSalePriceCents",
   "externalSaleStartsOn",
@@ -64,11 +64,6 @@ const variantExtras = [
   "costOverrideEnabled",
   "costCents",
   "additionalCurrencyPrices",
-  "shippingClass",
-  "length",
-  "width",
-  "height",
-  "weight",
 ];
 
 /** Compare a protected, host-observed snapshot with the bounded import projection. */
@@ -180,7 +175,47 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     observed.set(row.sourceId, row);
     targetIds.add(row.productId);
   }
-  for (const product of plan.request.products) {
+  const shippingBindings = plan.request.products
+    .flatMap((product) => [
+      product.shippingClass,
+      ...product.variants.map((variant) => variant.shippingClass),
+    ])
+    .filter(Boolean);
+  if (shippingBindings.length) {
+    const rows = targets.shippingClasses;
+    if (!Array.isArray(rows) || rows.length > 5000 || !unique(rows, "id")) {
+      block("invalid_shipping_class_observation");
+    } else {
+      const observed = new Map(rows.map((row) => [row.id, row]));
+      for (const binding of shippingBindings) {
+        const row = observed.get(binding.id);
+        if (row?.published !== true || row.name !== binding.name) {
+          block("shipping_class_mismatch");
+        }
+      }
+    }
+  }
+  const normalize = (entry) => {
+    const normalized = entry;
+    if (!entry.measurements) {
+      return normalized;
+    }
+    const measurements = normalizeProductMeasurements(
+      entry.measurements,
+      plan.request.measurementUnits ?? {},
+      targets.measurementUnits ?? {},
+    );
+    if (!measurements) {
+      return null;
+    }
+    return { ...normalized, measurements };
+  };
+  for (const sourceProduct of plan.request.products) {
+    const product = normalize(sourceProduct);
+    if (!product) {
+      block("measurement_units_unverified");
+      continue;
+    }
     report.counts.products++;
     report.counts.variants += product.variants.length;
     const row = observed.get(product.sourceId);
@@ -240,7 +275,12 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     if (variants.size !== product.variants.length) {
       block("variant_set_mismatch");
     }
-    for (const variant of product.variants) {
+    for (const sourceVariant of product.variants) {
+      const variant = normalize(sourceVariant);
+      if (!variant) {
+        block("measurement_units_unverified");
+        continue;
+      }
       const actual = variants.get(variant.sourceId);
       const variantId = variableCatalogImportedId(options.sourceKey, "variant", variant.sourceId);
       if (

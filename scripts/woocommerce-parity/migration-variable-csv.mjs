@@ -50,7 +50,6 @@ const neutral = new Map([
   ["cross-sells", new Set([""])],
   ["external url", new Set([""])],
   ["button text", new Set([""])],
-  ["shipping class", new Set([""])],
   ["download limit", new Set(["", "-1"])],
   ["download expiry days", new Set(["", "-1"])],
 ]);
@@ -261,6 +260,7 @@ export function planWooVariableCsv({
   imageMappings,
   categoryMappings,
   tagMappings,
+  shippingClassMappings,
 }) {
   const media = productMediaMappings({ imageMappings });
   const byUrl = new Map([...media.values()].map((entry) => [entry.sourceUrl, entry]));
@@ -301,6 +301,7 @@ export function planWooVariableCsv({
     reject("invalid_headers");
   }
   const columns = new Map();
+  const measurements = new Map();
   const allowedNeutral = new Map(neutral);
   for (const name of headers) {
     const match = attributeHeader.exec(name);
@@ -309,10 +310,18 @@ export function planWooVariableCsv({
       fields.set(match[2], name);
       columns.set(Number(match[1]), fields);
     } else if (/^(weight|length|width|height) \((kg|g|lbs|oz|cm|mm|in|m|yd)\)$/.test(name)) {
-      allowedNeutral.set(name, new Set([""]));
+      const [, field, unit] = /^(weight|length|width|height) \((kg|g|lbs|oz|cm|mm|in|m|yd)\)$/.exec(
+        name,
+      );
+      const valid = field === "weight" ? ["kg", "g", "lbs", "oz"] : ["cm", "mm", "in", "m", "yd"];
+      if (!valid.includes(unit) || measurements.has(field)) {
+        reject("measurement_units");
+      }
+      measurements.set(field, { name, unit });
     } else if (quantityHeaders.has(name) && options.includeQuantityRules === true) {
       continue;
     } else if (
+      name !== "shipping class" &&
       name !== "images" &&
       name !== "categories" &&
       name !== "tags" &&
@@ -324,6 +333,40 @@ export function planWooVariableCsv({
       reject("unsupported_header");
     }
   }
+  const axes = ["length", "width", "height"];
+  const dimensionUnits = new Set(
+    axes.flatMap((axis) => (measurements.has(axis) ? [measurements.get(axis).unit] : [])),
+  );
+  if (
+    dimensionUnits.size > 1 ||
+    (dimensionUnits.size && axes.some((axis) => !measurements.has(axis)))
+  ) {
+    reject("measurement_units");
+  }
+  const shippingFields = (row) => {
+    if (!row.has("shipping class")) {
+      return {};
+    }
+    const slug = row.get("shipping class");
+    if (!slug) {
+      return { shipping_class: "", shipping_class_id: 0 };
+    }
+    const matches = (shippingClassMappings ?? []).filter((entry) => entry.sourceSlug === slug);
+    if (matches.length !== 1) {
+      reject("unmapped_shipping_class");
+    }
+    return { shipping_class: slug, shipping_class_id: matches[0].sourceId };
+  };
+  const measurementFields = (row) => ({
+    ...(measurements.has("weight") ? { weight: row.get(measurements.get("weight").name) } : null),
+    ...(dimensionUnits.size
+      ? {
+          dimensions: Object.fromEntries(
+            axes.map((axis) => [axis, row.get(measurements.get(axis).name)]),
+          ),
+        }
+      : null),
+  });
   if (
     !columns.size ||
     [...columns.values()].some((fields) =>
@@ -448,6 +491,8 @@ export function planWooVariableCsv({
       reject("stock");
     }
     const common = {
+      ...measurementFields(row),
+      ...shippingFields(row),
       ...(row.has("images") ? { images: csvImages(row.get("images")) } : null),
       ...(row.has("categories")
         ? { categories: taxonomy(row.get("categories"), categoryMappings, true) }
@@ -561,6 +606,8 @@ export function planWooVariableCsv({
       sourceVariations.push({
         parentId: parent.id,
         data: {
+          ...measurementFields(data),
+          ...shippingFields(data),
           id: child.id,
           ...(images ? { image: images[0] ?? null } : null),
           sku: data.get("sku"),
@@ -592,9 +639,12 @@ export function planWooVariableCsv({
     {
       woocommerceVersion: options.woocommerceVersion,
       currencyDecimals: { [options.currency]: options.currencyDecimals },
+      ...(measurements.has("weight") ? { weightUnit: measurements.get("weight").unit } : null),
+      ...(dimensionUnits.size ? { dimensionUnit: [...dimensionUnits][0] } : null),
       imageMappings,
       categoryMappings,
       tagMappings,
+      shippingClassMappings,
       products,
       variations: sourceVariations,
     },

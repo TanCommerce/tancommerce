@@ -862,3 +862,95 @@ it("requires published taxonomy with the reviewed category ancestry and tag name
     409,
   );
 });
+
+it("converts reviewed variable measurements to store units and detects changed retries", async () => {
+  await attributes();
+  for (const [name, unit] of [
+    ["tancommerceSaveWeightUnitSettings", "kg"],
+    ["tancommerceSaveDimensionUnitSettings", "cm"],
+  ]) {
+    const response = await op(name, {
+      token: staff,
+      method: "POST",
+      input: { unit, expectedVersion: "0" },
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+  }
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    measurements: { weight: "2", length: "1", width: "", height: "2" },
+    variants: input.products[0].variants.map((variant) => ({
+      ...variant,
+      measurements: { weight: "2", length: "1", width: "", height: "2" },
+    })),
+  };
+  const request = {
+    ...input,
+    products: [product],
+    measurementUnits: { weight: "lbs", dimension: "in" },
+    apply: true,
+  };
+  expect((await importCatalog({ ...request, measurementUnits: {} })).status).not.toBe(200);
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  for (const [collection, id] of [
+    ["product", mapping.productId],
+    ["product_variant", mapping.variants[0].variantId],
+  ]) {
+    expect((await storage.getDocument(collection, id))?.doc).toMatchObject({
+      weight: "0.907185",
+      length: "2.54",
+      width: "",
+      height: "5.08",
+    });
+  }
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (await importCatalog({ ...request, products: [{ ...product, measurements: { weight: "3" } }] }))
+      .status,
+  ).toBe(409);
+});
+
+it("validates published shipping classes for variable products and variants", async () => {
+  await attributes();
+  await commitDocument("shipping_class", "bulky", { name: "Bulky", published: true });
+  await commitDocument("shipping_class", "hidden", { name: "Hidden", published: false });
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    shippingClass: { id: "bulky", name: "Bulky" },
+    variants: input.products[0].variants.map((variant, index) => ({
+      ...variant,
+      shippingClass: index === 0 ? { id: "bulky", name: "Bulky" } : null,
+    })),
+  };
+  const request = { ...input, products: [product], apply: true };
+  for (const shippingClass of [
+    { id: "hidden", name: "Hidden" },
+    { id: "bulky", name: "Wrong" },
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, shippingClass }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc.shippingClass).toBe(
+    "bulky",
+  );
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc
+      .shippingClass,
+  ).toBe("bulky");
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[1].variantId))?.doc
+      .shippingClass ?? "",
+  ).toBe("");
+  expect((await importCatalog(request)).status).toBe(200);
+});

@@ -508,3 +508,45 @@ void test("maps CSV taxonomy only through reviewed source paths and names", asyn
   input.categoryMappings[0].sourcePath = ["Other", "Shirts"];
   assert.throws(() => planWooVariableCsv(input), /unmapped_taxonomy/);
 });
+
+void test("maps unit-bearing variable CSV measurements and rejects mixed units", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        ...(i === 0
+          ? ["Weight (lbs)", "Length (in)", "Width (in)", "Height (in)"]
+          : ["2", "3", "", "1"]),
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.measurementUnits, { weight: "lbs", dimension: "in" });
+  assert.deepEqual(plan.request.products[0].variants[0].measurements, {
+    weight: "2",
+    length: "3",
+    width: "",
+    height: "1",
+  });
+  input.csv = input.csv.replace("Width (in)", "Width (cm)");
+  assert.throws(() => planWooVariableCsv(input), /measurement_units/);
+});
+
+void test("maps exact shipping class slugs in variable CSV", async () => {
+  const input = await fixture();
+  input.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) => encode([...cells, i === 0 ? "Shipping class" : i === 1 ? "bulky" : ""]))
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  input.csv = input.csv.replace("bulky", "unknown");
+  assert.throws(() => planWooVariableCsv(input), /unmapped_shipping_class/);
+});
