@@ -244,7 +244,7 @@ function exportLinkedSkus(
         title: doc.title,
         field,
         reason:
-          "A linked product lacks a unique, representable simple-product SKU. The entire field was omitted.",
+          "A linked product lacks a unique, representable simple or published variable parent SKU. The entire field was omitted.",
       });
       return "";
     }
@@ -275,11 +275,21 @@ function nonVariantProductRow(input: {
   tags: Map<string, string>;
   shippingClasses: Map<string, string>;
   linkSkus: Map<string, string>;
+  recommendationSkus: Map<string, string>;
   weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
   dimensionUnit: Awaited<ReturnType<typeof loadStoreDimensionUnit>>;
 }): { row: Record<string, string>; omissions: Array<CsvOmission> } {
-  const { product, doc, categories, tags, shippingClasses, linkSkus, weightUnit, dimensionUnit } =
-    input;
+  const {
+    product,
+    doc,
+    categories,
+    tags,
+    shippingClasses,
+    linkSkus,
+    recommendationSkus,
+    weightUnit,
+    dimensionUnit,
+  } = input;
   const isExternal = doc.productType === "external";
   const fields = externalCsvFields.parse(isExternal ? doc : {});
   const url = safeExternalUrl(fields.externalUrl);
@@ -344,7 +354,7 @@ function nonVariantProductRow(input: {
       reason: "Private asset IDs cannot be exported as WooCommerce download URLs.",
     });
   }
-  const links = exportLinkedSkus(product.id, doc, linkSkus, omissions);
+  const links = exportLinkedSkus(product.id, doc, recommendationSkus, omissions);
   const dimensions = resolveProductDimensions(doc, {});
   const row: Record<string, string> = {
     Type: isExternal ? "external" : "grouped",
@@ -432,6 +442,7 @@ function productRow(input: {
   tags: Map<string, string>;
   shippingClasses: Map<string, string>;
   linkSkus: Map<string, string>;
+  recommendationSkus: Map<string, string>;
   weightUnit: Awaited<ReturnType<typeof loadStoreWeightUnit>>;
   dimensionUnit: Awaited<ReturnType<typeof loadStoreDimensionUnit>>;
 }): { row: Record<string, string>; omissions: Array<CsvOmission> } {
@@ -443,7 +454,7 @@ function productRow(input: {
     categories,
     tags,
     shippingClasses,
-    linkSkus,
+    recommendationSkus,
     weightUnit,
     dimensionUnit,
   } = input;
@@ -526,7 +537,7 @@ function productRow(input: {
       reason: "Private TanCommerce asset IDs cannot be exported as WooCommerce download URLs.",
     });
   }
-  const { upsells, crossSells } = exportLinkedSkus(product.id, doc, linkSkus, omissions);
+  const { upsells, crossSells } = exportLinkedSkus(product.id, doc, recommendationSkus, omissions);
   const type = ["simple", ...(doc.virtual || variantDoc.virtual ? ["virtual"] : [])].join(", ");
   return {
     row: {
@@ -856,6 +867,23 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
           }
         }
 
+        const recommendationSkus = new Map(linkSkus);
+        for (const product of allProducts) {
+          const sku = product.doc.sku;
+          if (
+            product.doc.productType === "variable" &&
+            product.doc.published === true &&
+            typeof sku === "string" &&
+            sku === sku.trim() &&
+            sku.length > 0 &&
+            !/[\\,\r\n]/.test(sku) &&
+            !/^id:/i.test(sku) &&
+            !/^[=+\-@]/.test(sku) &&
+            skuCounts.get(sku) === 1
+          ) {
+            recommendationSkus.set(product.id, sku);
+          }
+        }
         const rows: Array<{ productId: string; title: string; row: Record<string, string> }> = [];
         const unsupported: Array<CsvUnsupportedProduct> = [];
         const omissions: Array<CsvOmission> = [];
@@ -890,6 +918,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
                 tags,
                 shippingClasses,
                 linkSkus,
+                recommendationSkus,
                 weightUnit,
                 dimensionUnit,
               });
@@ -939,6 +968,7 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               tags,
               shippingClasses,
               linkSkus,
+              recommendationSkus,
               weightUnit,
               dimensionUnit,
             });

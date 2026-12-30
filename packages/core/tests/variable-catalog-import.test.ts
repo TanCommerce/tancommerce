@@ -1017,3 +1017,49 @@ it("retries an explicitly empty recommendation inventory without creating revisi
     (await (await getStorage()).getDocument("product", mappings[0].productId))?.doc._revision,
   ).toBe(1);
 });
+
+it("links to a reviewed published simple product only when its SKU and identity match", async () => {
+  await attributes();
+  await commitDocument("product", "simple-target", {
+    title: "Simple",
+    slug: "simple",
+    productType: "simple",
+    published: true,
+  });
+  await commitDocument("product_variant", "simple-variant", {
+    product: "simple-target",
+    sku: "SIMPLE",
+    published: true,
+    currency: "USD",
+    priceCents: 100,
+  });
+  const input = fixture();
+  const request = {
+    ...input,
+    linkedProducts: [{ sourceId: 30, productId: "simple-target", sku: "SIMPLE" }],
+    products: [{ ...input.products[0], upsellSourceIds: [30] }],
+    apply: true,
+  };
+  for (const linkedProducts of [
+    [{ sourceId: 30, productId: "missing", sku: "SIMPLE" }],
+    [{ sourceId: 30, productId: "simple-target", sku: "WRONG" }],
+    [{ sourceId: 10, productId: "simple-target", sku: "SIMPLE" }],
+  ]) {
+    expect((await importCatalog({ ...request, linkedProducts })).status).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const { mappings } = responseSchema.parse(await applied.json()).result;
+  expect(
+    (await (await getStorage()).getDocument("product", mappings[0].productId))?.doc.upsells,
+  ).toEqual(["simple-target"]);
+  expect((await importCatalog(request)).status).toBe(200);
+  await commitDocument("product_variant", "unexpected-simple-variant", {
+    product: "simple-target",
+    sku: "OTHER-SIMPLE",
+    published: true,
+    currency: "USD",
+    priceCents: 100,
+  });
+  expect((await importCatalog(request)).status).toBe(409);
+});

@@ -124,3 +124,42 @@ it("imports ordered linked SKUs atomically, including forward references and exp
     crossSells: [second?.id],
   });
 }, 30_000);
+
+it("links simple products to published variable parents by parent SKU only", async () => {
+  await commitDocument("product", "variable-parent", {
+    title: "Variable",
+    sku: "PARENT-SKU",
+    productType: "variable",
+    published: true,
+  });
+  await commitDocument("product_variant", "variable-child", {
+    product: "variable-parent",
+    sku: "CHILD-SKU",
+    currency: "USD",
+    priceCents: 100,
+    published: true,
+  });
+  const headers =
+    "Type,SKU,Name,Published,Regular price,TanCommerce currency,Upsells,Cross-sells\n";
+  const request = (sku: string) => ({
+    token: staff,
+    method: "POST" as const,
+    input: { csv: headers + `simple,SOURCE,Source,1,10,USD,${sku},PARENT-SKU\n` },
+  });
+  const invalid = await op("tancommercePreviewProductsCsvImport", request("CHILD-SKU"));
+  expect(await invalid.json()).toMatchObject({ result: { status: "invalid" } });
+  const applied = await op("tancommerceImportProductsCsv", request("PARENT-SKU"));
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const rows = (
+    await (await getStorage()).queryDocuments({ collections: ["product"], publishedOnly: false })
+  ).items;
+  expect(rows.find((row) => row.doc.title === "Source")?.doc).toMatchObject({
+    upsells: ["variable-parent"],
+    crossSells: ["variable-parent"],
+  });
+  const exported = await op("tancommerceExportProductsCsv", { token: staff });
+  expect(exported.status, await exported.clone().text()).toBe(200);
+  expect(await exported.json()).toMatchObject({
+    result: { csv: expect.stringContaining("PARENT-SKU"), omissions: [] },
+  });
+});
