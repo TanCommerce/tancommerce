@@ -573,10 +573,16 @@ export type MarketplacePrivateNotesConfig = {
     session: CmsSession;
     request: Request;
     transaction: StorageOps;
-    action: "read" | "create" | "edit" | "delete" | "solve";
+    action: "read" | "create" | "edit" | "delete" | "solve" | "migrate";
     targetType: "seller" | "product";
     targetId: string;
   }) => boolean | Promise<boolean>;
+  /** Read and clear the host's legacy vendor Notes field in the supplied transaction.
+   * Return null when there is no legacy note. Never return a value from client input. */
+  consumeLegacyVendorNote?: (input: {
+    transaction: StorageOps;
+    targetId: string;
+  }) => string | null | Promise<string | null>;
 };
 
 /** Staff-scoped access and retention policy for the private marketplace audit ledger. */

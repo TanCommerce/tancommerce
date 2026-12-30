@@ -16,6 +16,7 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
     async ({ session, targetId }: Parameters<MarketplacePrivateNotesConfig["authorize"]>[0]) =>
       session.user?.id === "staff" && ["seller-a", "product-a"].includes(targetId),
   );
+  const consumeLegacyVendorNote = vi.fn(() => "Legacy vendor note");
   defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
     blockTypes: [],
     storage: createPostgresStorage({ pool }),
@@ -24,7 +25,7 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
       tancommerce({
         definition,
         resolveCartOwner: () => null,
-        marketplacePrivateNotes: { marketplaceId: "market-a", authorize },
+        marketplacePrivateNotes: { marketplaceId: "market-a", authorize, consumeLegacyVendorNote },
       }),
     ],
     auth: {
@@ -79,6 +80,27 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
     expect(
       (await call("tancommerceListMarketplacePrivateNotes", target, "GET", "")).status,
     ).not.toBe(200);
+    expect(
+      (await call("tancommerceMigrateMarketplaceVendorNote", { targetId: "seller-b" }, "POST"))
+        .status,
+    ).not.toBe(200);
+    const migration = await call(
+      "tancommerceMigrateMarketplaceVendorNote",
+      { targetId: "seller-a" },
+      "POST",
+    );
+    expect(await migration.json()).toMatchObject({ result: { outcome: "migrated" } });
+    const replay = await call(
+      "tancommerceMigrateMarketplaceVendorNote",
+      { targetId: "seller-a" },
+      "POST",
+    );
+    expect(await replay.json()).toMatchObject({ result: { outcome: "already_migrated" } });
+    expect(consumeLegacyVendorNote).toHaveBeenCalledTimes(1);
+    const migrated = await call("tancommerceListMarketplacePrivateNotes", target, "GET");
+    expect(await migrated.json()).toMatchObject({
+      result: { notes: [{ source: "migrated", body: "Legacy vendor note" }] },
+    });
     const note = await result(
       await call("tancommerceCreateMarketplacePrivateNote", create, "POST"),
     );

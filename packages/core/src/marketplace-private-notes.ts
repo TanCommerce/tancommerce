@@ -29,6 +29,7 @@ const storedNote = z
     kind: z.enum(["note", "flag"]),
     state: z.enum(["note", "open", "solved"]),
     body,
+    source: z.literal("migrated").optional(),
     authorId: identity,
     authorName: z.string().min(1).max(256),
     at: z.int().nonnegative(),
@@ -44,11 +45,13 @@ const storedNote = z
         note.solvedAt === undefined &&
         note.solvedBy === undefined &&
         note.resolution === undefined
-      : note.state === "open"
-        ? note.solvedAt === undefined &&
-          note.solvedBy === undefined &&
-          note.resolution === undefined
-        : note.state === "solved" && note.solvedAt !== undefined && note.solvedBy !== undefined,
+      : note.source !== undefined
+        ? false
+        : note.state === "open"
+          ? note.solvedAt === undefined &&
+            note.solvedBy === undefined &&
+            note.resolution === undefined
+          : note.state === "solved" && note.solvedAt !== undefined && note.solvedBy !== undefined,
   );
 type Note = z.infer<typeof storedNote>;
 
@@ -308,6 +311,81 @@ export function marketplacePrivateNoteOps(config: MarketplacePrivateNotesConfig)
           });
           await audit(tx, config, note, id, 1, actor.id, "created", at);
           return view(id, 1, note);
+        });
+      },
+    }),
+    defineOp({
+      name: "tancommerceMigrateMarketplaceVendorNote",
+      method: "POST",
+      access: "public",
+      description: "Move the host's legacy vendor note into the private timeline.",
+      input: z.strictObject({ targetId: identity }),
+      async run(input, ctx) {
+        if (!config.consumeLegacyVendorNote) {
+          throw new CmsError("Legacy vendor note migration is not configured.", "NOT_CONFIGURED");
+        }
+        const consume = config.consumeLegacyVendorNote;
+        const { getCheckoutStorage } = await import("./checkout-store.ts");
+        return (await getCheckoutStorage()).transaction(async (tx) => {
+          const scope = { targetType: "seller" as const, targetId: input.targetId };
+          const actor = await authorize(config, ctx, tx, "migrate", scope);
+          await lock(tx);
+          const id =
+            "note-" +
+            createHash("sha256")
+              .update(JSON.stringify([config.marketplaceId, "legacy-vendor-note", input.targetId]))
+              .digest("hex");
+          const existing = await tx.getDocument(collection, id);
+          if (existing) {
+            const prior = storedNote.parse(existing.doc.note);
+            if (
+              existing.deletedAt ||
+              prior.marketplaceId !== config.marketplaceId ||
+              prior.targetType !== "seller" ||
+              prior.targetId !== input.targetId ||
+              prior.source !== "migrated"
+            ) {
+              throw new CmsError("Legacy vendor note scope is inconsistent.", "CONFLICT");
+            }
+            return { outcome: "already_migrated" as const };
+          }
+          const auditId =
+            "audit-" +
+            createHash("sha256")
+              .update(JSON.stringify([config.marketplaceId, `note:${id}:1:created`]))
+              .digest("hex");
+          if (await tx.getDocument(marketplaceAuditCollection.name, auditId)) {
+            return { outcome: "already_migrated" as const };
+          }
+          const legacy = await consume({ transaction: tx, targetId: input.targetId });
+          if (legacy === null || !legacy.trim()) {
+            return { outcome: "no_legacy_note" as const };
+          }
+          const at = Date.now();
+          const note = storedNote.parse({
+            marketplaceId: config.marketplaceId,
+            ...scope,
+            kind: "note",
+            state: "note",
+            body: body.parse(legacy),
+            source: "migrated",
+            authorId: actor.id,
+            authorName: actor.name,
+            at,
+            changedAt: at,
+            changedBy: actor.id,
+          });
+          await putTransactionalDocument({
+            tx,
+            collection,
+            id,
+            title: input.targetId,
+            existing: null,
+            expectedRevision: 0,
+            document: document(note),
+          });
+          await audit(tx, config, note, id, 1, actor.id, "created", at);
+          return { outcome: "migrated" as const };
         });
       },
     }),
