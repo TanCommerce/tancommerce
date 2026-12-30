@@ -45,6 +45,10 @@ identify target records.
 
 ## Shipping classes
 
+The [WooCommerce REST v3 product reference](https://woocommerce.github.io/woocommerce-rest-api-docs/v3.html#product-properties)
+and [11.4.1 product REST controller](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/rest-api/Controllers/Version3/class-wc-rest-products-controller.php)
+describe the source shipping-class fields.
+
 For snapshots with shipping-class references, provide `shipping_class_id` and
 `shipping_class` for each product. A zero ID with an empty slug represents no
 class. Map each nonzero ID to an existing published TanCommerce shipping class
