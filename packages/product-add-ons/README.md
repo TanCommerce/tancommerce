@@ -160,3 +160,18 @@ attachments with private, no-store caching and nosniff headers.
 The host owns request limits, scanning, storage lifecycle and authorization.
 See the [parity evidence](../../docs/woocommerce-parity/m14-product-add-ons.md)
 for the workspace starter integration and verification limits.
+
+## Applying reviewed WooCommerce groups
+
+The server plugin can opt into `productAddOnsCms({ authorizeImport })`. Supply a
+host callback that checks the staff session, destination product ownership and
+approved source mapping using the supplied transaction. Without the callback,
+the import operations are unavailable.
+
+Preview up to 25 disabled product groups with
+`tancommercePreviewWooAddOnImport`, then submit the same groups and returned
+`previewToken` to `tancommerceImportWooAddOns`. Both calls require CMS staff
+collection access. The import rechecks permissions and existing groups, creates
+private disabled groups, and leaves identical groups unchanged. Conflicts
+prevent the batch. Review and enable the groups in the CMS after import.
+Atomic storage and collection locks are required.

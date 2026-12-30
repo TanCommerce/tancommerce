@@ -279,3 +279,29 @@ all group output. Resolve global groups separately and verify destination produc
 IDs, existing groups and exclusion settings before saving. Variation-specific
 metadata and clipboard formats are outside this preview. Protect the manifest,
 CSV and output as merchant data.
+
+## Applying reviewed product groups
+
+Hosts can opt into `productAddOnsCms({ authorizeImport })`. The callback receives
+the CMS session, storage transaction, destination product ID and group ID. It
+must verify the destination belongs to the staff member's store and that the
+source-to-destination mapping is approved. Deny access when the mapping or
+ownership cannot be established. The operation also requires a CMS admin or
+editor session with collection read and create access.
+
+Send up to 25 groups from the CSV preview to `tancommercePreviewWooAddOnImport`.
+After reviewing the group contents and the returned counts, send the same groups
+and `previewToken` to `tancommerceImportWooAddOns`. Both operations recheck
+authorization and current state. The token binds the reviewed contents and does
+not replace authorization. Each batch creates disabled, private groups only.
+Existing identical groups are left unchanged. A different group for the same
+product or a changed group with the same ID blocks the batch. Review and enable
+each group through the CMS after resolving global rules and verifying prices.
+The operation requires atomic storage and collection locks.
+
+After building, run `pnpm --dir packages/starter run woo-addon-import:verify-host`.
+The built CMS/PGlite check verifies staff denial, preview, creation of a private
+disabled group and an unchanged replay. Integration tests also cover denied
+product mappings, changed contents, duplicate targets and rejected batches.
+A deployed host must verify its own authorization callback and licensed source
+exports before cutover.
