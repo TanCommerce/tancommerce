@@ -102,3 +102,36 @@ can be retried safely. The preview does not lock the target against changes.
 The CLI integration test covers class mapping changes, staff denial,
 confirmation and repeat imports. Shipping extensions and custom methods are
 outside this transfer. JSON inputs and responses are limited to 1 MiB.
+
+## Tax and coupon setup CLI
+
+The staff command also supports additional tax classes, WooCommerce tax-rate
+CSV and the two-setting coupon policy blueprint. Use the same environment
+variables and private file handling described above.
+
+```sh
+tancommerce tax-classes export classes.json
+tancommerce tax-classes preview classes.json classes-preview.json
+tancommerce tax-classes apply classes.json classes-preview.json --confirm
+tancommerce tax-rates export rates.csv
+tancommerce tax-rates preview rates.csv rates-preview.json
+tancommerce tax-rates apply rates.csv rates-preview.json --confirm
+tancommerce coupon-setup export coupons.json
+tancommerce coupon-setup preview coupons.json coupons-preview.json
+tancommerce coupon-setup apply coupons.json coupons-preview.json --confirm
+```
+
+Import classes before rates that reference them. Class imports append missing
+classes and reject conflicts. Rate imports use the CMS's retry-safe CSV
+identity for the exact file contents. A changed CSV is a new import and can
+create additional rates. Review existing rates before applying. CSV preview
+validates against the current target classes and apply validates again.
+The coupon preview includes the current policy and target revisions. A changed
+target rejects apply until a new preview is reviewed. All receipts bind the
+input and target origin. These commands do not transfer tax policy through
+the class or rate files, individual coupons, payment secrets or host settings.
+
+The [local CMS CLI test](../../packages/core/tests/store-setup-cli.test.mjs)
+covers staff access, confirmation, class and rate retries, invalid CSV,
+changed input and stale coupon revisions. Independent host and released
+artifact checks remain open.

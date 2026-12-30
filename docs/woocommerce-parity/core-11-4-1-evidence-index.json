@@ -1435,8 +1435,13 @@
       "acceptance": "Authorized operator exports/imports supported configuration; secrets/private data are excluded/redacted; invalid import is reported without partial corruption. Exact tool/API and migration scope need review.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-coupon-setup-blueprint.md"],
-      "remainingGaps": "Authorized atomic export/import covers coupon policy only. Full store configuration, CLI integration, recovery tooling and released-host verification remain open.",
+      "evidenceFiles": [
+        "m15-coupon-setup-blueprint.md",
+        "m15-store-setup-transfer.md",
+        "m15-tax-class-transfer.md",
+        "m15-shipping-setup-transfer.md"
+      ],
+      "remainingGaps": "Staff CLI locally covers bounded store, shipping, tax class, tax-rate CSV and coupon policy transfers. Full store configuration, broader recovery tooling and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
