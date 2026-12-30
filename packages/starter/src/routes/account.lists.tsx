@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useState } from "react";
@@ -24,6 +24,10 @@ const listSchema = z.object({
     .optional(),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
+  const { storefrontShopperListsEnabled } = await import("../shopper-list-settings.server.ts");
+  if (!storefrontShopperListsEnabled()) {
+    return { status: "disabled" as const, lists: [] };
+  }
   const request = getRequest();
   try {
     const identity = await getShopperIdentity(request);
@@ -46,7 +50,14 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
 
 export const Route = createFileRoute("/account/lists")({
   validateSearch: z.object({ product: z.string().min(1).max(200).optional() }),
-  loader: () => load(),
+  loader: async () => {
+    const result = await load();
+    if (result.status === "disabled") {
+      // oxlint-disable-next-line typescript/only-throw-error -- Router uses this signal for 404s.
+      throw notFound();
+    }
+    return result;
+  },
   headers: () => privateHeaders,
   head: () => ({
     meta: [{ title: "Saved products · TanCommerce" }, { name: "referrer", content: "no-referrer" }],
