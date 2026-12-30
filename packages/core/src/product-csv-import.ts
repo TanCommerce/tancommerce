@@ -1,3 +1,4 @@
+import { parseProductMediaCsv } from "./product-media.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { normalizeProductCustomsField, productCustomsCsvColumns } from "./product-customs.ts";
 import type { ProductCustomsField } from "./product-customs.ts";
@@ -27,6 +28,7 @@ export type ProductCsvImportRow = Readonly<{
   externalUrl?: string;
   externalButtonText?: string;
   groupedProducts?: ReadonlyArray<string>;
+  images?: ReadonlyArray<string>;
   name: string;
   slug?: string;
   mpn: string;
@@ -174,7 +176,6 @@ const SUPPORTED_FIELDS = new Set([
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
-  "Images",
   "Parent",
   "Commodity code (HS code)",
   "Country of origin",
@@ -1023,6 +1024,15 @@ export function parseProductCsvImport(
       }
       return links;
     }
+    const images = values.has("Images") ? parseProductMediaCsv(get("Images")) : undefined;
+    if (images === null) {
+      errors.push({
+        row: record.row,
+        field: "Images",
+        message:
+          "Use up to 100 distinct public CMS media paths. Import external images into the host media library first.",
+      });
+    }
     const groupedProducts = linkSkus("Grouped products");
     if (groupedProducts?.length && !grouped) {
       errors.push({
@@ -1102,6 +1112,7 @@ export function parseProductCsvImport(
         productType: productType.type,
         ...(external ? { externalPriceEnabled: hasExternalPrice } : null),
         ...(grouped && groupedProducts !== undefined ? { groupedProducts } : null),
+        ...(images ? { images } : null),
         ...(external && values.has("External URL") ? { externalUrl: externalUrl ?? "" } : null),
         ...(external && values.has("Button text") ? { externalButtonText } : null),
         name,

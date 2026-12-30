@@ -687,6 +687,10 @@ function mergeExistingProduct(
   if (present.has("Tags")) {
     doc.tags = tagIds;
   }
+  if (present.has("Images") && row.images) {
+    doc.image = row.images[0] ?? "";
+    doc.galleryImages = row.images.slice(1).map((image) => ({ image }));
+  }
   if (present.has("Shipping class")) {
     if (classId) {
       doc.shippingClass = classId;
@@ -809,6 +813,12 @@ function newProduct(
     categories,
     tags,
     brands: [],
+    ...(row.images
+      ? {
+          image: row.images[0] ?? "",
+          galleryImages: row.images.slice(1).map((image) => ({ image })),
+        }
+      : null),
     reviewsEnabled: row.reviewsEnabled ?? true,
     soldIndividually: row.soldIndividually ?? false,
     virtual: row.virtual,
