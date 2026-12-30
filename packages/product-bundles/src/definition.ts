@@ -7,6 +7,7 @@ export function parseProductBundleDocument(doc: {
   currency?: JsonValue;
   baseAmount?: JsonValue;
   layout?: JsonValue;
+  cartEditing?: JsonValue;
   minItems?: JsonValue;
   maxItems?: JsonValue;
   shipping?: JsonValue;
@@ -15,6 +16,9 @@ export function parseProductBundleDocument(doc: {
   return productBundleSchema.parse({
     currency: doc.currency,
     baseAmount: doc.baseAmount,
+    ...(doc.cartEditing !== undefined && doc.cartEditing !== null
+      ? { cartEditing: doc.cartEditing }
+      : null),
     ...(doc.layout !== undefined && doc.layout !== null && doc.layout !== ""
       ? { layout: doc.layout }
       : null),
@@ -72,6 +76,12 @@ export const productBundleCollection = defineCollection({
       label: "Maximum combined items",
       type: "number",
       description: "Use 0 for no combined maximum.",
+    },
+    {
+      name: "cartEditing",
+      label: "Allow editing in cart",
+      type: "boolean",
+      defaultValue: false,
     },
     {
       name: "layout",

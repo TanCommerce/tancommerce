@@ -6,6 +6,7 @@ export const bundleLineConfigurationSchema = z.strictObject({
   quantity: z.int().min(1).max(1000),
   selection: productBundleSelectionSchema,
   key: z.string().min(1).max(80),
+  editable: z.literal(true).optional(),
 });
 
 /** Describe the stored bundle identity for authorized staff without reading live settings. */
