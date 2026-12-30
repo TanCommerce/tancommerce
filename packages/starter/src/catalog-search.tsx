@@ -99,6 +99,7 @@ export function CatalogSearch({
   const clearSearch = query ? `/?${query}#shop` : "/#shop";
   return (
     <form
+      key={JSON.stringify([search, query, filters])}
       className="shop-search"
       action="/#shop"
       method="get"

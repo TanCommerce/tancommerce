@@ -37,6 +37,7 @@ export function CollectionFilters({
   });
   return (
     <form
+      key={JSON.stringify(search)}
       action={`/collections#${collection}`}
       method="get"
       onSubmit={(event) => {

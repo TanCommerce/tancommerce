@@ -7,6 +7,13 @@ import { parseStoreSearch, stringifyStoreSearch } from "../src/store-search.ts";
 
 afterEach(cleanup);
 
+it("updates filter inputs when navigation restores a previous search", () => {
+  const { rerender } = render(createElement(CatalogSearch, { search: "mug" }));
+  fireEvent.change(screen.getByLabelText("Search products"), { target: { value: "unsaved" } });
+  rerender(createElement(CatalogSearch, { search: "plate" }));
+  expect(screen.getByLabelText<HTMLInputElement>("Search products").value).toBe("plate");
+});
+
 it("preserves repeated filters when navigating and sharing the catalog URL", () => {
   const search = {
     categoryIds: ["001", "two"],
