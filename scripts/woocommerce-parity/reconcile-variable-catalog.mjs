@@ -21,6 +21,9 @@ const matches = (doc, expected) =>
     productMediaPaths(doc.image, doc.galleryImages),
     productMediaPaths(expected.image, expected.galleryImages),
   ) &&
+  (!("attributeTerms" in expected) ||
+    (isDeepStrictEqual(doc.categories ?? [], expected.categories ?? []) &&
+      isDeepStrictEqual(doc.tags ?? [], expected.tags ?? []))) &&
   Object.entries(expected).every(([key, value]) => isDeepStrictEqual(doc[key], value));
 const empty = (value) =>
   value === undefined ||
@@ -31,8 +34,6 @@ const empty = (value) =>
   (Array.isArray(value) && value.length === 0);
 
 const productExtras = [
-  "categories",
-  "tags",
   "brands",
   "upsells",
   "crossSells",
@@ -133,6 +134,34 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
   }
   if (attributes.size !== expectedAttributes.size || terms.size !== expectedTerms.size) {
     block("extra_attribute_observation");
+  }
+  for (const kind of ["categories", "tags"]) {
+    const bindings = plan.request.products.flatMap((product) => product[kind] ?? []);
+    if (!bindings.length) {
+      continue;
+    }
+    const rows = targets[kind];
+    if (!Array.isArray(rows) || rows.length > 5000 || !unique(rows, "id")) {
+      block("invalid_" + kind + "_observation");
+      continue;
+    }
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    for (const { id, path } of bindings) {
+      let current = id;
+      const seen = new Set();
+      for (let index = path.length - 1; index >= 0; index--) {
+        const row = byId.get(current);
+        if (!row || seen.has(current) || row.published !== true || row.name !== path[index]) {
+          block(kind + "_mismatch");
+          break;
+        }
+        seen.add(current);
+        current = row.parent || undefined;
+      }
+      if (current !== undefined) {
+        block(kind + "_mismatch");
+      }
+    }
   }
   const observed = new Map();
   const targetIds = new Set();

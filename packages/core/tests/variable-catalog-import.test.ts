@@ -814,3 +814,51 @@ it("imports reviewed variable media only for staff and rejects unsafe paths and 
     ).status,
   ).toBe(409);
 });
+
+it("requires published taxonomy with the reviewed category ancestry and tag name", async () => {
+  await attributes();
+  await commitDocument("product_category", "clothing", { name: "Clothing", published: true });
+  await commitDocument("product_category", "shirts", {
+    name: "Shirts",
+    parent: "clothing",
+    published: true,
+  });
+  await commitDocument("product_tag", "summer", { name: "Summer", published: true });
+  await commitDocument("product_tag", "hidden", { name: "Hidden", published: false });
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    categories: [{ id: "shirts", path: ["Clothing", "Shirts"] }],
+    tags: [{ id: "summer", path: ["Summer"] }],
+  };
+  const request = { ...input, products: [product], apply: true };
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  for (const change of [
+    { categories: [{ id: "shirts", path: ["Shirts"] }] },
+    { categories: [{ id: "shirts", path: ["Wrong", "Shirts"] }] },
+    { tags: [{ id: "hidden", path: ["Hidden"] }] },
+    { tags: [{ id: "summer", path: ["Wrong"] }] },
+    {
+      tags: [
+        { id: "summer", path: ["Summer"] },
+        { id: "summer", path: ["Summer"] },
+      ],
+    },
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, ...change }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc).toMatchObject({
+    categories: ["shirts"],
+    tags: ["summer"],
+  });
+  expect((await importCatalog(request)).status).toBe(200);
+  expect((await importCatalog({ ...request, products: [{ ...product, tags: [] }] })).status).toBe(
+    409,
+  );
+});

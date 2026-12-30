@@ -464,3 +464,47 @@ void test("maps only exact reviewed CSV image URLs for parents and single-image 
   );
   assert.throws(() => planWooVariableCsv(input), /unmapped_image/);
 });
+
+void test("maps CSV taxonomy only through reviewed source paths and names", async () => {
+  const input = await fixture();
+  input.categoryMappings = [
+    {
+      sourceId: 1,
+      sourceName: "Shirts",
+      sourceSlug: "shirts",
+      sourcePath: ["Clothing", "Shirts"],
+      targetId: "shirts",
+      path: ["Clothing", "Shirts"],
+    },
+  ];
+  input.tagMappings = [
+    {
+      sourceId: 2,
+      sourceName: "Summer",
+      sourceSlug: "summer",
+      targetId: "summer",
+      targetName: "Summer",
+    },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        ...(i === 0
+          ? ["Categories", "Tags"]
+          : i === 1
+            ? ["Clothing > Shirts", "Summer"]
+            : ["", ""]),
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].categories, [
+    { id: "shirts", path: ["Clothing", "Shirts"] },
+  ]);
+  assert.deepEqual(plan.request.products[0].tags, [{ id: "summer", path: ["Summer"] }]);
+  input.categoryMappings[0].sourcePath = ["Other", "Shirts"];
+  assert.throws(() => planWooVariableCsv(input), /unmapped_taxonomy/);
+});
