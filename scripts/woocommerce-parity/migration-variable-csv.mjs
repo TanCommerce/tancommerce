@@ -56,6 +56,36 @@ const neutral = new Map([
   ["download limit", new Set(["", "-1"])],
   ["download expiry days", new Set(["", "-1"])],
 ]);
+const quantityColumns = [
+  "minimum_allowed_quantity",
+  "maximum_allowed_quantity",
+  "group_of_quantity",
+  "minmax_cart_exclude",
+  "minmax_category_group_of_exclude",
+];
+const quantityHeaders = new Map(quantityColumns.map((key) => ["meta: " + key, "Meta: " + key]));
+
+function quantityMetadata(data) {
+  const fields = {};
+  for (const [normalized, column] of quantityHeaders) {
+    if (!data.has(normalized)) {
+      continue;
+    }
+    const value = data.get(normalized).trim();
+    const numeric = quantityColumns.slice(0, 3).some((key) => column === "Meta: " + key);
+    if (
+      value &&
+      (numeric
+        ? !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))
+        : !["yes", "no"].includes(value.toLowerCase()))
+    ) {
+      reject("invalid_quantity_rule");
+    }
+    fields[column] = value;
+  }
+  return Object.keys(fields).length ? fields : undefined;
+}
+
 const attributeHeader = /^attribute ([1-9]\d*) (name|value\(s\)|visible|global|default)$/;
 const normalize = (value) => value.trim().toLowerCase().replaceAll(/\s+/g, " ");
 const positive = (value) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
@@ -232,6 +262,8 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       columns.set(Number(match[1]), fields);
     } else if (/^(weight|length|width|height) \((kg|g|lbs|oz|cm|mm|in|m|yd)\)$/.test(name)) {
       allowedNeutral.set(name, new Set([""]));
+    } else if (quantityHeaders.has(name) && options.includeQuantityRules === true) {
+      continue;
     } else if (
       name !== "gtin, upc, ean, or isbn" &&
       !required.includes(name) &&
@@ -503,6 +535,22 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     mappings,
     options,
   );
+  if (plan.request && options.includeQuantityRules === true) {
+    for (const product of plan.request.products) {
+      const parent = byId.get(product.sourceId);
+      const parentFields = parent && quantityMetadata(parent.data);
+      if (parentFields) {
+        product.csvMeta = parentFields;
+      }
+      for (const variant of product.variants) {
+        const source = variations.find(({ id }) => id === variant.sourceId);
+        const fields = source && quantityMetadata(source.data);
+        if (fields) {
+          variant.csvMeta = fields;
+        }
+      }
+    }
+  }
   return plan;
 }
 
