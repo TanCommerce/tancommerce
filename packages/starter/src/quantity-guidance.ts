@@ -8,6 +8,8 @@ const limits = z.object({
 });
 export const quantityGuidanceSchema = limits.extend({
   combineVariations: z.boolean().optional(),
+  individualVariationRule: z.boolean().optional(),
+  categoryBoundsCombined: z.boolean().optional(),
   combinedProductRule: limits.optional(),
   categoryRules: z
     .array(limits.extend({ categoryId: z.string() }))
@@ -31,6 +33,7 @@ export function quantityGuidanceLines(rule: QuantityGuidance | null): Array<stri
     return [];
   }
   const sameCombined =
+    !rule.individualVariationRule &&
     rule.combinedProductRule &&
     rule.min === rule.combinedProductRule.min &&
     rule.max === rule.combinedProductRule.max &&
@@ -40,9 +43,15 @@ export function quantityGuidanceLines(rule: QuantityGuidance | null): Array<stri
     rule.combinedProductRule
       ? describe("Combined product quantity", rule.combinedProductRule)
       : null,
-    ...(rule.categoryRules ?? []).map((category, index) =>
-      describe(`Category limit ${index + 1}`, category),
-    ),
+    ...(rule.categoryRules ?? []).flatMap((category, index) => [
+      describe(
+        `${rule.categoryBoundsCombined ? "Combined product category" : "Category limit"} ${index + 1}`,
+        { ...category, step: null },
+      ),
+      category.step === null
+        ? null
+        : `Combined category quantity ${index + 1} · multiples of ${category.step}`,
+    ]),
   ].filter((line): line is string => line !== null);
 }
 

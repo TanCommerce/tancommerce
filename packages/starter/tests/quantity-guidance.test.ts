@@ -8,6 +8,7 @@ import {
 import {
   orderQuantityGuidanceLines,
   quantityGuidanceFor,
+  quantityGuidanceLines,
   quantityGuidanceVariantIds,
 } from "../src/quantity-guidance.ts";
 import { cmsCheckoutRequest } from "../src/checkout-host.ts";
@@ -86,4 +87,24 @@ it("validates order guidance and formats configured currency scales", async () =
   expect(await loadOrderQuantityGuidance(request)).toBeNull();
   configureQuantityGuidance(false);
   expect(await loadOrderQuantityGuidance(request)).toBeNull();
+});
+
+it("distinguishes equal individual limits and category-wide multiples", () => {
+  expect(
+    quantityGuidanceLines({
+      min: 2,
+      max: 8,
+      step: null,
+      combineVariations: true,
+      individualVariationRule: true,
+      combinedProductRule: { min: 2, max: 8, step: null },
+      categoryBoundsCombined: true,
+      categoryRules: [{ categoryId: "bulk", min: null, max: 10, step: 3 }],
+    }),
+  ).toEqual([
+    "Item quantity · minimum 2, maximum 8",
+    "Combined product quantity · minimum 2, maximum 8",
+    "Combined product category 1 · maximum 10",
+    "Combined category quantity 1 · multiples of 3",
+  ]);
 });
