@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
+import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 const targetId = (value) =>
@@ -202,7 +203,7 @@ function saleDate(local, gmt, boundary, timeZone) {
   return local.slice(0, 10);
 }
 
-function planVariation(row, attributes, parent, currency, timeZone) {
+function planVariation(row, attributes, parent, currency, timeZone, mediaMappings) {
   const variation = row?.data;
   const shared = variation?.manage_stock === "parent";
   if (
@@ -247,11 +248,21 @@ function planVariation(row, attributes, parent, currency, timeZone) {
   ) {
     reject("unsupported_variation");
   }
-  for (const [key, value] of Object.entries(variation)) {
-    if (key === "image") {
-      if (value && (value.id || value.src)) {
+  let images;
+  if (Object.hasOwn(variation, "image")) {
+    const image = variation.image;
+    if (image === null || (image && image.id === 0 && !image.src)) {
+      images = [];
+    } else {
+      images = productMediaCells([image], mediaMappings);
+      if (!images) {
         reject("variation_image");
       }
+    }
+  }
+  for (const [key, value] of Object.entries(variation)) {
+    if (key === "image") {
+      continue;
     } else if (!variationFields.has(key) && meaningful(value)) {
       reject("unsupported_variation_field");
     }
@@ -305,6 +316,7 @@ function planVariation(row, attributes, parent, currency, timeZone) {
   }
   return {
     ...wooProductCustoms(variation),
+    ...(images ? { images } : null),
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
@@ -349,6 +361,7 @@ export function planWooVariableCatalog(source, mappings, options) {
   ) {
     throw new Error("Invalid variable catalog inputs.");
   }
+  const mediaMappings = productMediaMappings(source);
   const products = [];
   const diagnostics = [];
   const seenProducts = new Set();
@@ -449,6 +462,7 @@ export function planWooVariableCatalog(source, mappings, options) {
           product,
           options.currency,
           options.timeZone,
+          mediaMappings,
         );
         if (
           seenVariations.has(variant.sourceId) ||
@@ -476,7 +490,14 @@ export function planWooVariableCatalog(source, mappings, options) {
       if (product.stock_status !== stockStatus) {
         reject("parent_stock_status");
       }
+      const images = Object.hasOwn(product, "images")
+        ? productMediaCells(product.images, mediaMappings)
+        : undefined;
+      if (images === null) {
+        reject("product_image");
+      }
       products.push({
+        ...(images ? { images } : null),
         sourceId,
         title: product.name.trim(),
         slug: product.slug,

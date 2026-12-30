@@ -425,3 +425,42 @@ void test("maps opted-in product and variation quantity metadata without accepti
     /invalid_quantity_rule/,
   );
 });
+
+void test("maps only exact reviewed CSV image URLs for parents and single-image variations", async () => {
+  const input = await fixture();
+  input.imageMappings = [
+    {
+      sourceId: 1,
+      sourceUrl: "https://shop.example/front.jpg",
+      targetPath: "/api/media/front.jpg",
+    },
+    { sourceId: 2, sourceUrl: "https://shop.example/back.jpg", targetPath: "/api/media/back.jpg" },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        i === 0
+          ? "Images"
+          : i === 1
+            ? "https://shop.example/front.jpg, https://shop.example/back.jpg"
+            : i === 2
+              ? "https://shop.example/back.jpg"
+              : "",
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].images, [
+    "/api/media/front.jpg",
+    "/api/media/back.jpg",
+  ]);
+  assert.deepEqual(plan.request.products[0].variants[0].images, ["/api/media/back.jpg"]);
+  input.csv = input.csv.replace(
+    "https://shop.example/back.jpg",
+    "https://unknown.example/back.jpg",
+  );
+  assert.throws(() => planWooVariableCsv(input), /unmapped_image/);
+});

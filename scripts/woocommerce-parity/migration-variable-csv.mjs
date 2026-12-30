@@ -9,6 +9,7 @@ import {
 import { tokenizeProductCsv } from "../../packages/core/src/product-csv-import.ts";
 import { saleMetadataDates } from "../../packages/core/src/sale-pricing.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
+import { productMediaMappings } from "./migration-product-media.mjs";
 
 const required = [
   "id",
@@ -43,7 +44,6 @@ const optional = new Set([
   "customs description",
 ]);
 const neutral = new Map([
-  ["images", new Set([""])],
   ["categories", new Set([""])],
   ["tags", new Set([""])],
   ["cost of goods", new Set(["", "0", "0.00"])],
@@ -226,7 +226,20 @@ function attributeCells(row, columns) {
  * Convert a complete Woo CSV export to the existing mapped variable import.
  * The manifest supplies identities and variation flags that CSV does not carry.
  */
-export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
+export function planWooVariableCsv({ csv, mappings, options, sourceProducts, imageMappings }) {
+  const media = productMediaMappings({ imageMappings });
+  const byUrl = new Map([...media.values()].map((entry) => [entry.sourceUrl, entry]));
+  if (byUrl.size !== media.size) {
+    reject("ambiguous_image_mapping");
+  }
+  const csvImages = (cell) =>
+    values(cell).map((url) => {
+      const entry = byUrl.get(url);
+      if (!entry) {
+        reject("unmapped_image");
+      }
+      return { id: entry.sourceId, src: entry.sourceUrl, alt: entry.sourceAlt ?? "" };
+    });
   if (
     typeof csv !== "string" ||
     Buffer.byteLength(csv, "utf8") > PRODUCT_CSV_MAX_BYTES ||
@@ -265,6 +278,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     } else if (quantityHeaders.has(name) && options.includeQuantityRules === true) {
       continue;
     } else if (
+      name !== "images" &&
       name !== "gtin, upc, ean, or isbn" &&
       !required.includes(name) &&
       !optional.has(name) &&
@@ -397,6 +411,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
       reject("stock");
     }
     const common = {
+      ...(row.has("images") ? { images: csvImages(row.get("images")) } : null),
       id: parent.id,
       type: "variable",
       sku: row.get("sku"),
@@ -496,10 +511,15 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
         stock.stock_status = parentStock.stock_status;
         stock.backorders = parentStock.backorders;
       }
+      const images = data.has("images") ? csvImages(data.get("images")) : undefined;
+      if (images && images.length > 1) {
+        reject("variation_image");
+      }
       sourceVariations.push({
         parentId: parent.id,
         data: {
           id: child.id,
+          ...(images ? { image: images[0] ?? null } : null),
           sku: data.get("sku"),
           mpn: data.get("mpn"),
           purchase_note: decodeWooCsvDescription(data.get("purchase note") ?? ""),
@@ -529,6 +549,7 @@ export function planWooVariableCsv({ csv, mappings, options, sourceProducts }) {
     {
       woocommerceVersion: options.woocommerceVersion,
       currencyDecimals: { [options.currency]: options.currencyDecimals },
+      imageMappings,
       products,
       variations: sourceVariations,
     },

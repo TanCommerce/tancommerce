@@ -761,3 +761,56 @@ it("rejects variable CSV metadata when its extension is unavailable", async () =
   });
   expect(products.items.some((row) => row.doc.slug === "shirt")).toBe(false);
 });
+
+it("imports reviewed variable media only for staff and rejects unsafe paths and changed retries", async () => {
+  await attributes();
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    images: ["/api/media/front.jpg", "/api/media/back.jpg"],
+    variants: input.products[0].variants.map((variant, index) => ({
+      ...variant,
+      images: index === 0 ? ["/api/media/back.jpg"] : [],
+    })),
+  };
+  const request = { ...input, products: [product], apply: true };
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  for (const images of [
+    ["https://external.example/image.jpg"],
+    ["/api/media/../secret"],
+    ["/api/media/a", "/api/media/a"],
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, images }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc).toMatchObject({
+    image: "/api/media/front.jpg",
+    galleryImages: [{ image: "/api/media/back.jpg" }],
+  });
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc,
+  ).toMatchObject({
+    image: "/api/media/back.jpg",
+    galleryImages: [],
+  });
+  const catalog = await readCatalogProduct(mapping.productId);
+  expect(catalog?.image).toBe("/api/media/front.jpg");
+  expect(catalog?.galleryImages).toEqual(["/api/media/back.jpg"]);
+  expect(
+    catalog?.variants.find((variant) => variant.id === mapping.variants[0].variantId)?.image,
+  ).toBe("/api/media/back.jpg");
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (
+      await importCatalog({
+        ...request,
+        products: [{ ...product, images: ["/api/media/changed.jpg"] }],
+      })
+    ).status,
+  ).toBe(409);
+});

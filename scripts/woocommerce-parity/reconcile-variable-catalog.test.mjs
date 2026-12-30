@@ -184,3 +184,32 @@ void test("compares variation GTINs and rejects unexpected target values", async
   input.targets.products[0].variants[0].document.gtin = "12345678";
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("reconciles ordered parent and variation media and rejects unexpected images", async () => {
+  const input = await fixture((f) => {
+    f.source.imageMappings = [
+      {
+        sourceId: 1,
+        sourceUrl: "https://shop.example/front.jpg",
+        targetPath: "/api/media/front.jpg",
+      },
+      {
+        sourceId: 2,
+        sourceUrl: "https://shop.example/back.jpg",
+        targetPath: "/api/media/back.jpg",
+      },
+    ];
+    f.source.products[0].images = [
+      { id: 1, src: "https://shop.example/front.jpg" },
+      { id: 2, src: "https://shop.example/back.jpg" },
+    ];
+    f.source.variations[0].data.image = { id: 2, src: "https://shop.example/back.jpg" };
+  });
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  const product = input.targets.products[0];
+  product.document.galleryImages[0].image = "/api/media/changed.jpg";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  product.document.galleryImages[0].image = "/api/media/back.jpg";
+  product.variants[1].document.image = "/api/media/unexpected.jpg";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
