@@ -334,3 +334,25 @@ void test("reconciles ordered variable recommendations against actual target ide
   input.targets.products[0].document.upsells = [input.targets.products[0].productId];
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("verifies the observed simple target identity, publication and SKU", async () => {
+  const input = await fixture();
+  input.source.linkedProducts = [
+    { id: 30, type: "simple", status: "publish", sku: "SIMPLE", targetProductId: "simple-target" },
+  ];
+  input.source.products[0].upsell_ids = [30];
+  input.targets.products[0].document.upsells = ["simple-target"];
+  input.targets.linkedProducts = [
+    {
+      sourceId: 30,
+      productId: "simple-target",
+      document: { productType: "simple", published: true },
+      variants: [{ document: { product: "simple-target", sku: "SIMPLE", published: true } }],
+    },
+  ];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.linkedProducts[0].variants[0].document.sku = "CHANGED";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  delete input.targets.linkedProducts;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

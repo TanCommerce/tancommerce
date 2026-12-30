@@ -191,3 +191,32 @@ compares the ordered destination IDs against the source mappings. Links to
 simple products, external batches or other product types require a separate
 reviewed migration and currently block the plan. Verify actual storefront
 recommendations on the destination host before claiming equivalence.
+
+### Reviewed simple-product targets
+
+To link a variable product to an already migrated simple product, include
+`linkedProducts` in the source manifest. Each entry contains the Woo source
+`id`, `type: "simple"`, `status: "publish"`, exact `sku`, and the reviewed
+CMS `targetProductId`. Verify the source identity and SKU against the source
+store and the destination mapping before submitting the preview.
+
+The staff operation checks the target is a published simple product with one
+published variant and the unique matching SKU. It repeats the checks on retry.
+The CSV planner accepts the same manifest entries and resolves exact SKUs or
+source IDs. A source reference that also matches a CSV row is ambiguous and
+blocks conversion.
+
+For reconciliation, include `targets.linkedProducts` with one observation per
+mapping. Each contains `sourceId`, `productId`, the product `document`, and a
+`variants` array containing the variant `document`. The comparison verifies
+product type, publication, variant ownership and SKU. Capture these records
+from the authorized destination host. The source-to-target identity attestation
+and storefront verification remain the operator's responsibility.
+
+For the reverse direction, the simple-product CSV planner accepts reviewed
+published variable parent records in `linkedProducts` with `id`,
+`type: "variable"`, `status: "publish"`, and the exact parent `sku`.
+The staff CSV importer resolves that SKU to one published variable parent.
+Variation SKUs and ambiguous matches are rejected. Import and verify the
+variable product first. Grouped-product children remain limited to simple
+products. Links to other product types remain unsupported.

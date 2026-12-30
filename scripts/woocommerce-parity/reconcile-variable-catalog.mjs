@@ -94,6 +94,33 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
     block("invalid_target_observation");
     return report;
   }
+  const linkedProducts = plan.request.linkedProducts ?? [];
+  const linkedObservations = targets.linkedProducts ?? [];
+  if (!Array.isArray(linkedObservations) || linkedObservations.length !== linkedProducts.length) {
+    block("linked_product_observation");
+    return report;
+  }
+  for (const link of linkedProducts) {
+    const observations = linkedObservations.filter((row) => row?.sourceId === link.sourceId);
+    const observed = observations[0];
+    const variants = observed?.variants;
+    if (
+      observations.length !== 1 ||
+      observed.productId !== link.productId ||
+      observed.document?.productType !== "simple" ||
+      observed.document?.published !== true ||
+      !Array.isArray(variants) ||
+      variants.length !== 1 ||
+      variants[0]?.document?.product !== link.productId ||
+      variants[0]?.document?.sku !== link.sku ||
+      variants[0]?.document?.published !== true
+    ) {
+      block("linked_product_mismatch");
+    }
+  }
+  const resolveLink = (id) =>
+    linkedProducts.find((row) => row.sourceId === id)?.productId ??
+    variableCatalogImportedId(options.sourceKey, "product", id);
   const unique = (rows, key) =>
     rows.every((row) => ref(row?.[key])) &&
     new Set(rows.map((row) => row[key])).size === rows.length;
@@ -230,7 +257,7 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
           featured: row.document.featured ?? false,
           purchaseNote: row.document.purchaseNote ?? "",
         },
-        variableCatalogProductDocument(product, options.sourceKey),
+        variableCatalogProductDocument(product, options.sourceKey, linkedProducts),
       ) ||
       !isDeepStrictEqual(
         row.document.descriptiveAttributeTerms ?? [],
@@ -243,15 +270,11 @@ export function reconcileVariableCatalog({ source, mappings, options, targets })
       ) ||
       !isDeepStrictEqual(
         row.document.upsells ?? [],
-        (product.upsellSourceIds ?? []).map((id) =>
-          variableCatalogImportedId(options.sourceKey, "product", id),
-        ),
+        (product.upsellSourceIds ?? []).map(resolveLink),
       ) ||
       !isDeepStrictEqual(
         row.document.crossSells ?? [],
-        (product.crossSellSourceIds ?? []).map((id) =>
-          variableCatalogImportedId(options.sourceKey, "product", id),
-        ),
+        (product.crossSellSourceIds ?? []).map(resolveLink),
       ) ||
       productExtras.some((key) => !empty(row.document[key])) ||
       (!product.sharedStock &&
