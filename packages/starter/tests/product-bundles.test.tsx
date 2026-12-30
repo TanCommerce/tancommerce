@@ -82,6 +82,7 @@ it("renders, adds, resizes and removes a bundle through the storefront", async (
   await commitDocument("product_bundle", "gift-config", {
     title: "Gift",
     productId: "gift",
+    layout: "tabular",
     currency: "USD",
     baseAmount: 0,
     components: [
@@ -108,11 +109,14 @@ it("renders, adds, resizes and removes a bundle through the storefront", async (
     ],
   });
   const bundle = await loadStorefrontBundle("gift");
+  expect(bundle?.layout).toBe("tabular");
   expect(bundle?.components.map(({ key }) => key)).toEqual(["cup"]);
   if (!bundle) {
     throw new Error("Bundle unavailable");
   }
   const markup = renderToStaticMarkup(<ProductBundleAction bundle={bundle} />);
+  expect(markup).toContain("<table");
+  expect(markup).toContain('scope="row"');
   expect(markup).toContain('name="bundleVariant:cup"');
   expect(markup).not.toContain("secret-v");
   const form = new FormData();
@@ -240,3 +244,31 @@ it("parses and renders variable bundle choices without accepting orphaned terms"
   expect(markup).toContain('name="bundleTerm:shirt"');
   expect(markup).toContain('value="blue"');
 });
+
+it.each(["standard", "tabular", "grid"] as const)(
+  "renders the %s layout with the same form fields",
+  (layout) => {
+    const markup = renderToStaticMarkup(
+      <ProductBundleAction
+        bundle={{
+          productId: "gift",
+          layout,
+          components: [
+            {
+              key: "cup",
+              title: "Cup",
+              min: 0,
+              max: 3,
+              defaultQuantity: 1,
+              variants: [{ id: "cup-v", sku: "CUP" }],
+            },
+          ],
+        }}
+      />,
+    );
+    expect(markup).toContain('name="bundleVariant:cup"');
+    expect(markup).toContain('name="bundleQuantity:cup"');
+    expect(markup.includes("<table")).toBe(layout === "tabular");
+    expect(markup.includes("sm:grid-cols-2")).toBe(layout === "grid");
+  },
+);

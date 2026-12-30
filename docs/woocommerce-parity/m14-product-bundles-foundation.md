@@ -43,7 +43,7 @@ and refunds. The workspace starter has opt-in purchase and editing controls.
 
 Standalone and other bundle lines sharing a variant remain unsupported, as do
 mixed visibility for one variant, wildcard attribute selections, subscription
-components, quantity-based discount tiers, multiple layouts and alternate
+components, quantity-based discount tiers and alternate
 shipping modes. Verify a published host integration against Stripe sandbox
 and independently review the licensed reference inventory before claiming
 extension parity.

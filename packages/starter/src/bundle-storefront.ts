@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export type StorefrontBundle = {
   productId: string;
+  layout?: "standard" | "tabular" | "grid";
   components: Array<{
     key: string;
     title: string;

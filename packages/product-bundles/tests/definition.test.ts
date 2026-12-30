@@ -24,3 +24,11 @@ it("treats the CMS default zero maximum as no combined limit", () => {
   expect(parseProductBundleDocument({ ...document, maxItems: 3 })).toHaveProperty("maxItems", 3);
   expect(() => parseProductBundleDocument({ ...document, maxItems: -1 })).toThrow();
 });
+
+it("defaults existing bundles to standard and validates merchant layouts", () => {
+  expect(parseProductBundleDocument(document).layout).toBe("standard");
+  for (const layout of ["standard", "tabular", "grid"]) {
+    expect(parseProductBundleDocument({ ...document, layout }).layout).toBe(layout);
+  }
+  expect(() => parseProductBundleDocument({ ...document, layout: "accordion" })).toThrow();
+});
