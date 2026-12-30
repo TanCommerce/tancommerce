@@ -38,6 +38,39 @@ export function storeSetupOrigin(value) {
   return url.origin;
 }
 
+const namespaceSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/);
+const shippingBundleSchema = z.strictObject({
+  formatVersion: z.literal(1),
+  namespace: namespaceSchema,
+  zones: z.array(z.json()).max(500),
+  methods: z.array(z.json()).max(2000),
+});
+const classId = z
+  .string()
+  .min(1)
+  .max(200)
+  .refine((value) => value === value.trim());
+const mappingsSchema = z
+  .array(z.strictObject({ sourceId: classId, targetId: classId }))
+  .max(2000)
+  .refine(
+    (items) =>
+      new Set(items.map((item) => item.sourceId)).size === items.length &&
+      new Set(items.map((item) => item.targetId)).size === items.length,
+  );
+const shippingPreviewSchema = z.strictObject({
+  create: z.int().nonnegative(),
+  unchanged: z.int().nonnegative(),
+  previewToken: hash,
+});
+const shippingReceiptSchema = z.strictObject({
+  formatVersion: z.literal(1),
+  kind: z.literal("shipping"),
+  origin: z.string(),
+  inputHash: hash,
+  ...shippingPreviewSchema.shape,
+});
+
 function digest(bundle) {
   return createHash("sha256").update(JSON.stringify(bundle)).digest("hex");
 }
@@ -137,6 +170,49 @@ export function createStoreSetupClient({ origin, cookie, request = fetch }) {
       );
       return { formatVersion: 1, origin: base, bundleHash: digest(bundle), ...preview };
     },
+    shipping: {
+      async export(namespace) {
+        return shippingBundleSchema.parse(
+          await operation("tancommerceExportShippingSetup", {
+            namespace: namespaceSchema.parse(namespace),
+          }),
+        );
+      },
+      async preview(value, mappings) {
+        const input = {
+          bundle: shippingBundleSchema.parse(value),
+          classMappings: mappingsSchema.parse(mappings),
+        };
+        const preview = shippingPreviewSchema.parse(
+          await operation("tancommercePreviewShippingSetupImport", input),
+        );
+        return {
+          formatVersion: 1,
+          kind: "shipping",
+          origin: base,
+          inputHash: digest(input),
+          ...preview,
+        };
+      },
+      async apply(value, mappings, saved) {
+        const input = {
+          bundle: shippingBundleSchema.parse(value),
+          classMappings: mappingsSchema.parse(mappings),
+        };
+        const receipt = shippingReceiptSchema.parse(saved);
+        if (receipt.origin !== base || receipt.inputHash !== digest(input)) {
+          throw new Error("Preview receipt does not match this origin, bundle and class mappings.");
+        }
+        return z
+          .strictObject({ created: z.int().nonnegative(), unchanged: z.int().nonnegative() })
+          .parse(
+            await operation("tancommerceImportShippingSetup", {
+              ...input,
+              previewToken: receipt.previewToken,
+            }),
+          );
+      },
+    },
     async apply(value, saved) {
       const bundle = bundleSchema.parse(value);
       const receipt = receiptSchema.parse(saved);
@@ -162,8 +238,48 @@ export async function runStoreSetupCli(args, env = process.env, output = process
     (args.length === 2 && args[0] === "store-setup" && args[1] === "--help")
   ) {
     output.write(
-      usage + "\nSet TANCOMMERCE_CMS_ORIGIN and TANCOMMERCE_CMS_COOKIE for a CMS staff session.\n",
+      usage +
+        "\nAlso: tancommerce shipping-setup export <namespace> <bundle.json> | preview <bundle.json> <mappings.json> <receipt.json> | apply <bundle.json> <mappings.json> <receipt.json> --confirm.\nSet TANCOMMERCE_CMS_ORIGIN and TANCOMMERCE_CMS_COOKIE for a CMS staff session.\n",
     );
+    return;
+  }
+  if (args[0] === "shipping-setup") {
+    const [, action, first, second, third, fourth] = args;
+    if (!(
+      (action === "export" && args.length === 4) ||
+      (action === "preview" && args.length === 5) ||
+      (action === "apply" && args.length === 6 && fourth === "--confirm")
+    )) {
+      throw new Error(
+        "Usage: tancommerce shipping-setup export <namespace> <bundle.json> | preview <bundle.json> <mappings.json> <receipt.json> | apply <bundle.json> <mappings.json> <receipt.json> --confirm",
+      );
+    }
+    const client = createStoreSetupClient({
+      origin: env.TANCOMMERCE_CMS_ORIGIN,
+      cookie: env.TANCOMMERCE_CMS_COOKIE,
+    });
+    if (action === "export") {
+      await writeNewJson(second, await client.shipping.export(first));
+      output.write("Shipping setup exported. Protect the bundle as merchant data.\n");
+    } else if (action === "preview") {
+      const receipt = await client.shipping.preview(
+        await readFileJson(first),
+        await readFileJson(second),
+      );
+      await writeNewJson(third, receipt);
+      output.write(
+        `Shipping preview saved. Create: ${receipt.create}; unchanged: ${receipt.unchanged}.\n`,
+      );
+    } else {
+      const result = await client.shipping.apply(
+        await readFileJson(first),
+        await readFileJson(second),
+        await readFileJson(third),
+      );
+      output.write(
+        `Shipping setup applied. Created: ${result.created}; unchanged: ${result.unchanged}.\n`,
+      );
+    }
     return;
   }
   const [group, action, bundlePath, receiptPath, confirmation] = args;
