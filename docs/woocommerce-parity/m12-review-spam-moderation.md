@@ -11,5 +11,17 @@ spam and rejected reviews and cannot restore them. Staff can review the
 record and approve it through the CMS.
 
 The focused tests cover public visibility, rejection of published spam,
-staff restoration and attempts to resubmit a spammed order review. Bulk
-moderation and automatic spam detection remain separate capabilities.
+staff restoration and attempts to resubmit a spammed order review. Automatic
+spam detection remains outside this workflow.
+
+The staff moderation operation also returns an outcome for each selected review.
+Authorized reviews with a stale revision are reported as changed. Missing and
+inaccessible reviews are reported as unavailable. The starter identifies skipped
+reviews so staff can inspect the refreshed queue before deciding again. The
+existing updated and skipped counts remain available. Local tests cover mixed
+results and stale replay.
+
+After building, run `pnpm --dir packages/starter run review-moderation:verify-host`
+to verify the built operation through CMS HTTP with PGlite. It checks staff
+denial, mixed results, publication state and stale replay. This local host check
+does not establish deployed-host or released-artifact behavior.

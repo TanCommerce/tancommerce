@@ -43,7 +43,11 @@ it("submits the selected review revisions and reports skipped decisions", async 
       { id: "second", title: "Second review", product: "product", revision: 2 },
     ],
   });
-  const fetch = vi.fn().mockResolvedValue(Response.json({ result: { updated: 0, skipped: 1 } }));
+  const fetch = vi.fn().mockResolvedValue(
+    Response.json({
+      result: { updated: 0, skipped: 1, results: [{ id: "first", status: "changed" }] },
+    }),
+  );
   vi.stubGlobal("fetch", fetch);
   const Screen = Route.options.component;
   if (!Screen) {
@@ -66,7 +70,7 @@ it("submits the selected review revisions and reports skipped decisions", async 
   expect(screen.getByRole("combobox", { name: "Rating" })).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: "Select First review" }));
   fireEvent.click(screen.getByRole("button", { name: "Approve selected" }));
-  await screen.findByText("Updated 0 of 1 reviews. Skipped reviews changed or are unavailable.");
+  await screen.findByText("Updated 0 of 1 reviews. Skipped: First review (changed).");
   expect(fetch).toHaveBeenCalledExactlyOnceWith(
     expect.stringContaining("tancommerceModerateProductReviews"),
     expect.objectContaining({
