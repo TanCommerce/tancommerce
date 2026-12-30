@@ -303,3 +303,5 @@ export { productBundleCollection, productBundlesDefinition } from "./definition.
 export { productBundlesCheckout } from "./checkout.ts";
 
 export { describeProductBundleOrderLine } from "./order-description.ts";
+
+export { importWooProductBundle } from "./woo-import.ts";
