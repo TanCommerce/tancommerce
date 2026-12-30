@@ -44,12 +44,14 @@ it("edits one collection's facets without losing the other collection or unknown
       filters: { availability: "purchasable" },
     }),
   );
+  const onSearch = vi.fn();
   const { container } = render(
     <CollectionFilters
       collection="recent"
       search={search.recent}
       otherParams={collectionSearchParams("all", search.all)}
       view={view}
+      onSearch={onSearch}
     />,
   );
   const form = container.querySelector("form");
@@ -67,6 +69,10 @@ it("edits one collection's facets without losing the other collection or unknown
     params.append(key, String(value));
   }
   const result = parseCollectionSearch(defaultParseSearch("?" + params.toString()));
+  fireEvent.submit(form);
+  const submitted = new URLSearchParams(onSearch.mock.calls[0][0]);
+  expect(submitted.getAll("recent.attributeTermIds")).toEqual(["blue", "missing"]);
+  expect(submitted.get("all.q")).toBe("plate");
   expect(result.recent.attributeTermIds).toEqual(["blue", "missing"]);
   expect(result.recent.categoryIds).toEqual(["cups"]);
   expect(result.recent.availability).toBe("on-backorder");

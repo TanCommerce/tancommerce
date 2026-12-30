@@ -9,6 +9,7 @@ import { CurrencyPresentationContext } from "./currency-presentation.tsx";
 import { CartDrawer } from "./cart-drawer.tsx";
 import { NewsletterLink } from "./newsletter-link.tsx";
 import { DemoBanner } from "./demo-banner.tsx";
+import { useShopperListsEnabled } from "./shopper-list-settings.ts";
 
 export function StoreShell({
   children,
@@ -21,6 +22,7 @@ export function StoreShell({
   taxDisplayMessage?: string;
   storeName?: string;
 }) {
+  const shopperListsEnabled = useShopperListsEnabled();
   const [currencyPresentation, setCurrencyPresentation] = useState<CurrencyPresentation | null>(
     null,
   );
@@ -88,7 +90,7 @@ export function StoreShell({
             <a href="/collections">Collections</a>
             <a href="/account/orders">Your orders</a>
             <a href="/account/addresses">Your addresses</a>
-            <a href="/account/lists">Saved products</a>
+            {shopperListsEnabled && <a href="/account/lists">Saved products</a>}
             <a href="/checkout/recovery">Find an order</a>
           </nav>
           <div className="ml-auto">
@@ -117,7 +119,7 @@ export function StoreShell({
             <a href="/#shop">Shop</a>
             <a href="/account/orders">Your orders</a>
             <a href="/account/addresses">Your addresses</a>
-            <a href="/account/lists">Saved products</a>
+            {shopperListsEnabled && <a href="/account/lists">Saved products</a>}
             <a href="/checkout/recovery">Find an order</a>
             <a href="/checkout">Checkout</a>
             <NewsletterLink />

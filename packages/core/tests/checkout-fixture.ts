@@ -610,6 +610,7 @@ beforeEach(async () => {
           return sessions.get(session(request) ?? "") ?? null;
         },
         saveForLater: true,
+        shopperLists: true,
         resolveShopperKind: (request) => (session(request) === guest ? "guest" : "account"),
         authorizeCheckoutRecovery: (session) => session.user?.id === "grantedStaff",
         authorizeGlobalMarketplaceRecovery: (session) =>

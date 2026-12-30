@@ -11,6 +11,7 @@ import {
 } from "../catalog-collection-state.ts";
 import type { CollectionKey, CollectionSearch } from "../catalog-collection-state.ts";
 import { StoreShell } from "../store-shell.tsx";
+import { parseStoreSearch } from "../store-search.ts";
 
 const load = createServerFn({ method: "GET" })
   .validator(z.object({ recent: catalogSearchSchema, all: catalogSearchSchema }))
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/collections")({
 });
 
 function Collections() {
+  const navigate = Route.useNavigate();
   const views = Route.useLoaderData();
   const search = parseCollectionSearch(Route.useSearch());
   function pageUrl(key: CollectionKey, page: number) {
@@ -53,6 +55,13 @@ function Collections() {
         <h1>Product collections</h1>
         {collectionKeys.map((key) => (
           <CollectionSection
+            onSearch={(query) => {
+              void navigate({
+                to: "/collections",
+                search: validateCollectionQuery(parseStoreSearch(`?${query}`)),
+                hash: key,
+              });
+            }}
             key={key}
             collection={key}
             search={search[key]}
@@ -75,18 +84,21 @@ function CollectionSection({
   otherParams,
   view,
   pageUrl,
+  onSearch,
 }: {
   collection: CollectionKey;
   search: CollectionSearch;
   otherParams: URLSearchParams;
   view: Awaited<ReturnType<typeof readCatalogView>>;
   pageUrl: (key: CollectionKey, page: number) => string;
+  onSearch: (query: string) => void;
 }) {
   const page = search.page ?? 1;
   return (
     <section id={collection}>
       <h2>{collection === "recent" ? "Recently added" : "All products"}</h2>
       <CollectionFilters
+        onSearch={onSearch}
         collection={collection}
         search={search}
         otherParams={otherParams}
