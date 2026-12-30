@@ -35,7 +35,7 @@ check the exit status before opening the file.
   status, backorders, low-stock threshold, sold-individually, review policy
   and nonnegative catalog position.
 
-Unsupported populated fields block the entire CSV, including images,
+Unsupported populated fields block the entire CSV, including unreviewed images,
 extension metadata, dimensions, scheduled sales, downloads, relationships
 and product types outside the supported subset. Read-only REST
 fields are omitted. The converter also rejects duplicate IDs or SKUs,
@@ -106,6 +106,9 @@ The source ID and slug must agree with the mapping. Missing, duplicate or
 unpublished target classes block staff preview and import. The converter does
 not create shipping rules. The CMS integration test verifies the stored class
 reference and reconciles the exported name.
+
+For reviewed image mappings and host media requirements, see
+[product media migration](./m16-product-media-migration.md).
 
 ## Import and evidence
 

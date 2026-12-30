@@ -43,6 +43,7 @@ const fields = [
   "shippingClass",
   "weight",
   "dimensions",
+  "images",
   "menuOrder",
 ];
 
@@ -70,6 +71,9 @@ function normalized(row, field) {
           : Number(row.dimensions[axis]),
       ]),
     );
+  }
+  if (field === "images") {
+    return row.images ?? [];
   }
   if (field === "inventory") {
     return row.trackInventory ? (row.inventory ?? 0) : null;
