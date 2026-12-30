@@ -10,10 +10,18 @@ export function shippingClassMappings(snapshot) {
   for (const mapping of mappings) {
     const { sourceId, sourceSlug, targetName } = mapping ?? {};
     if (
-      !Number.isSafeInteger(sourceId) || sourceId <= 0 || byId.has(sourceId) ||
-      typeof sourceSlug !== "string" || !sourceSlug || slugs.has(sourceSlug) ||
-      typeof targetName !== "string" || !targetName || targetName !== targetName.trim() ||
-      targetName.length > 200 || /[\\\r\n]/.test(targetName) || /^[=+@-]/.test(targetName) ||
+      !Number.isSafeInteger(sourceId) ||
+      sourceId <= 0 ||
+      byId.has(sourceId) ||
+      typeof sourceSlug !== "string" ||
+      !sourceSlug ||
+      slugs.has(sourceSlug) ||
+      typeof targetName !== "string" ||
+      !targetName ||
+      targetName !== targetName.trim() ||
+      targetName.length > 200 ||
+      /[\\\r\n]/.test(targetName) ||
+      /^[=+@-]/.test(targetName) ||
       names.has(targetName.toLocaleLowerCase())
     ) {
       throw new Error("Invalid or duplicate shipping class mapping.");
@@ -29,7 +37,9 @@ export function shippingClassMappings(snapshot) {
 export function productShippingClass(product, mappings) {
   const id = product?.shipping_class_id;
   const slug = product?.shipping_class;
-  if (id === 0 && (slug === "" || slug === undefined)) return "";
+  if (id === 0 && (slug === "" || slug === undefined)) {
+    return "";
+  }
   const mapping = mappings.get(id);
   return mapping && mapping.sourceSlug === slug ? mapping.targetName : null;
 }

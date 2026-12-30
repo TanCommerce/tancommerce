@@ -164,8 +164,10 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
-  const includeShipping = products.some((product) =>
-    Object.hasOwn(product ?? {}, "shipping_class") || Object.hasOwn(product ?? {}, "shipping_class_id"),
+  const includeShipping = products.some(
+    (product) =>
+      Object.hasOwn(product ?? {}, "shipping_class") ||
+      Object.hasOwn(product ?? {}, "shipping_class_id"),
   );
   const shippingClasses = shippingClassMappings(snapshot);
   const outputHeaders = includeShipping ? [...headers, "Shipping class"] : headers;
@@ -351,12 +353,19 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
-    const shippingClass = includeShipping ? productShippingClass(product, shippingClasses) : undefined;
-    if (includeShipping && shippingClass === null) errors.push("unmapped_or_invalid_shipping_class");
+    const shippingClass = includeShipping
+      ? productShippingClass(product, shippingClasses)
+      : undefined;
+    if (includeShipping && shippingClass === null) {
+      errors.push("unmapped_or_invalid_shipping_class");
+    }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
         (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
-        mapped.has(key) || readOnly.has(key) || /^date_(created|modified)(?:_gmt)?$/.test(key)) {
+        mapped.has(key) ||
+        readOnly.has(key) ||
+        /^date_(created|modified)(?:_gmt)?$/.test(key)
+      ) {
         continue;
       }
       if (isWooDefault(key, value, product)) {
@@ -405,7 +414,9 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.menu_order ?? "",
       slug,
     ];
-    if (includeShipping) cells.push(shippingClass ?? "");
+    if (includeShipping) {
+      cells.push(shippingClass ?? "");
+    }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
     }
