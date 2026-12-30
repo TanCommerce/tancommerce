@@ -1,4 +1,5 @@
 import { productCustomsCsvColumns } from "./product-customs.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
@@ -193,6 +194,9 @@ async function checkImport(
       nonVariantMatches: new Map(),
     };
   }
+  const saleTimeZone = parsed.rows.some((row) => row.saleTimeZone)
+    ? await loadStoreTimeZone(storage)
+    : undefined;
   const [productRows, variantRows, shippingClassRows, taxClasses] = await Promise.all([
     readAll(storage, productCollection.name),
     readAll(storage, productVariantCollection.name),
@@ -253,6 +257,15 @@ async function checkImport(
   const nonVariantMatches = new Map<string, Document>();
 
   for (const row of parsed.rows) {
+    if (row.saleTimeZone && row.saleTimeZone !== saleTimeZone) {
+      errors.push(
+        issue(
+          row.row,
+          "TanCommerce sale time zone",
+          "The source sale time zone must match the target store time zone.",
+        ),
+      );
+    }
     for (const name of row.tags ?? []) {
       const matches = tagsByName.get(name.toLocaleLowerCase()) ?? [];
       if (matches.length > 1 || (matches[0] && !matches[0].published)) {

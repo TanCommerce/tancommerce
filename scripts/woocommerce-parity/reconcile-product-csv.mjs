@@ -9,6 +9,8 @@ const fields = [
   "externalButtonText",
   "externalPriceEnabled",
   "groupedProducts",
+  "upsells",
+  "crossSells",
   "slug",
   "mpn",
   "gtin",
@@ -87,7 +89,7 @@ function normalized(row, field) {
   if (field === "costCents" || field === "menuOrder") {
     return row[field] ?? 0;
   }
-  if (field === "categories" || field === "tags" || field === "groupedProducts") {
+  if (["categories", "tags", "groupedProducts", "upsells", "crossSells"].includes(field)) {
     return row[field] ?? [];
   }
   if (field === "catalogVisibility") {

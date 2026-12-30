@@ -1,4 +1,5 @@
 import { parseProductMediaCsv } from "./product-media.ts";
+import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { normalizeProductCustomsField, productCustomsCsvColumns } from "./product-customs.ts";
 import type { ProductCustomsField } from "./product-customs.ts";
@@ -42,6 +43,7 @@ export type ProductCsvImportRow = Readonly<{
   salePriceCents: string;
   saleStartsOn?: string;
   saleEndsOn?: string;
+  saleTimeZone?: string;
   catalogVisibility?: "visible" | "catalog" | "search" | "hidden";
   description?: string;
   purchaseNote?: string;
@@ -99,6 +101,7 @@ const HEADER_ALIASES = new Map<string, string>([
   ["sale price", "Sale price"],
   ["date sale price starts", "Date sale price starts"],
   ["date sale price ends", "Date sale price ends"],
+  ["tancommerce sale time zone", "TanCommerce sale time zone"],
   ["tancommerce currency", "TanCommerce currency"],
   ["visibility in catalog", "Visibility in catalog"],
   ["description", "Description"],
@@ -136,6 +139,7 @@ const HEADER_ALIASES = new Map<string, string>([
 ]);
 
 const SUPPORTED_FIELDS = new Set([
+  "TanCommerce sale time zone",
   "Name",
   "TanCommerce slug",
   "MPN",
@@ -957,6 +961,17 @@ export function parseProductCsvImport(
       });
     }
 
+    const saleTimeZone = get("TanCommerce sale time zone").trim();
+    if (
+      values.has("TanCommerce sale time zone") &&
+      !storeTimeZoneSchema.safeParse(saleTimeZone).success
+    ) {
+      errors.push({
+        row: record.row,
+        field: "TanCommerce sale time zone",
+        message: "Provide a supported store time zone for the sale dates.",
+      });
+    }
     const startDateText = get("Date sale price starts");
     const endDateText = get("Date sale price ends");
     const saleStartsOn = parseDate(startDateText);
@@ -1129,6 +1144,7 @@ export function parseProductCsvImport(
         salePriceCents: salePrice === undefined ? "" : String(salePrice),
         ...(saleStartsOn ? { saleStartsOn } : null),
         ...(saleEndsOn ? { saleEndsOn } : null),
+        ...(saleTimeZone ? { saleTimeZone } : null),
         ...(catalogVisibility ? { catalogVisibility } : null),
         ...(values.has("Description")
           ? { description: decodeWooCsvDescription(get("Description")) }
