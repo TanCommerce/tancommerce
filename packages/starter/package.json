@@ -40,6 +40,7 @@
     "mail-identity:verify-host": "node scripts/verify-mail-identity-host.mjs",
     "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs",
     "catalog-collections:verify-host": "node scripts/verify-catalog-collections-host.mjs",
+    "seller-payouts:verify-host": "node scripts/verify-seller-payouts-host.mjs",
     "catalog-readiness:verify-host": "node scripts/verify-catalog-readiness-host.mjs",
     "bulk-order-details:verify-host": "node scripts/verify-bulk-order-details-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",

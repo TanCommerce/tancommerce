@@ -23,5 +23,7 @@ Flutterwave payout views require separate provider contracts.
 The [core transport tests](../../packages/core/tests/marketplace-transport-parity.test.ts)
 cover seller authorization and redaction against Stripe fixtures. The
 [starter screen tests](../../packages/starter/tests/seller-payouts-screen.test.ts)
-cover status rendering, pagination and unavailable access. A deployed host and
-real connected-account payout remain separate verification gates.
+cover status rendering, pagination and unavailable access. The [local CMS host check](../../packages/starter/scripts/verify-seller-payouts-host.mjs)
+exercises authenticated HTTP access, spoofed input rejection, provider fixture
+redaction and revocation during the provider read. A deployed host and real
+connected-account payout remain separate verification gates.
