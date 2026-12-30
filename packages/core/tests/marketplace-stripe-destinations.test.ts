@@ -28,6 +28,7 @@ import {
   recoverStripeMarketplaceOrders,
   refreshStripeMarketplaceSellerCapability,
   processStripeMarketplaceRefund,
+  recordStripeMarketplaceSellerRecovery,
   recoverStripeMarketplaceRefunds,
 } from "../src/index.ts";
 import { confirmCheckout } from "../src/checkout-store.ts";
@@ -2864,4 +2865,206 @@ it("settles and refunds two sellers using destination gross for inclusive prices
     selection: { kind: "full" },
   });
   expect(first.amount + remainder.amount).toBe(quote.payableAmount);
+});
+
+it("records only an authorized, independently verified seller reversal for a succeeded refund", async () => {
+  const { checkoutId } = await paidMarketplace();
+  await recordMarketplaceFulfillment({
+    orderId: checkoutId,
+    sellerId: "a",
+    actor: "staff",
+    expectedRevision: 0,
+    evidenceRevision: "v1",
+    units: [{ lineId: "sand", quantity: 1 }],
+  });
+  const claim = await claimStripeSellerMovement({
+    orderId: checkoutId,
+    sellerId: "a",
+    scope,
+    resolveSellerSubject: sellerSubject,
+  });
+  if (claim.status !== "claimed") {
+    throw new Error("movement claim failed");
+  }
+  const rows = (await listAs(context, { collection: "marketplace_seller_movement" })).items;
+  const movement = z
+    .object({
+      transferGroup: z.string(),
+      paymentIntentId: z.string(),
+      paymentAmount: z.number(),
+    })
+    .parse(rows[0]?.doc.movement);
+  let transferred = false;
+  let reversed = false;
+  let refundKey = "";
+  let refundAmount = 0;
+  const calls: Array<string> = [];
+  const transfer = () => ({
+    id: "tr_123",
+    object: "transfer",
+    livemode: false,
+    amount: 1610,
+    amount_reversed: reversed ? 1610 : 0,
+    reversed,
+    currency: "usd",
+    destination: "acct_sellera",
+    source_transaction: "ch_123",
+    transfer_group: movement.transferGroup,
+    metadata: { tancommerceMovementId: claim.movementId },
+  });
+  const refund = () => ({
+    id: "re_123",
+    object: "refund",
+    charge: "ch_123",
+    payment_intent: movement.paymentIntentId,
+    created: 1_797_360_000,
+    amount: refundAmount,
+    currency: "usd",
+    status: "succeeded",
+    metadata: { tancommerceRefundRequest: refundKey },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (value: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(
+        typeof value === "string" ? value : "url" in value ? value.url : value.href,
+      );
+      const method =
+        init?.method ?? (typeof value !== "string" && "method" in value ? value.method : "GET");
+      calls.push(`${method} ${url.pathname}`);
+      if (url.pathname === "/v1/account") {
+        return Response.json({ id: "acct_platform", object: "account" });
+      }
+      if (url.pathname.startsWith("/v1/payment_intents/")) {
+        return Response.json({
+          id: movement.paymentIntentId,
+          object: "payment_intent",
+          livemode: false,
+          status: "succeeded",
+          amount_received: movement.paymentAmount,
+          currency: "usd",
+          transfer_group: movement.transferGroup,
+          latest_charge: "ch_123",
+        });
+      }
+      if (url.pathname.startsWith("/v2/core/accounts/")) {
+        return Response.json({
+          id: "acct_sellera",
+          object: "v2.core.account",
+          livemode: false,
+          closed: false,
+          applied_configurations: ["recipient"],
+          identity: { country: "US" },
+          defaults: { currency: "usd" },
+          configuration: {
+            recipient: {
+              applied: true,
+              capabilities: { stripe_balance: { stripe_transfers: { status: "active" } } },
+            },
+          },
+        });
+      }
+      if (url.pathname === "/v1/charges/ch_123") {
+        return Response.json({
+          id: "ch_123",
+          object: "charge",
+          livemode: false,
+          paid: true,
+          captured: true,
+          amount_captured: movement.paymentAmount,
+          amount_refunded: 0,
+          currency: "usd",
+          payment_intent: movement.paymentIntentId,
+          transfer_data: null,
+        });
+      }
+      if (url.pathname === "/v1/transfers" && method === "POST") {
+        transferred = true;
+        return Response.json(transfer());
+      }
+      if (url.pathname === "/v1/transfers/tr_123" && transferred) {
+        return Response.json(transfer());
+      }
+      if (url.pathname === "/v1/transfers/tr_123/reversals/trr_123" && reversed) {
+        return Response.json({
+          id: "trr_123",
+          object: "transfer_reversal",
+          transfer: "tr_123",
+          amount: 1610,
+          currency: "usd",
+        });
+      }
+      if (url.pathname === "/v1/refunds" && method === "POST") {
+        const form = new URLSearchParams(String(init?.body));
+        refundKey = form.get("metadata[tancommerceRefundRequest]") ?? "";
+        refundAmount = Number(form.get("amount"));
+        return Response.json(refund());
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  expect(
+    await dispatchClaimedStripeSellerMovement({
+      movementId: claim.movementId,
+      token: claim.token,
+      secretKey: "sk_test_fixture",
+      resolveSellerSubject: sellerSubject,
+    }),
+  ).toMatchObject({ status: "submitted" });
+  const requestId = randomUUID();
+  await reserveMarketplaceRefund({
+    orderId: checkoutId,
+    requestId,
+    actor: "staff",
+    exposureAcknowledged: true,
+    selection: { kind: "partial", lines: [{ lineId: "sand", quantity: 1 }], shipping: 0, tax: 0 },
+  });
+  vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_fixture");
+  expect(
+    await processStripeMarketplaceRefund({ orderId: checkoutId, requestId, scope }),
+  ).toMatchObject({
+    status: "observed",
+    providerStatus: "succeeded",
+  });
+  const args = { orderId: checkoutId, requestId, scope, sellerId: "a", reversalId: "trr_123" };
+  const authorize = vi.fn(async (input: { refundId: string; amount: number }) =>
+    input.refundId === "re_123" && input.amount === 1610 ? "staff" : null,
+  );
+  calls.length = 0;
+  expect(
+    await recordStripeMarketplaceSellerRecovery({ ...args, authorize: async () => null }),
+  ).toEqual({ status: "ineligible" });
+  expect(calls).toEqual([]);
+  expect(await recordStripeMarketplaceSellerRecovery({ ...args, authorize })).toEqual({
+    status: "unavailable",
+  });
+  reversed = true;
+  let authorizations = 0;
+  expect(
+    await recordStripeMarketplaceSellerRecovery({
+      ...args,
+      authorize: async () => (++authorizations === 1 ? "staff" : null),
+    }),
+  ).toEqual({ status: "ineligible" });
+  expect(authorizations).toBe(2);
+  expect(
+    await recordStripeMarketplaceSellerRecovery({ ...args, sellerId: "b", authorize }),
+  ).toEqual({ status: "ineligible" });
+  expect(await recordStripeMarketplaceSellerRecovery({ ...args, authorize })).toEqual({
+    status: "recorded",
+    duplicate: false,
+  });
+  expect(await recordStripeMarketplaceSellerRecovery({ ...args, authorize })).toEqual({
+    status: "recorded",
+    duplicate: true,
+  });
+  expect(calls.every((call) => call.startsWith("GET "))).toBe(true);
+  const { readMarketplaceRefundStatus } = await import("../src/marketplace-refund-dispatch.ts");
+  expect(
+    await readMarketplaceRefundStatus({
+      orderId: checkoutId,
+      requestId,
+      authorize: async () => true,
+    }),
+  ).toMatchObject({ sellerRecoveryStatus: "recorded" });
 });
