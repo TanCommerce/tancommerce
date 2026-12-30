@@ -11,6 +11,7 @@ import {
 import { createMockAuthConfig } from "@tanstack/cms-core";
 import { closeStore } from "@tanstack/cms-core/server";
 import { authorizeStarterOfflinePayments, createStorefrontCms } from "./checkout-server.ts";
+import { storefrontShopperListsEnabled } from "./shopper-list-settings.server.ts";
 import {
   starterOrderAdministration,
   starterOrderRefunds,
@@ -44,6 +45,7 @@ export const cms = createStorefrontCms({
     ...(process.env.TANCOMMERCE_PRODUCT_BUNDLES === "true" ? [productBundlesCms()] : []),
   ],
   saveForLater: process.env.TANCOMMERCE_SAVE_FOR_LATER === "true",
+  shopperLists: storefrontShopperListsEnabled(),
   auth: dev ? createMockAuthConfig() : undefined,
   offlinePayments: { authorize: authorizeStarterOfflinePayments },
   orderAdministration: {

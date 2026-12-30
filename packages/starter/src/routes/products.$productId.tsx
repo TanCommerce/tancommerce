@@ -16,6 +16,7 @@ import {
 import { CartAction } from "./cart-actions.tsx";
 import { ProductBundleAction } from "../product-bundle-action.tsx";
 import { StoreShell } from "../store-shell.tsx";
+import { useShopperListsEnabled } from "../shopper-list-settings.ts";
 import { ProductImage, productDisplayImage } from "../product-image.tsx";
 import { ExternalProductAction } from "../external-product-action.tsx";
 import { GroupedProductOptions } from "../grouped-product-options.tsx";
@@ -152,6 +153,7 @@ export const Route = createFileRoute("/products/$productId")({
 });
 
 function ProductDetail() {
+  const shopperListsEnabled = useShopperListsEnabled();
   const {
     product,
     variationOptions = [],
@@ -215,9 +217,11 @@ function ProductDetail() {
                 {product.title}
               </h1>
               <ProductRatingSummary summary={product.ratingSummary} />
-              <a href={"/account/lists?product=" + encodeURIComponent(product.id)}>
-                Save to a list
-              </a>
+              {shopperListsEnabled && (
+                <a href={"/account/lists?product=" + encodeURIComponent(product.id)}>
+                  Save to a list
+                </a>
+              )}
               {(product.shortDescription || product.description) && (
                 <p className="m-0 text-muted-foreground">
                   {product.shortDescription || product.description}
