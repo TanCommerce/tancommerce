@@ -1,13 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -32,14 +25,20 @@ try {
     const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
     process.stdout.write(name + " source archive SHA256 " + digest + "\n");
   }
-  writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
+  writeFileSync(
+    join(directory, "package.json"),
+    JSON.stringify({ private: true, type: "module", dependencies }),
+  );
   mkdirSync(join(directory, "scripts"));
   mkdirSync(join(directory, "src"));
   copyFileSync(
     join(root, "packages/starter/scripts/verify-product-tax-assignment-host.mjs"),
     join(directory, "scripts/verify.mjs"),
   );
-  copyFileSync(join(root, "packages/starter/src/checkout-tax.server.ts"), join(directory, "src/checkout-tax.server.ts"));
+  copyFileSync(
+    join(root, "packages/starter/src/checkout-tax.server.ts"),
+    join(directory, "src/checkout-tax.server.ts"),
+  );
   execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], {
     cwd: directory,
     stdio: "inherit",

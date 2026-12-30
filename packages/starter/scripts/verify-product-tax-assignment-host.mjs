@@ -31,7 +31,9 @@ const staff = accessContext({
 });
 function operation(name, input, method = "GET") {
   const url = new URL("/api/cms/v1/ops/" + name, origin);
-  if (method === "GET" && input) url.searchParams.set("input", JSON.stringify(input));
+  if (method === "GET" && input) {
+    url.searchParams.set("input", JSON.stringify(input));
+  }
   return createCmsApiHandler()(
     new Request(url, {
       method,
@@ -106,11 +108,15 @@ try {
     product: "mug",
     sku: "MUG",
     currency: "USD",
-    priceCents: 10000,
+    priceCents: 10_000,
     inventory: 10,
     published: true,
   });
-  const added = await operation("tancommerceSetCartItem", { variantId: "mug-1", quantity: 1 }, "POST");
+  const added = await operation(
+    "tancommerceSetCartItem",
+    { variantId: "mug-1", quantity: 1 },
+    "POST",
+  );
   assert.equal(added.status, 200, await added.clone().text());
   const standard = await quote();
   assert.equal(standard.adjustments.tax, 2000);
