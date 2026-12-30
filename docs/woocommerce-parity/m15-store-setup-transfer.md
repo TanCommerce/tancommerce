@@ -78,3 +78,27 @@ rejection, staff denial and file permissions. Set
 `tancommerce` executable to run the same scenarios against a packed consumer.
 The local package candidate passed that test on 2026-12-30. A published
 release and an independently configured host remain separate verification gates.
+
+## Shipping setup CLI
+
+The same staff session can transfer supported shipping zones and built-in
+methods using a source namespace and explicit shipping class mappings.
+
+```sh
+tancommerce shipping-setup export source-shop shipping.json
+tancommerce shipping-setup preview shipping.json mappings.json shipping-preview.json
+tancommerce shipping-setup apply shipping.json mappings.json shipping-preview.json --confirm
+```
+
+Supply a JSON array of source and target class IDs in `mappings.json`, for
+example `[{"sourceId":"source-heavy","targetId":"target-heavy"}]`. Use
+`[]` when the bundle has no class references. Create and verify target
+classes separately. Review the create and unchanged counts before applying.
+The receipt binds the bundle, mappings and target origin. The CMS validates
+permissions and replans the append-only import on apply. Conflicting
+identities fail; existing records are never overwritten. Identical imports
+can be retried safely. The preview does not lock the target against changes.
+
+The CLI integration test covers class mapping changes, staff denial,
+confirmation and repeat imports. Shipping extensions and custom methods are
+outside this transfer. JSON inputs and responses are limited to 1 MiB.
