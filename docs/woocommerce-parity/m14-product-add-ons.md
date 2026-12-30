@@ -255,8 +255,9 @@ The starter field editor accepts a decoded cell from that column or the REST
 edit-context JSON array. Programmatic callers can use `importWooAddOnMeta` from
 the extension definition entry. CSV quoting must be removed by the CSV reader
 first. The converter supports REST-shaped JSON and PHP scalar/array metadata
-with bounded size, nesting and entry count. It rejects PHP objects, references,
-malformed byte lengths, duplicate keys and unsupported field properties. It
+with bounded size, nesting and entry count for PHP data. It rejects PHP objects,
+references, malformed byte lengths and duplicate PHP keys. The field converter
+rejects unsupported properties. It
 never executes PHP. Review the converted fields and explicitly append or replace
 them before saving.
 
