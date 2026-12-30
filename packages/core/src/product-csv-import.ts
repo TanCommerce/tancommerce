@@ -1,3 +1,4 @@
+import { convertDimension, convertWeight } from "./product-measurements.ts";
 import { parseProductMediaCsv } from "./product-media.ts";
 import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { safeExternalUrl } from "./external-product.ts";
@@ -456,52 +457,6 @@ function parseDimensionHeader(header: string) {
     return undefined;
   }
   return { axis, unit: unit.data };
-}
-
-function convertDimension(value: string, from: StoreDimensionUnit, to: StoreDimensionUnit) {
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value))) {
-    return undefined;
-  }
-  if (from === to) {
-    return value;
-  }
-  const meters: Record<StoreDimensionUnit, number> = {
-    m: 1,
-    cm: 0.01,
-    mm: 0.001,
-    in: 0.0254,
-    yd: 0.9144,
-  };
-  const converted = (Number(value) * meters[from]) / meters[to];
-  if (!Number.isFinite(converted) || converted < 0 || converted >= 1e21) {
-    return undefined;
-  }
-  const rounded = Number(converted.toFixed(6));
-  if (converted > 0 && rounded === 0) {
-    return undefined;
-  }
-  return rounded.toFixed(6).replace(/\.?0+$/, "") || "0";
-}
-
-function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit) {
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) {
-    return undefined;
-  }
-  const kgFactors: Record<StoreWeightUnit, number> = {
-    kg: 1,
-    g: 0.001,
-    lbs: 0.45359237,
-    oz: 0.028349523125,
-  };
-  const converted = (Number(value) * kgFactors[from]) / kgFactors[to];
-  if (!Number.isFinite(converted) || converted < 0 || converted >= 1e21) {
-    return undefined;
-  }
-  const rounded = Number(converted.toFixed(6));
-  if (converted > 0 && rounded === 0) {
-    return undefined;
-  }
-  return rounded.toString();
 }
 
 /** Parse the supported simple-product subset of WooCommerce 11.4.1 product CSV. */
