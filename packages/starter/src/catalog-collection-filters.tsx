@@ -11,11 +11,13 @@ export function CollectionFilters({
   search,
   otherParams,
   view,
+  onSearch,
 }: {
   collection: CollectionKey;
   search: CollectionSearch;
   otherParams: URLSearchParams;
   view: Awaited<ReturnType<typeof readCatalogView>>;
+  onSearch?: (query: string) => void;
 }) {
   const selected = new Set(search.attributeTermIds ?? []);
   const knownAttributes = new Set(
@@ -34,7 +36,24 @@ export function CollectionFilters({
     page: undefined,
   });
   return (
-    <form action={`/collections#${collection}`} method="get">
+    <form
+      key={JSON.stringify(search)}
+      action={`/collections#${collection}`}
+      method="get"
+      onSubmit={(event) => {
+        if (!onSearch) {
+          return;
+        }
+        const params = new URLSearchParams();
+        for (const [key, value] of new FormData(event.currentTarget)) {
+          if (typeof value === "string") {
+            params.append(key, value);
+          }
+        }
+        event.preventDefault();
+        onSearch(params.toString());
+      }}
+    >
       {[...otherParams].map(([name, value], index) => (
         <input key={index} type="hidden" name={name} value={value} />
       ))}
