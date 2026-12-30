@@ -239,6 +239,28 @@ integer minor units or percentage basis points.
 The [conversion tests](../../packages/product-add-ons/tests/woo-import.test.ts)
 cover documented field types, prices, defaults and rejected mappings. The
 [editor test](../../packages/starter/tests/product-add-on-fields-input.test.tsx)
-checks review before replacement. WooCommerce's serialized `_product_addons`
-CSV metadata and clipboard format remain unsupported. Licensed reference
-execution and a deployed migration rehearsal remain open.
+checks review before replacement. Supported decoded CSV metadata cells are
+described below. The WooCommerce clipboard format remains unverified. Licensed
+reference execution and a deployed migration rehearsal remain open.
+
+## Product CSV metadata cells
+
+The [WooCommerce add-ons guide](https://woocommerce.com/document/product-add-ons/#importing-and-exporting-add-ons)
+instructs merchants to retain the `Meta: _product_addons` column when exporting
+product custom metadata. The [CSV troubleshooting guide](https://woocommerce.com/document/product-csv-import-suite/product-csv-import-suite-faq-troubleshooting/)
+notes that serialized add-on data can also be exported as JSON. Both were checked
+on 2026-12-30.
+
+The starter field editor accepts a decoded cell from that column or the REST
+edit-context JSON array. Programmatic callers can use `importWooAddOnMeta` from
+the extension definition entry. CSV quoting must be removed by the CSV reader
+first. The converter supports REST-shaped JSON and PHP scalar/array metadata
+with bounded size, nesting and entry count. It rejects PHP objects, references,
+malformed byte lengths, duplicate keys and unsupported field properties. It
+never executes PHP. Review the converted fields and explicitly append or replace
+them before saving.
+
+The tests use synthetic metadata cells, including UTF-8 byte lengths and
+malicious inputs. Actual licensed extension exports, non-REST-shaped legacy
+metadata and a deployed migration rehearsal remain unverified. The helper does
+not infer product targeting, media mappings or upload policies.
