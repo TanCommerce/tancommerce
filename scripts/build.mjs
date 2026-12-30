@@ -35,6 +35,7 @@ if (process.argv[2] === "--ready") {
     [
       "--test",
       "scripts/verify-published-packages.test.mjs",
+      "scripts/woocommerce-parity/migration-shipping-class.test.mjs",
       "scripts/audit-registry-packages.test.mjs",
       "scripts/woocommerce-parity/core-evidence-index.test.mjs",
       "scripts/woocommerce-parity/migration-preview.test.mjs",
