@@ -241,9 +241,11 @@ async function checkImport(
       typeof row.doc.sku === "string" && row.doc.sku.trim() ? [row.doc.sku.trim()] : [],
     ),
   );
-  const shippingClasses = new Set(
-    shippingClassRows.map((row) => termName(row).toLocaleLowerCase()),
-  );
+  const shippingClasses = new Map<string, Array<Document>>();
+  for (const row of shippingClassRows) {
+    const key = termName(row).toLocaleLowerCase();
+    shippingClasses.set(key, [...(shippingClasses.get(key) ?? []), row]);
+  }
   const errors: Array<ProductCsvImportIssue> = [];
   const warnings: Array<ProductCsvImportIssue> = [];
   const skipped = new Set<string>();
@@ -280,14 +282,17 @@ async function checkImport(
         ),
       );
     }
-    if (row.shippingClass && !shippingClasses.has(row.shippingClass.toLocaleLowerCase())) {
-      errors.push(
-        issue(
-          row.row,
-          "Shipping class",
-          "The shipping class must already exist in this store. CSV import will not create shipping rules.",
-        ),
-      );
+    if (row.shippingClass) {
+      const matches = shippingClasses.get(row.shippingClass.toLocaleLowerCase()) ?? [];
+      if (matches.length !== 1 || !matches[0]?.published) {
+        errors.push(
+          issue(
+            row.row,
+            "Shipping class",
+            "The shipping class must identify one published class in this store. CSV import will not create shipping rules.",
+          ),
+        );
+      }
     }
     for (const name of row.tags ?? []) {
       if (name.length === 0) {

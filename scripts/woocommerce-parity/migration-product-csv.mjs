@@ -2,6 +2,7 @@ import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
 import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
+import { productShippingClass, shippingClassMappings } from "./migration-shipping-class.mjs";
 import {
   categoryMappings,
   productCategoryCell,
@@ -168,6 +169,12 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
+  const includeShipping = products.some(
+    (product) =>
+      Object.hasOwn(product ?? {}, "shipping_class") ||
+      Object.hasOwn(product ?? {}, "shipping_class_id"),
+  );
+  const shippingClasses = shippingClassMappings(snapshot);
   const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
   const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
   const mappings = categoryMappings(snapshot);
@@ -176,6 +183,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...headers,
     ...(includeCategories ? ["Categories"] : []),
     ...(includeTags ? ["Tags"] : []),
+    ...(includeShipping ? ["Shipping class"] : []),
   ];
   const idCounts = new Map();
   const skuCounts = new Map();
@@ -359,6 +367,12 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const shippingClass = includeShipping
+      ? productShippingClass(product, shippingClasses)
+      : undefined;
+    if (includeShipping && shippingClass === null) {
+      errors.push("unmapped_or_invalid_shipping_class");
+    }
     const categoryCell = includeCategories
       ? productCategoryCell(product?.categories, mappings)
       : undefined;
@@ -371,6 +385,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
+        (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
         (key === "categories" && includeCategories) ||
         (key === "tags" && includeTags) ||
         mapped.has(key) ||
@@ -430,6 +445,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeTags) {
       cells.push(tagCell ?? "");
+    }
+    if (includeShipping) {
+      cells.push(shippingClass ?? "");
     }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
