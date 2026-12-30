@@ -77,3 +77,27 @@ export function parseDigitalDownloadSettings(value: unknown): DigitalDownloadSet
   });
   return parsed.success ? parsed.data : null;
 }
+
+/** Apply a merchant's optional per-unit limit after selecting the product or variant settings. */
+export function resolveDigitalDownloadQuantity(
+  settings: DigitalDownloadSettings,
+  document: { downloadLimitPerUnit?: unknown },
+  quantity: number,
+): DigitalDownloadSettings | null {
+  const perUnit = document.downloadLimitPerUnit;
+  if (
+    (perUnit !== undefined && perUnit !== null && typeof perUnit !== "boolean") ||
+    !Number.isSafeInteger(quantity) ||
+    quantity < 1
+  ) {
+    return null;
+  }
+  const limit =
+    perUnit === true && settings.downloadLimit > 0
+      ? settings.downloadLimit * quantity
+      : settings.downloadLimit;
+  if (!Number.isSafeInteger(limit) || limit > 100_000) {
+    return null;
+  }
+  return { ...settings, downloadLimit: limit };
+}

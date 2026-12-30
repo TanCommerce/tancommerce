@@ -165,3 +165,35 @@ The [starter tests](../../packages/starter/tests/product-bundles.test.tsx)
 cover saved selections, rendered edit fields and replacement through the
 storefront handler. A deployed host still needs verification. Bundles added
 before editing is enabled may need to be re-added to display the link.
+
+## WooCommerce REST bundle conversion
+
+The [Product Bundles REST reference](https://woocommerce.com/document/bundles-rest-api-reference/)
+documents product and bundled-item properties. It was reviewed on 2026-12-30.
+The workspace CMS component editor can preview a WooCommerce bundle product
+and replace the component list after review. Set the other bundle document
+fields to match the preview before saving.
+
+`importWooProductBundle` accepts the REST product and a destination mapping.
+Supply the currency, parent base amount in minor units, source-to-destination
+product and variation IDs, and a reviewed shipping representation. For a
+hidden simple product, supply its destination variant through `simpleVariants`,
+keyed by WooCommerce product ID. Confirm that these products are simple and
+the mapped variants belong to them. The
+converter does not infer destination prices or shipping from the source.
+It maps supported quantity limits, individual pricing, discounts, layout,
+cart editing and variation restrictions. Live CMS loading and checkout
+revalidate catalog ownership, publication, pricing and stock.
+
+The converter rejects virtual bundles, alternate form locations and grouping,
+title and description overrides, hidden thumbnails, context-specific visibility,
+default attribute overrides, and optional items with minimum quantities above
+one. Hidden items must satisfy the existing fixed-component constraints.
+Subscription components and other unsupported catalog types require separate
+migration. Review price rounding and shipping behavior with the merchant.
+The REST product does not prove destination catalog equivalence.
+
+[Converter tests](../../packages/product-bundles/tests/woo-import.test.ts) and
+[CMS editor tests](../../packages/starter/tests/product-bundle-components-input.test.tsx)
+cover conversion, rejection and explicit replacement. Licensed reference
+execution and a deployed migration rehearsal remain open.

@@ -254,14 +254,20 @@ export function reviewSettingsOps(options: {
         assertCollectionAccess(session, collection, "publish");
         const storage = await getStorage();
         let updated = 0;
+        const results: Array<{ id: string; status: "updated" | "changed" | "unavailable" }> = [];
         for (const { id, revision } of reviews) {
           const row = await storage.getDocument(collection, id);
-          if (!row || row.deletedAt || row.doc._revision !== revision) {
+          if (!row || row.deletedAt) {
+            results.push({ id, status: "unavailable" });
             continue;
           }
           try {
             assertCollectionAccess(session, collection, "update", row.doc);
             assertCollectionAccess(session, collection, "publish", row.doc);
+            if (row.doc._revision !== revision) {
+              results.push({ id, status: "changed" });
+              continue;
+            }
             await commitDocument(
               collection,
               id,
@@ -278,6 +284,7 @@ export function reviewSettingsOps(options: {
               },
             );
             updated++;
+            results.push({ id, status: "updated" });
           } catch (error) {
             if (
               !(error instanceof CmsError) ||
@@ -285,9 +292,10 @@ export function reviewSettingsOps(options: {
             ) {
               throw error;
             }
+            results.push({ id, status: error.code === "CONFLICT" ? "changed" : "unavailable" });
           }
         }
-        return { updated, skipped: reviews.length - updated };
+        return { updated, skipped: reviews.length - updated, results };
       },
     }),
     defineOp({

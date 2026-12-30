@@ -36,6 +36,7 @@ import {
   marketplacePolicyCollection,
   marketplaceSellerCollection,
   marketplaceAuditCollection,
+  marketplacePrivateNoteCollection,
   marketplaceAuditHoldCollection,
   productStockNotificationCollection,
   orderCollection,
@@ -122,6 +123,10 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         typeof options.pointOfSale.authorizeStaff !== "function") ||
       typeof options.pointOfSale.resolveLocation !== "function" ||
       typeof options.pointOfSale.resolveCashCurrency !== "function" ||
+      (options.pointOfSale.resolveCustomAmounts !== undefined &&
+        typeof options.pointOfSale.resolveCustomAmounts !== "function") ||
+      (options.pointOfSale.resolveCouponShopper !== undefined &&
+        typeof options.pointOfSale.resolveCouponShopper !== "function") ||
       typeof options.pointOfSale.resolveAdjustments !== "function")
   ) {
     throw new Error(
@@ -207,6 +212,9 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
       "Shopper addresses require a cart-enabled definition, resolveCartOwner, and resolveShopperKind.",
     );
   }
+  if (options.shopperLists && (!hasCart || !options.resolveShopperKind)) {
+    throw new Error("Shopper lists require a cart-enabled definition and shopper-kind resolver.");
+  }
   if (
     options.stockNotifications &&
     (!hasCart || !marketplacePolicyCollections.has(productStockNotificationCollection.name))
@@ -224,6 +232,13 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
     throw new Error(
       "Marketplace policy management requires its private policy, seller, and audit collections.",
     );
+  }
+  if (
+    options.marketplacePrivateNotes &&
+    (!marketplacePolicyCollections.has(marketplacePrivateNoteCollection.name) ||
+      !marketplacePolicyCollections.has(marketplaceAuditCollection.name))
+  ) {
+    throw new Error("Marketplace private notes require their private note and audit collections.");
   }
   if (
     options.marketplaceAudit &&
@@ -266,6 +281,7 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         stripeCheckout: options.stripeCheckout,
         resolveShopperKind: options.resolveShopperKind,
         saveForLater: options.saveForLater,
+        shopperLists: options.shopperLists,
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
@@ -280,6 +296,7 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         itemPricingExtensions: options.itemPricingExtensions,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
+        marketplacePrivateNotes: options.marketplacePrivateNotes,
         marketplaceFulfillment: options.marketplaceFulfillment,
         marketplaceRefund: options.marketplaceRefund,
         paymentException: options.paymentException,
@@ -800,6 +817,7 @@ export type {
   OrderWithdrawalConfig,
   MarketplaceCheckoutConfig,
   MarketplaceAuditConfig,
+  MarketplacePrivateNotesConfig,
   MarketplacePolicy,
   MarketplacePolicyManagementConfig,
   MarketplacePolicyValues,
@@ -940,3 +958,5 @@ export type { CommerceOperatorStatusOptions } from "./commerce-operator-status.t
 export type { CommerceCartBundleExtension } from "./types.ts";
 
 export { readAuthorizedOrderLineConfiguration } from "./order-administration.ts";
+
+export type { VendorFixedCommission } from "./marketplace-commission.ts";

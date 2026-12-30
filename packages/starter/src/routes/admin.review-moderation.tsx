@@ -91,11 +91,29 @@ function ReviewModeration() {
           status,
           reviews,
         },
-        z.object({ updated: z.int().nonnegative(), skipped: z.int().nonnegative() }),
+        z.object({
+          updated: z.int().nonnegative(),
+          skipped: z.int().nonnegative(),
+          results: z.array(
+            z.object({ id: z.string(), status: z.enum(["updated", "changed", "unavailable"]) }),
+          ),
+        }),
       );
+      if (
+        result.results.length !== reviews.length ||
+        reviews.some(({ id }) => !result.results.some((r) => r.id === id))
+      ) {
+        throw new Error("Incomplete moderation result.");
+      }
       form.reset();
+      const skipped = result.results
+        .filter(({ status }) => status !== "updated")
+        .map(
+          ({ id, status }) =>
+            `${page.reviews.find((review) => review.id === id)?.title || id} (${status})`,
+        );
       setMessage(
-        `Updated ${result.updated} of ${reviews.length} reviews.${result.skipped ? " Skipped reviews changed or are unavailable." : ""}`,
+        `Updated ${result.updated} of ${reviews.length} reviews.${skipped.length ? ` Skipped: ${skipped.join(", ")}.` : ""}`,
       );
       await router.invalidate();
     } catch {

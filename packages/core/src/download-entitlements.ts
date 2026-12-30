@@ -15,6 +15,7 @@ import { getCheckoutStorage } from "./checkout-store.ts";
 import {
   checkoutDownloadSnapshotSchema,
   parseDigitalDownloadSettings,
+  resolveDigitalDownloadQuantity,
 } from "./download-settings.ts";
 import { downloadGrantId, issueDownloadGrants } from "./download-grants.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
@@ -330,12 +331,19 @@ export async function regenerateAuthorizedAdminDownloadPermissions(input: {
       if (!productSettings || !variantSettings) {
         throw new CmsError("Product download settings are invalid.", "CONFLICT");
       }
+      const useVariantDownloads =
+        product.doc.productType === "variable" || variantSettings.files.length > 0;
       const settings =
         product.doc.productType === "bundle"
           ? { files: [], downloadLimit: 0, expiryDays: 0 }
-          : product.doc.productType === "variable" || variantSettings.files.length > 0
-            ? variantSettings
-            : productSettings;
+          : resolveDigitalDownloadQuantity(
+              useVariantDownloads ? variantSettings : productSettings,
+              useVariantDownloads ? variant.doc : product.doc,
+              line.quantity,
+            );
+      if (!settings) {
+        throw new CmsError("Product download limits are unavailable.", "CONFLICT");
+      }
       if (settings.files.length) {
         next.push({ ...line, ...settings });
       }

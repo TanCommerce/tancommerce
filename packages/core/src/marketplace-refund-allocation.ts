@@ -14,6 +14,7 @@ const unitRange = z.strictObject({
   end: amount,
   unitAmount: amount,
   commissionBps: amount.max(10_000),
+  vendorFixedCommissionAmount: amount.optional(),
   commission: amount,
   sellerFundedDiscount: amount.optional(),
   inclusivePriceAdjustment: z.int().optional(),
@@ -126,6 +127,7 @@ function normalize(snapshot: Snapshot) {
       range.end,
       range.unitAmount,
       range.commissionBps,
+      range.vendorFixedCommissionAmount ?? null,
       range.commission,
       range.sellerFundedDiscount ?? null,
       range.paid,
@@ -147,7 +149,8 @@ export function validateMarketplaceAllocationSnapshot(value: unknown): Snapshot 
         (line.quantity !== range.start ||
           line.unitAmount !== range.unitAmount ||
           line.sellerId !== range.sellerId ||
-          (line.commissionBps ?? 0) !== range.commissionBps)) ||
+          (line.commissionBps ?? 0) !== range.commissionBps ||
+          line.vendorFixedCommission?.amount !== range.vendorFixedCommissionAmount)) ||
       (!line && range.start !== 0)
     ) {
       throw new Error("Invalid marketplace allocation ranges");
@@ -162,8 +165,18 @@ export function validateMarketplaceAllocationSnapshot(value: unknown): Snapshot 
       };
       if (range.sellerId !== undefined) {
         entry.sellerId = range.sellerId;
-        entry.commissionBps = range.commissionBps;
-      } else if (range.commissionBps !== 0) {
+        if (range.vendorFixedCommissionAmount !== undefined) {
+          if (range.commissionBps !== 0) {
+            throw new Error("Invalid fixed vendor commission.");
+          }
+          entry.vendorFixedCommission = {
+            currency: stored.currency,
+            amount: range.vendorFixedCommissionAmount,
+          };
+        } else {
+          entry.commissionBps = range.commissionBps;
+        }
+      } else if (range.commissionBps !== 0 || range.vendorFixedCommissionAmount !== undefined) {
         throw new Error("Invalid platform allocation");
       }
       lines.set(range.lineId, entry);

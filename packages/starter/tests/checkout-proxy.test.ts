@@ -7,6 +7,7 @@ import { calculateCheckoutTax } from "tancommerce";
 import { readCatalog } from "tancommerce/catalog";
 import type { TanCommerceOptions } from "tancommerce";
 import {
+  createCmsPosCustomAmountResolver,
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
   createCmsMinMaxOrderValueResolver,
@@ -1502,3 +1503,191 @@ it("uses the CMS checkout tax policy for Min/Max values before coupons and shipp
     }),
   ).toEqual([{ variantId: "sand", amount: 2300, currency: "USD" }]);
 }, 30_000);
+
+it("uses entered prices without tax or location when the store tax switch is off", async () => {
+  await commitDocument("store_settings", "tax-enabled", {
+    key: "tax_enabled",
+    valueJson: "no",
+    published: false,
+  });
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+    published: false,
+  });
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "base",
+    published: false,
+  });
+  await commitDocument("store_settings", "price-display-suffix", {
+    key: "price_display_suffix",
+    valueJson: " including tax",
+    published: false,
+  });
+  const resolveDestination = vi.fn(() => null);
+  const resolveTaxExempt = vi.fn(() => false);
+  const resolveShippingAmount = vi.fn(() => 500);
+  const resolvers = createCmsCheckoutTaxResolvers({
+    resolveDestination,
+    resolveTaxExempt,
+    resolveShippingAmount,
+  });
+  const input: CmsCheckoutTaxResolverInput = {
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 2400,
+        currency: "USD",
+        lineSubtotal: 2400,
+        taxStatus: "taxable",
+        taxClass: "",
+        requiresShipping: true,
+      },
+    ],
+    currency: "USD",
+    subtotal: 2400,
+    shippingTaxClass: { mode: "inherit", classOrder: [] },
+  };
+  const pricing = await resolvers.resolveCouponPricing(input);
+  expect(pricing).toMatchObject({ lineSubtotals: [{ variantId: "sand", lineSubtotal: 2400 }] });
+  expect(
+    await resolvers.resolveAdjustments({ ...input, couponPricing: pricing ?? undefined }),
+  ).toMatchObject({
+    shipping: 500,
+    discount: 0,
+    tax: 0,
+  });
+  expect(resolveDestination).not.toHaveBeenCalled();
+  expect(resolveTaxExempt).not.toHaveBeenCalled();
+  expect(resolveShippingAmount).toHaveBeenCalledOnce();
+  await expect(
+    resolvers.resolveAdjustments({
+      ...input,
+      couponPricing: {
+        lineSubtotals: [{ variantId: "sand", lineSubtotal: 2400 }],
+        version: "stale",
+      },
+    }),
+  ).rejects.toMatchObject({ details: { reason: "COUPON_PRICING_CHANGED" } });
+  const display = await loadCheckoutTaxPresentation({
+    total: 0,
+    totalDiscount: 0,
+    items: [{ variantId: "sand", unitAmount: 2400, quantity: 1, discount: 0 }],
+    shippingAmount: 500,
+  });
+  expect(display.priceDisplaySuffix).toBe("");
+  const products = await readCatalog();
+  const catalog = await loadCatalogTaxPricePresentation(
+    new Request(origin + "/products"),
+    products,
+  );
+  expect(catalog.products).toEqual(products);
+  expect(catalog.priceDisplaySuffix).toBe("");
+  expect(catalog.taxDisplayUnavailable).toBe(false);
+});
+
+it("resolves POS custom amount tax from the published destination rates", async () => {
+  await commitDocument("tax_rate", "pos-us", {
+    name: "US",
+    country: "US",
+    rateBps: 1000,
+    priority: 1,
+    taxClass: "",
+    published: true,
+  });
+  await commitDocument("tax_rate", "pos-ca", {
+    name: "Canada",
+    country: "CA",
+    rateBps: 1500,
+    priority: 1,
+    taxClass: "",
+    published: true,
+  });
+  const resolve = createCmsPosCustomAmountResolver({ taxClass: "" });
+  const input = {
+    request: new Request(origin),
+    session: { isAuthenticated: false, isAdmin: false, user: null, role: null, permissions: [] },
+    locationId: "store-us",
+    destination: { country: "US" },
+    currency: "USD",
+    charges: [{ amount: 1000, taxable: true }],
+  };
+  expect(await resolve(input)).toMatchObject({
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-us", amount: 100 }] }],
+  });
+  expect(await resolve({ ...input, destination: { country: "CA" } })).toMatchObject({
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-ca", amount: 150 }] }],
+  });
+  expect(await resolve({ ...input, charges: [{ amount: 1000, taxable: false }] })).toEqual({
+    charges: [{ taxClass: null, taxes: [] }],
+    version: "non-taxable",
+  });
+  await commitDocument("store_settings", "tax-round-at-subtotal", {
+    key: "tax_round_at_subtotal",
+    valueJson: "yes",
+  });
+  const rounded = await resolve({
+    ...input,
+    charges: [
+      { amount: 5, taxable: true },
+      { amount: 5, taxable: true },
+    ],
+  });
+  expect(
+    rounded?.charges.flatMap(({ taxes }) => taxes).reduce((sum, tax) => sum + tax.amount, 0),
+  ).toBe(1);
+  const hostFee = {
+    id: "service-fee",
+    name: "Service fee",
+    amount: 5,
+    taxable: true,
+    taxClass: "",
+    taxes: [{ rateId: "pos-us", amount: 1 }],
+    taxAmount: 1,
+    grossAmount: 6,
+  };
+  const joint = await resolve({
+    ...input,
+    charges: [{ amount: 5, taxable: true }],
+    hostFees: [hostFee],
+  });
+  expect(joint).toMatchObject({
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-us", amount: 0 }] }],
+    hostFeeTaxes: [{ id: "service-fee", taxes: [{ rateId: "pos-us", amount: 1 }] }],
+  });
+  const shifted = await resolve({
+    ...input,
+    charges: [{ amount: 5, taxable: true }],
+    hostFees: [
+      { ...hostFee, amount: 4, grossAmount: 5 },
+      {
+        ...hostFee,
+        id: "second-fee",
+        amount: 4,
+        taxAmount: 0,
+        grossAmount: 4,
+        taxes: [{ rateId: "pos-us", amount: 0 }],
+      },
+    ],
+  });
+  expect(shifted).toMatchObject({
+    charges: [{ taxes: [{ rateId: "pos-us", amount: 1 }] }],
+    hostFeeTaxes: [
+      { id: "service-fee", taxes: [{ rateId: "pos-us", amount: 0 }] },
+      { id: "second-fee", taxes: [{ rateId: "pos-us", amount: 0 }] },
+    ],
+  });
+  expect(
+    await resolve({
+      ...input,
+      charges: [{ amount: 5, taxable: true }],
+      hostFees: [
+        { ...hostFee, taxes: [{ rateId: "pos-us", amount: 2 }], taxAmount: 2, grossAmount: 7 },
+      ],
+    }),
+  ).toBeNull();
+});

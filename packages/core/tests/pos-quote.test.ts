@@ -250,3 +250,12 @@ it("serializes a POS cash sale against an online reservation of the same stock",
   ]);
   expect(results.map(({ status }) => status).sort((a, b) => a - b)).toEqual([200, 409]);
 });
+
+it("rejects custom amounts when the host has not enabled them", async () => {
+  const response = await op("tancommerceQuotePosCart", {
+    token: staff,
+    method: "POST",
+    input: { locationId: "store-us", items: [], customAmounts: [{ amount: 100 }] },
+  });
+  expect(response.status).toBe(409);
+});

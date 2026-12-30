@@ -817,6 +817,14 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "downloadLimitPerUnit",
+      label: "Multiply download limit by quantity",
+      description: "Allow the configured number of downloads for each purchased unit.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyEditorFieldAccess,
+    },
+    {
       name: "downloadExpiryDays",
       label: "Download Expiry (days)",
       description: "Days after payment that downloads remain available. Zero means no expiry.",
@@ -1102,6 +1110,14 @@ export const productVariantCollection = defineCollection({
           return "Enter a whole-number download limit from zero to 100,000.";
         }
       },
+    },
+    {
+      name: "downloadLimitPerUnit",
+      label: "Multiply download limit by quantity",
+      description: "Allow the configured number of downloads for each purchased unit.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyEditorFieldAccess,
     },
     {
       name: "downloadExpiryDays",
@@ -2311,7 +2327,7 @@ export const storeSettingsCollection = defineCollection({
       name: "valueJson",
       label: "Value JSON",
       description:
-        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For dimension_unit, use m, cm, mm, in, or yd. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters. Supported tokens are {price_including_tax} and {price_excluding_tax}.",
+        "For catalog_page_size, enter a whole number from 1 to 100. For weight_unit, use kg, g, lbs, or oz. For dimension_unit, use m, cm, mm, in, or yd. For time_zone, use an IANA time zone such as America/New_York. For week_start, use a digit from 0 (Sunday) to 6 (Saturday). For shipping_tax_class, use inherit, standard, or class:<published tax-class slug>. For coupon_calculation, use independent or sequential. For coupon_enabled, use yes or no. For product_reviews_enabled, use yes or no or the private review policy JSON saved by TanCommerce. For stock_display, use the private policy saved by TanCommerce. For tax_enabled, use yes or no. For tax_calculation_based_on, use shipping, billing, or base. For shop_tax_address, enter JSON with country and optional region, postcode, and city. For prices_include_tax, use yes or no. For tax_display_shop and tax_display_cart, choose inclusive or exclusive. For tax_total_display, use single or itemized. For price_display_suffix, enter up to 256 characters. Supported tokens are {price_including_tax} and {price_excluding_tax}.",
       type: "textarea",
       required: false,
       access: staffOnlyFieldAccess,
@@ -4919,5 +4935,28 @@ export const ucpCheckoutSessionCollection = defineCollection({
     { name: "state", label: "State", type: "text", required: true },
     { name: "expiresAt", label: "Expiry", type: "text", required: true },
     { name: "items", label: "Selected items", type: "json", required: true },
+  ],
+});
+
+export const marketplacePrivateNoteCollection = defineCollection({
+  name: "marketplace_private_note",
+  label: "Marketplace Private Notes",
+  titleField: "targetId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace private notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "marketplaceId", label: "Marketplace", type: "text", required: true, index: true },
+    { name: "targetType", label: "Target type", type: "text", required: true, index: true },
+    { name: "targetId", label: "Target", type: "text", required: true, index: true },
+    { name: "state", label: "State", type: "text", required: true, index: true },
+    { name: "at", label: "Created", type: "number", required: true, index: true },
+    { name: "note", label: "Private note", type: "json", required: true },
   ],
 });

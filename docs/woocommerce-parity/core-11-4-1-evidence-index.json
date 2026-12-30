@@ -412,6 +412,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
+        "m16-variation-csv-updates.md",
         "m02-product-csv-import.md",
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md",
@@ -424,7 +425,7 @@
         "m02-product-purchase-notes.md",
         "m02-product-customs.md"
       ],
-      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports are locally covered. Other product types, media, custom metadata, host and release checks remain open.",
+      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports and bounded existing variation price and stock updates are locally covered. Other product types, media, custom metadata, host and release checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1001,11 +1002,12 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
+        "m16-variation-csv-updates.md",
         "m02-product-csv-import.md",
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md"
       ],
-      "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Bounded existing variation price and stock updates are locally covered. Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
@@ -1989,7 +1991,8 @@
       "id": "PAY-16",
       "reference": "Bundled PayPal gateway",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php"
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
@@ -1999,7 +2002,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-paypal-availability.md"],
-      "remainingGaps": "Unconfigured or unregistered PayPal routes fail explicitly without fallback. A PayPal adapter, historical order reconciliation, merchant setup, provider and released-host verification remain open.",
+      "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2007,7 +2010,8 @@
       "id": "PAY-17",
       "reference": "PayPal Standard loading policy; provider integration ownership unresolved",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L915"
+        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L915",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L935-L965"
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M05"],
@@ -2017,7 +2021,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m05-paypal-availability.md"],
-      "remainingGaps": "Unconfigured or unregistered PayPal routes fail explicitly without fallback. A PayPal adapter, historical order reconciliation, merchant setup, provider and released-host verification remain open.",
+      "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2071,7 +2075,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m03-pos-catalog.md", "m03-pos-quote-cash.md"],
-      "remainingGaps": "Staff catalog search, numeric GTIN lookup and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
+      "remainingGaps": "Staff catalog search, numeric GTIN lookup, virtual non-downloadable product checkout and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2088,8 +2092,12 @@
       "acceptance": "The host obtains the same server quote as online checkout. A cashier can add a permitted one-off amount; tax applicability, coupon exclusion for custom amounts, rounding and discount allocation follow server policy. Forged price/tax/coupon data, stale catalog and unauthorized custom charges fail before payment.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m03-pos-quote-cash.md"],
-      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Custom amounts, verified shopper identity for restricted coupons and host/release evidence remain open.",
+      "evidenceFiles": [
+        "m03-pos-custom-amounts.md",
+        "m03-pos-quote-cash.md",
+        "m03-pos-coupon-identity.md"
+      ],
+      "remainingGaps": "Server-priced physical-product carts, supported coupons and host-derived tax are locally tested. Authorized custom amounts and jointly rounded compatible host fees have bounded local quote, cash, coupon and CMS tax evidence. Host-verified shopper identity and shared online coupon limits have bounded local evidence. Independent host/release evidence remains open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2903,7 +2911,11 @@
       "acceptance": "Merchant selects price basis; quote and order agree. Reject a client-supplied override.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m07-tax-settings-admin.md", "m04-pricing-local-evidence.md"],
+      "evidenceFiles": [
+        "m07-tax-enablement.md",
+        "m07-tax-settings-admin.md",
+        "m04-pricing-local-evidence.md"
+      ],
       "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []
@@ -3039,8 +3051,12 @@
       "acceptance": "Merchant-configured suffix and tax summary are shown for the supported host; unavailable computed values are not represented as valid totals.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m07-tax-settings-admin.md", "m04-dynamic-price-suffix.md"],
-      "remainingGaps": "Literal suffix, dynamic catalog tokens and tax-total display have bounded local evidence. A local CMS PGlite host verifies settings and catalog presentation. Global tax enablement, independent host and released-consumer verification remain open.",
+      "evidenceFiles": [
+        "m07-tax-enablement.md",
+        "m07-tax-settings-admin.md",
+        "m04-dynamic-price-suffix.md"
+      ],
+      "remainingGaps": "Literal suffix, dynamic catalog tokens and tax-total display have bounded local evidence. A local CMS PGlite host verifies settings and catalog presentation. The store tax switch has bounded local evidence. Independent host and released-consumer verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -3076,7 +3092,7 @@
       "acceptance": "At a single 10% rate, an exclusive 1,000 base yields 100 tax and 1,100 total; an inclusive 1,100 yields 100 tax and 1,000 net. For selected 10% regular + 5% compound rates, exclusive 1,000 and inclusive 1,155 both produce per-rate tax [100, 55]. Preserve fractional intermediate amounts before half-up currency rounding; reject invalid rates and unsafe results.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m04-pricing-local-evidence.md"],
+      "evidenceFiles": ["m07-tax-enablement.md", "m04-pricing-local-evidence.md"],
       "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []

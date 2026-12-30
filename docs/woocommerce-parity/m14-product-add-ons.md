@@ -239,6 +239,69 @@ integer minor units or percentage basis points.
 The [conversion tests](../../packages/product-add-ons/tests/woo-import.test.ts)
 cover documented field types, prices, defaults and rejected mappings. The
 [editor test](../../packages/starter/tests/product-add-on-fields-input.test.tsx)
-checks review before replacement. WooCommerce's serialized `_product_addons`
-CSV metadata and clipboard format remain unsupported. Licensed reference
-execution and a deployed migration rehearsal remain open.
+checks review before replacement. Supported decoded CSV metadata cells are
+described below. The WooCommerce clipboard format remains unverified. Licensed
+reference execution and a deployed migration rehearsal remain open.
+
+## Product CSV metadata cells
+
+The [WooCommerce add-ons guide](https://woocommerce.com/document/product-add-ons/#importing-and-exporting-add-ons)
+instructs merchants to retain the `Meta: _product_addons` column when exporting
+product custom metadata. The [CSV troubleshooting guide](https://woocommerce.com/document/product-csv-import-suite/product-csv-import-suite-faq-troubleshooting/)
+notes that serialized add-on data can also be exported as JSON. Both were checked
+on 2026-12-30.
+
+The starter field editor accepts a decoded cell from that column or the REST
+edit-context JSON array. Programmatic callers can use `importWooAddOnMeta` from
+the extension definition entry. CSV quoting must be removed by the CSV reader
+first. The converter supports REST-shaped JSON and PHP scalar/array metadata
+with bounded size, nesting and entry count for PHP data. It rejects PHP objects,
+references, malformed byte lengths and duplicate PHP keys. The field converter
+rejects unsupported properties. It
+never executes PHP. Review the converted fields and explicitly append or replace
+them before saving.
+
+The tests use synthetic metadata cells, including UTF-8 byte lengths and
+malicious inputs. Actual licensed extension exports, non-REST-shaped legacy
+metadata and a deployed migration rehearsal remain unverified. The helper does
+not infer product targeting, media mappings or upload policies.
+
+For a batch preview, run `node scripts/woocommerce-parity/migration-addon-csv.mjs /protected/manifest.json`.
+The manifest supplies a `csvPath` relative to the manifest, `woocommerceVersion`
+set to `11.4.1`, a `currency`, and `mappings` containing `sourceProductId`,
+`productId` and an explicit `excludeGlobal` boolean for each product with metadata.
+The CSV needs unique ID, Type and Meta: _product_addons columns. Optional
+`images` and `uploadPolicy` have the same meaning as in the field converter.
+
+The preview emits disabled product groups for review. It performs no writes.
+Missing mappings, duplicate IDs, unsupported types and invalid metadata prevent
+all group output. Resolve global groups separately and verify destination product
+IDs, existing groups and exclusion settings before saving. Variation-specific
+metadata and clipboard formats are outside this preview. Protect the manifest,
+CSV and output as merchant data.
+
+## Applying reviewed product groups
+
+Hosts can opt into `productAddOnsCms({ authorizeImport })`. The callback receives
+the CMS session, storage transaction, destination product ID and group ID. It
+must verify the destination belongs to the staff member's store and that the
+source-to-destination mapping is approved. Deny access when the mapping or
+ownership cannot be established. The operation also requires a CMS admin or
+editor session with collection read and create access.
+
+Send up to 25 groups from the CSV preview to `tancommercePreviewWooAddOnImport`.
+After reviewing the group contents and the returned counts, send the same groups
+and `previewToken` to `tancommerceImportWooAddOns`. Both operations recheck
+authorization and current state. The token binds the reviewed contents and does
+not replace authorization. Each batch creates disabled, private groups only.
+Existing identical groups are left unchanged. A different group for the same
+product or a changed group with the same ID blocks the batch. Review and enable
+each group through the CMS after resolving global rules and verifying prices.
+The operation requires atomic storage and collection locks.
+
+After building, run `pnpm --dir packages/starter run woo-addon-import:verify-host`.
+The built CMS/PGlite check verifies staff denial, preview, creation of a private
+disabled group and an unchanged replay. Integration tests also cover denied
+product mappings, changed contents, duplicate targets and rejected batches.
+A deployed host must verify its own authorization callback and licensed source
+exports before cutover.

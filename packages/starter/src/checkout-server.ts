@@ -28,6 +28,7 @@ import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
 import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 
 export {
+  createCmsPosCustomAmountResolver,
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
   createCmsMinMaxOrderValueResolver,
@@ -71,6 +72,7 @@ export function createStorefrontCms(options: {
   nativeShippingAddressBook?: boolean;
   /** Enable account-scoped Save for Later controls. */
   saveForLater?: boolean;
+  shopperLists?: boolean;
   /** Optional server-side email transport for recovery, order notes, and review requests. */
   mailAdapter?: MailAdapter;
   newsletter?: StorefrontNewsletterOptions;
@@ -202,6 +204,7 @@ export function createStorefrontCms(options: {
         shopperAddresses: options.shopperAddresses,
         nativeShippingAddressBook: options.nativeShippingAddressBook,
         saveForLater: options.saveForLater,
+        shopperLists: options.shopperLists,
         authorizeCheckoutRecovery: options.authorizeCheckoutRecovery,
         providerCheckout: options.providerCheckout,
         offlinePayments: options.offlinePayments,

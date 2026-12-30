@@ -12,6 +12,8 @@ import {
 import type { TaxPriceDisplay, TaxTotalDisplay } from "./tax-display.ts";
 import type { CheckoutDestination } from "./types.ts";
 
+export const STORE_TAX_ENABLED_SETTING_ID = "tax-enabled";
+export const STORE_TAX_ENABLED_SETTING_KEY = "tax_enabled";
 export const STORE_TAX_CALCULATION_BASED_ON_SETTING_ID = "tax-calculation-based-on";
 export const STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY = "tax_calculation_based_on";
 export const STORE_SHOP_TAX_ADDRESS_SETTING_ID = "shop-tax-address";
@@ -37,6 +39,7 @@ const taxRoundAtSubtotalSchema = z.enum(["yes", "no"]);
 type StoreTaxSettingRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
 
 export type StoreCheckoutTaxPolicy = Readonly<{
+  enabled: boolean;
   calculationBasedOn: z.infer<typeof taxCalculationBasedOnSchema>;
   priceBasis: "exclusive" | "inclusive";
   rounding: "line" | "subtotal";
@@ -98,9 +101,30 @@ function parseShopTaxAddress(value: unknown): CheckoutDestination | undefined {
   return parsed.data;
 }
 
+function parseTaxEnabled(record: StoreTaxSettingRecord) {
+  const setting = settingValue(record, STORE_TAX_ENABLED_SETTING_KEY);
+  const value = setting.value === undefined ? "yes" : setting.value;
+  if (value !== "yes" && value !== "no") {
+    throw invalidStoreCheckoutTaxPolicy();
+  }
+  return { enabled: value === "yes", revision: setting.revision };
+}
+
+/** Read the global tax switch independently of other tax settings. */
+export async function loadStoreTaxEnabled(storage: Pick<StorageOps, "getDocument">) {
+  let record: StoreTaxSettingRecord;
+  try {
+    record = await storage.getDocument(storeSettingsCollection.name, STORE_TAX_ENABLED_SETTING_ID);
+  } catch {
+    throw unavailableStoreCheckoutTaxPolicy();
+  }
+  return parseTaxEnabled(record);
+}
+
 /** Resolve private store tax settings, applying WooCommerce's shipping/exclusive defaults. */
 export function storeCheckoutTaxPolicyFromRecords(
   input: {
+    enabled?: StoreTaxSettingRecord;
     calculationBasedOn?: StoreTaxSettingRecord;
     shopTaxAddress?: StoreTaxSettingRecord;
     pricesIncludeTax?: StoreTaxSettingRecord;
@@ -112,6 +136,8 @@ export function storeCheckoutTaxPolicyFromRecords(
   },
   options: { allowIncompleteBaseAddress?: boolean } = {},
 ): StoreCheckoutTaxSettingsPolicy {
+  const enabledSetting = parseTaxEnabled(input.enabled ?? null);
+  const enabledValue = enabledSetting.enabled ? "yes" : "no";
   const basisSetting = settingValue(
     input.calculationBasedOn ?? null,
     STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
@@ -201,13 +227,19 @@ export function storeCheckoutTaxPolicyFromRecords(
   ) {
     throw invalidStoreCheckoutTaxPolicy();
   }
-  if (calculationBasedOn === "base" && !shopTaxAddress && !options.allowIncompleteBaseAddress) {
+  if (
+    enabledValue === "yes" &&
+    calculationBasedOn === "base" &&
+    !shopTaxAddress &&
+    !options.allowIncompleteBaseAddress
+  ) {
     throw invalidStoreCheckoutTaxPolicy();
   }
 
   const normalizedShopTaxAddress = shopTaxAddress ?? null;
 
   return {
+    enabled: enabledValue === "yes",
     calculationBasedOn,
     priceBasis: enteredPriceBasis,
     rounding: taxRoundAtSubtotal === "yes" ? "subtotal" : "line",
@@ -217,12 +249,14 @@ export function storeCheckoutTaxPolicyFromRecords(
     priceDisplaySuffix,
     ...(shopTaxAddress ? { shopTaxAddress } : null),
     version: JSON.stringify([
+      [enabledSetting.revision, enabledValue],
       [basisSetting.revision, basisSetting.value ?? "shipping"],
       [addressSetting.revision, normalizedShopTaxAddress],
       [pricesSetting.revision, pricesSetting.value ?? "no"],
       [roundingSetting.revision, taxRoundAtSubtotal],
     ]),
     settingsVersion: JSON.stringify([
+      [enabledSetting.revision, enabledValue],
       [basisSetting.revision, calculationBasedOn],
       [addressSetting.revision, normalizedShopTaxAddress],
       [pricesSetting.revision, pricesIncludeTax],
@@ -258,6 +292,7 @@ async function loadStoreCheckoutTaxPolicyFromStorage(
       source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_SHOP_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_TAX_DISPLAY_CART_SETTING_ID),
       source.getDocument(storeSettingsCollection.name, STORE_PRICE_DISPLAY_SUFFIX_SETTING_ID),
+      source.getDocument(storeSettingsCollection.name, STORE_TAX_ENABLED_SETTING_ID),
     ]);
   } catch {
     throw unavailableStoreCheckoutTaxPolicy();
@@ -274,6 +309,7 @@ async function loadStoreCheckoutTaxPolicyFromStorage(
         taxDisplayShop: records[5],
         taxDisplayCart: records[6],
         priceDisplaySuffix: records[7],
+        enabled: records[8],
       },
       options,
     );
@@ -310,6 +346,10 @@ export async function loadStorePriceDisplaySuffix(
     source = storage ?? (await getStorage());
   } catch {
     throw unavailableStoreCheckoutTaxPolicy();
+  }
+
+  if (!(await loadStoreTaxEnabled(source)).enabled) {
+    return "";
   }
 
   let record: Awaited<ReturnType<StorageOps["getDocument"]>>;

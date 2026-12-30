@@ -117,3 +117,5 @@ export const productBundlesDefinition = definePluginDefinition({
   name: "tancommerce-product-bundles",
   collections: [productBundleCollection],
 });
+
+export { importWooProductBundle } from "./woo-import.ts";

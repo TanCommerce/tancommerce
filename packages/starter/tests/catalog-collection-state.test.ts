@@ -2,6 +2,27 @@ import { defaultParseSearch } from "@tanstack/react-router";
 import { expect, it, vi } from "vite-plus/test";
 import { collectionSearchParams, parseCollectionSearch } from "../src/catalog-collection-state.ts";
 import { readCatalogView } from "../src/catalog-view.ts";
+import { parseStoreSearch, stringifyStoreSearch } from "../src/store-search.ts";
+
+it("preserves numeric text and repeated selections in collection navigation", () => {
+  const query =
+    "?recent.q=001&recent.minPrice=10&recent.currency=USD&recent.attributeTermIds=001&recent.attributeTermIds=002&all.q=002";
+  const search = parseCollectionSearch(parseStoreSearch(query));
+  expect(search.recent).toMatchObject({
+    q: "001",
+    minPrice: "10",
+    attributeTermIds: ["001", "002"],
+  });
+  expect(search.all.q).toBe("002");
+  const params = new URLSearchParams([
+    ...collectionSearchParams("recent", search.recent),
+    ...collectionSearchParams("all", search.all),
+  ]);
+  expect(parseCollectionSearch(parseStoreSearch(`?${params}`))).toEqual(search);
+  expect(parseStoreSearch(stringifyStoreSearch(parseStoreSearch(query)))).toEqual(
+    parseStoreSearch(query),
+  );
+});
 
 it("keeps multiple collections independent across URL round trips", () => {
   const search = parseCollectionSearch(

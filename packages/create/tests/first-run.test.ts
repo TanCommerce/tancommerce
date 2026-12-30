@@ -80,6 +80,10 @@ it("keeps demo hosting tools out of generated starter dependencies", () => {
       );
     }
     for (const template of ["template", "template-checkout"]) {
+      expect(existsSync(join(root, template, "src/woo-bundle-import.tsx"))).toBe(false);
+      expect(
+        readFileSync(join(root, template, "src/product-bundle-components-input.tsx"), "utf8"),
+      ).not.toContain("WooBundleImport");
       expect(existsSync(join(root, template, "src/product-add-on-fields-input.tsx"))).toBe(false);
       expect(existsSync(join(root, template, "src/product-add-on-structured-fields.tsx"))).toBe(
         false,

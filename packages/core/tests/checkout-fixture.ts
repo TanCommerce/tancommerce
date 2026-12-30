@@ -41,6 +41,11 @@ export const posFixture = {
   enabled: false,
   cashCurrency: "USD" as string | null,
   limitedGrants: false,
+  customAmounts: false,
+  couponIdentity: false,
+  couponIdentityRevision: false,
+  customPolicyVersion: "v1",
+  jointFeeTax: "none" as "none" | "valid" | "invalid",
 };
 export const guest = randomUUID();
 export const staff = randomUUID();
@@ -610,6 +615,7 @@ beforeEach(async () => {
           return sessions.get(session(request) ?? "") ?? null;
         },
         saveForLater: true,
+        shopperLists: true,
         resolveShopperKind: (request) => (session(request) === guest ? "guest" : "account"),
         authorizeCheckoutRecovery: (session) => session.user?.id === "grantedStaff",
         authorizeGlobalMarketplaceRecovery: (session) =>
@@ -1131,6 +1137,58 @@ beforeEach(async () => {
                   ? { country: "US", city: "New York" }
                   : null,
               resolveCashCurrency: () => posFixture.cashCurrency,
+              resolveCouponShopper: posFixture.couponIdentity
+                ? ({ reference, locationId }) =>
+                    locationId !== "store-us"
+                      ? null
+                      : reference === "verified-first"
+                        ? {
+                            owner: posFixture.couponIdentityRevision
+                              ? "shopper:second"
+                              : "shopper:first",
+                            billingEmail: "first@example.test",
+                          }
+                        : reference === "verified-second"
+                          ? { owner: "shopper:second", billingEmail: "second@example.test" }
+                          : null
+                : undefined,
+              resolveCustomAmounts: posFixture.customAmounts
+                ? ({ charges, hostFees }) => ({
+                    ...(posFixture.jointFeeTax !== "none" &&
+                    hostFees?.some(({ taxable }) => taxable)
+                      ? {
+                          hostFeeTaxes: hostFees
+                            .filter(({ taxable }) => taxable)
+                            .map((fee) => ({
+                              id: fee.id,
+                              taxes: [
+                                {
+                                  rateId:
+                                    posFixture.jointFeeTax === "invalid" ? "wrong-rate" : "pos-vat",
+                                  amount: 0,
+                                },
+                              ],
+                            })),
+                        }
+                      : null),
+                    charges: charges.map(({ amount, taxable }) => ({
+                      taxClass: taxable ? "" : null,
+                      taxes: taxable
+                        ? [
+                            {
+                              rateId: "pos-vat",
+                              amount:
+                                posFixture.jointFeeTax !== "none" &&
+                                hostFees?.some(({ taxable }) => taxable)
+                                  ? 1
+                                  : Math.round(amount / 10),
+                            },
+                          ]
+                        : [],
+                    })),
+                    version: posFixture.customPolicyVersion,
+                  })
+                : undefined,
               resolveAdjustments: (input) => resolveAdjustment(input),
             }
           : undefined,

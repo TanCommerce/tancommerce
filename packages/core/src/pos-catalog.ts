@@ -7,6 +7,7 @@ import { STAFF_ROLES } from "./access.ts";
 import { parseCatalogVariant } from "./catalog-variant.ts";
 import { productCollection, productVariantCollection } from "./collections/index.ts";
 import type { PointOfSaleOptions, PosStaffAction } from "./types.ts";
+import { posProductHasNoDownloads } from "./pos-eligibility.ts";
 import { posBarcodeSchema } from "./pos-barcode.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 
@@ -91,7 +92,7 @@ async function readPosCatalog() {
       (doc.productType === undefined ||
         doc.productType === "simple" ||
         doc.productType === "variable")
-        ? [[id, { title: doc.title, backorders: doc.backorders }] as const]
+        ? [[id, { title: doc.title, backorders: doc.backorders, doc }] as const]
         : [],
     ),
   );
@@ -102,7 +103,7 @@ async function readPosCatalog() {
         return [];
       }
       const product = eligible.get(row.doc.product);
-      if (!product) {
+      if (!product || !posProductHasNoDownloads(product.doc, row.doc)) {
         return [];
       }
       const variant = parseCatalogVariant(row, {

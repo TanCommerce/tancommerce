@@ -20,6 +20,7 @@ import type {
   CheckoutAdjustmentItem,
   CheckoutCoupon,
   CheckoutCouponPricingResolution,
+  CheckoutFee,
   CheckoutQuote,
   MarketplaceCheckoutConfig,
   StripeCheckoutOptions,
@@ -29,11 +30,13 @@ import type { CommerceValidationExtension } from "./types.ts";
 import { validateCommerce } from "./validation.ts";
 import { createMarketplaceAllocation, marketplaceQuoteTax } from "./marketplace-allocation.ts";
 import { resolveMarketplaceGovernance } from "./marketplace-governance.ts";
+import { vendorFixedCommissionSchema } from "./marketplace-commission.ts";
 import { calculateCoupons, loadMarketplaceCouponOwners } from "./coupon.ts";
 import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shipping-free.ts";
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
+import { loadStoreTaxEnabled } from "./store-checkout-tax-policy.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, matchingShippingZones, resolveShippingZone } from "./shipping-zones.ts";
@@ -256,7 +259,20 @@ export type CheckoutPricing = {
   marketplace?: MarketplaceCheckoutConfig;
   transaction?: StorageOps;
   /** Internal POS pricing mode. Never accepted from a shopper request. */
-  pointOfSale?: { currency: string };
+  pointOfSale?: {
+    currency: string;
+    resolveCouponShopper?: (
+      transaction?: StorageOps,
+    ) => Promise<{ key: string; billingEmail?: string }>;
+    resolveCustomAmounts?: (hostFees: ReadonlyArray<CheckoutFee>) => Promise<{
+      fees: Array<z.infer<typeof checkoutFeeSchema>>;
+      hostFeeTaxes?: Array<{
+        id: string;
+        taxes: Array<{ rateId: string | number; amount: number }>;
+      }>;
+      version: string;
+    }>;
+  };
 };
 
 function safeSum(values: ReadonlyArray<number>): number | undefined {
@@ -429,15 +445,28 @@ const marketplaceSchema = z.strictObject({
     .refine((value) => value === value.trim()),
   policyRevision: z.string().min(1),
   defaultCommissionBps: z.int().min(0).max(10_000),
+  defaultVendorFixedCommission: vendorFixedCommissionSchema.optional(),
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
   lines: z.array(
-    z.strictObject({
-      variantId: z.string().min(1),
-      sellerId: z.string().min(1).optional(),
-      commissionBps: z.int().min(0).max(10_000).optional(),
-      productCommissionBps: z.int().min(0).max(10_000).optional(),
-    }),
+    z
+      .strictObject({
+        variantId: z.string().min(1),
+        sellerId: z.string().min(1).optional(),
+        commissionBps: z.int().min(0).max(10_000).optional(),
+        productCommissionBps: z.int().min(0).max(10_000).optional(),
+        productVendorFixedCommission: vendorFixedCommissionSchema.optional(),
+      })
+      .refine(
+        (line) =>
+          !(
+            line.productCommissionBps !== undefined &&
+            line.productVendorFixedCommission !== undefined
+          ) &&
+          (line.sellerId !== undefined ||
+            (line.productVendorFixedCommission === undefined &&
+              line.productCommissionBps === undefined)),
+      ),
   ),
   discounts: z.array(
     z.strictObject({
@@ -550,6 +579,7 @@ export async function priceCheckoutCart(
   downloadSnapshot: Array<CheckoutDownloadSnapshot>;
   stripeTaxCalculation?: StripeTaxEvidence;
   marketplaceAllocation?: ReturnType<typeof createMarketplaceAllocation>;
+  couponShopperKey?: string;
 }> {
   requireSellingCountry(await loadSellingCountries(transaction), cart.billingDestination?.country);
   const stockSettings = await loadStoreStockAlertSettings(transaction);
@@ -594,15 +624,6 @@ export async function priceCheckoutCart(
       selections.map(({ item }) => item.productId),
       transaction,
     );
-    if (selections.some(({ requiresShipping }) => !requiresShipping)) {
-      throw new CmsError(
-        "Virtual and digital POS products require a verified policy.",
-        "CONFLICT",
-        {
-          reason: "POS_PRODUCT_TYPE_UNSUPPORTED",
-        },
-      );
-    }
   }
   const downloadSnapshot = selections.flatMap(({ item, downloadSettings }) =>
     downloadSettings && downloadSettings.files.length > 0
@@ -800,7 +821,8 @@ export async function priceCheckoutCart(
   const shippingClassIds = adjustmentItems
     .filter(({ requiresShipping }) => requiresShipping)
     .map(({ shippingClassId }) => shippingClassId);
-  const currency = items[0]?.currency;
+  const currency =
+    items[0]?.currency ?? (pointOfSale?.resolveCustomAmounts ? pointOfSale.currency : undefined);
   if (!currency) {
     throw new CmsError("Add an item before starting checkout.", "CONFLICT");
   }
@@ -847,13 +869,20 @@ export async function priceCheckoutCart(
   const marketplaceFreeShippingSellerIds = new Set<string>();
   let marketplaceCouponOwners: Awaited<ReturnType<typeof loadMarketplaceCouponOwners>> | undefined;
   let couponPricing: CheckoutCouponPricingResolution | undefined;
+  let couponShopper: { key: string; billingEmail?: string } | undefined;
   const couponLineSubtotals = new Map(
     items.map(({ variantId, lineSubtotal }) => [variantId, lineSubtotal]),
   );
   if (cart.couponCodes.length > 0) {
     if (pointOfSale) {
-      const { assertPosCoupons } = await import("./coupon.ts");
-      await assertPosCoupons(cart.couponCodes, transaction);
+      if (pointOfSale.resolveCouponShopper) {
+        couponShopper = await pointOfSale.resolveCouponShopper(transaction);
+        const { assertCouponBillingEmail } = await import("./coupon.ts");
+        await assertCouponBillingEmail(cart.couponCodes, couponShopper.billingEmail, transaction);
+      } else {
+        const { assertPosCoupons } = await import("./coupon.ts");
+        await assertPosCoupons(cart.couponCodes, transaction);
+      }
     }
     if (marketplace) {
       marketplaceCouponOwners = await loadMarketplaceCouponOwners(marketplace, request, items);
@@ -909,7 +938,7 @@ export async function priceCheckoutCart(
       })),
       currency,
       transaction,
-      cartId(name, owner),
+      couponShopper?.key ?? cartId(name, owner),
       marketplaceCouponOwners,
     );
     coupons = applied.map(({ sellerFreeShippingId, ...coupon }) => {
@@ -1064,6 +1093,102 @@ export async function priceCheckoutCart(
         reason: "ADJUSTMENTS_UNAVAILABLE",
       },
     );
+  }
+  const customAmounts = pointOfSale?.resolveCustomAmounts
+    ? await pointOfSale.resolveCustomAmounts(parsed.data.fees ?? [])
+    : undefined;
+  if (customAmounts) {
+    if (parsed.data.discount !== 0) {
+      throw new CmsError("Custom amounts cannot be discounted.", "CONFLICT", {
+        reason: "POS_CUSTOM_AMOUNT_DISCOUNT_UNSUPPORTED",
+      });
+    }
+    const hostFees = parsed.data.fees ?? [];
+    if (!validCheckoutFees(hostFees)) {
+      throw new CmsError("Checkout fees are unavailable.", "CONFLICT", {
+        reason: "CHECKOUT_FEES_INVALID",
+      });
+    }
+    const taxableHostFees = hostFees.filter(({ taxable }) => taxable);
+    const jointTax =
+      customAmounts.fees.some(({ taxable }) => taxable) && taxableHostFees.length > 0;
+    const allocations = customAmounts.hostFeeTaxes;
+    if (
+      (jointTax && !allocations) ||
+      (allocations &&
+        (!jointTax ||
+          allocations.length !== taxableHostFees.length ||
+          new Set(allocations.map(({ id }) => id)).size !== allocations.length))
+    ) {
+      throw new CmsError(
+        "Custom amounts cannot be combined with separately taxed host fees.",
+        "CONFLICT",
+        {
+          reason: "POS_CUSTOM_AMOUNT_FEE_TAX_UNSUPPORTED",
+        },
+      );
+    }
+    const updatedHostFees = hostFees.map((fee) => {
+      if (!jointTax || !fee.taxable) {
+        return fee;
+      }
+      const allocation = allocations?.find(({ id }) => id === fee.id);
+      const originalRates = new Set(fee.taxes.map(({ rateId }) => String(rateId)));
+      const taxAmount = allocation
+        ? safeSum(allocation.taxes.map(({ amount }) => amount))
+        : undefined;
+      const grossAmount = taxAmount === undefined ? undefined : safeSum([fee.amount, taxAmount]);
+      if (
+        !allocation ||
+        taxAmount === undefined ||
+        grossAmount === undefined ||
+        allocation.taxes.length !== originalRates.size ||
+        new Set(allocation.taxes.map(({ rateId }) => String(rateId))).size !== originalRates.size ||
+        allocation.taxes.some(({ rateId }) => !originalRates.has(String(rateId)))
+      ) {
+        throw new CmsError("POS fee tax allocation is unavailable.", "CONFLICT", {
+          reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
+        });
+      }
+      return { ...fee, taxes: allocation.taxes, taxAmount, grossAmount };
+    });
+    const previousHostTax = safeSum(hostFees.map(({ taxAmount }) => taxAmount));
+    const updatedHostTax = safeSum(updatedHostFees.map(({ taxAmount }) => taxAmount));
+    const customTax = safeSum(customAmounts.fees.map(({ taxAmount }) => taxAmount));
+    const totalTax =
+      previousHostTax === undefined ||
+      updatedHostTax === undefined ||
+      customTax === undefined ||
+      previousHostTax > parsed.data.tax
+        ? undefined
+        : safeSum([parsed.data.tax - previousHostTax, updatedHostTax, customTax]);
+    if (
+      totalTax === undefined ||
+      hostFees.length + customAmounts.fees.length > 100 ||
+      ((customTax !== 0 || totalTax !== parsed.data.tax) && !parsed.data.taxBreakdown) ||
+      hostFees.some(({ id }) => id.startsWith("pos_custom_"))
+    ) {
+      throw new CmsError("POS custom amount tax is unavailable.", "CONFLICT", {
+        reason: "POS_CUSTOM_AMOUNT_TAX_UNAVAILABLE",
+      });
+    }
+    parsed.data = {
+      ...parsed.data,
+      tax: totalTax,
+      fees: [...updatedHostFees, ...customAmounts.fees],
+      ...(parsed.data.taxBreakdown
+        ? { taxBreakdown: { ...parsed.data.taxBreakdown, taxAmount: totalTax } }
+        : null),
+    };
+  }
+  const taxEnabled = await loadStoreTaxEnabled(transaction ?? (await getStorage()));
+  if (
+    !taxEnabled.enabled &&
+    (parsed.data.tax !== 0 || parsed.data.taxBreakdown?.priceBasis === "inclusive")
+  ) {
+    throw new CmsError("Checkout tax is disabled for this store.", "CONFLICT", {
+      reason: "STORE_TAX_DISABLED",
+    });
   }
   const fees = parsed.data.fees ?? [];
   const feeTax = safeSum(fees.map(({ taxAmount }) => taxAmount));
@@ -1496,7 +1621,11 @@ export async function priceCheckoutCart(
     }
   }
   let stripeTaxCalculation: StripeTaxEvidence | undefined;
-  if (stripeTax && subtotal + adjustments.shipping - adjustments.discount > 0) {
+  if (
+    taxEnabled.enabled &&
+    stripeTax &&
+    subtotal + adjustments.shipping - adjustments.discount > 0
+  ) {
     if (
       stripeTax.environment !== "test" ||
       marketplace ||
@@ -1626,6 +1755,7 @@ export async function priceCheckoutCart(
       if (marketplace.policyManagement) {
         resolved = {
           ...resolved,
+          defaultVendorFixedCommission: undefined,
           ...(await resolveMarketplaceGovernance({
             config: marketplace.policyManagement,
             marketplaceId: resolved.marketplaceId,
@@ -1740,6 +1870,9 @@ export async function priceCheckoutCart(
         marketplaceId: resolved.marketplaceId,
         policyRevision: resolved.policyRevision,
         defaultCommissionBps: resolved.defaultCommissionBps,
+        ...(resolved.defaultVendorFixedCommission
+          ? { defaultVendorFixedCommission: resolved.defaultVendorFixedCommission }
+          : null),
         feeBearer: resolved.feeBearer,
         routing: resolved.routing,
         shipping: adjustments.shipping,
@@ -1754,7 +1887,9 @@ export async function priceCheckoutCart(
           return {
             id: item.variantId,
             sellerId: owner?.sellerId,
-            commissionBps: owner?.productCommissionBps ?? owner?.commissionBps,
+            ...(owner?.productVendorFixedCommission
+              ? { vendorFixedCommission: owner.productVendorFixedCommission }
+              : { commissionBps: owner?.productCommissionBps ?? owner?.commissionBps }),
             quantity: item.quantity,
             unitAmount: item.unitAmount,
           };
@@ -1772,6 +1907,8 @@ export async function priceCheckoutCart(
         name,
         owner,
         ...(pointOfSale ? ["point_of_sale"] : []),
+        ...(customAmounts ? [customAmounts.version] : []),
+        ...(couponShopper ? [[couponShopper.key, couponShopper.billingEmail ?? null]] : []),
         ...(stripeTax
           ? [
               stripeTax.account,
@@ -1786,6 +1923,7 @@ export async function priceCheckoutCart(
         adjustmentItems,
         adjustments,
         payableAmount,
+        [taxEnabled.enabled, taxEnabled.revision],
         ...(adjustmentVersion ? [adjustmentVersion] : []),
         ...(selectedHostOfferRevision ? [selectedHostOfferRevision] : []),
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),
@@ -1830,6 +1968,7 @@ export async function priceCheckoutCart(
       ...(coupons.length === 1 ? { coupon: coupons[0] } : null),
     },
     stripeTaxCalculation,
+    ...(couponShopper ? { couponShopperKey: couponShopper.key } : null),
     inventory: new Map(selections.map(({ item, inventory }) => [item.variantId, inventory])),
     stockProductIds: new Map(
       selections.flatMap(({ item, stockProductId }) =>

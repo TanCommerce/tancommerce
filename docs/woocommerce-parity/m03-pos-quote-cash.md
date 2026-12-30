@@ -27,9 +27,10 @@ movement are committed with the checkout attempt. A matching retry returns the
 same order; changed input or cash with the same request ID is rejected.
 
 The operations require a CMS staff session with catalog read access and host
-location authorization. Unpublished, hidden, virtual, downloadable and
-unsupported product types are rejected. Shopper-specific coupons require a
-verified shopper identity and are unsupported here. Coupon usage is checked
+location authorization. Unpublished, hidden, downloadable and
+unsupported product types are rejected. Simple virtual products and virtual
+variations without download files are supported. Shopper-specific coupons require a
+[host-verified shopper identity](./m03-pos-coupon-identity.md). Coupon usage is checked
 under a shared checkout lock. No backordered POS sale is accepted.
 
 ## Verification and limits
@@ -41,7 +42,7 @@ stale quotes, insufficient cash, coupon restrictions, retry identity and
 competition with an online stock reservation. The fixture uses local storage
 and a host tax resolver; it does not verify a physical till or a production host.
 
-Custom amounts, card readers, provider and regional support, unknown card
+[Custom amounts](./m03-pos-custom-amounts.md) have bounded local evidence. Card readers, provider and regional support, unknown card
 outcomes, receipt delivery and printing, granular cashier permissions,
 location-specific stock and offline operation remain open. Location currently
 attributes the sale and supplies the tax destination; it does not partition stock.

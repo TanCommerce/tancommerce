@@ -7,6 +7,7 @@ import {
   renameProductList,
   saveProductList,
   saveProductListSchema,
+  savedProductMoveCommit,
   setSavedProductSelection,
 } from "./shopper-product-lists.ts";
 import type { ResolveCartOwner, TanCommerceOptions } from "./types.ts";
@@ -156,6 +157,7 @@ export function shopperProductListOps(
       description: "Add selected saved products and variations in one cart update.",
       input: z.strictObject({
         listId: z.uuid(),
+        move: z.boolean().optional(),
         selections: z
           .array(
             z.strictObject({
@@ -169,7 +171,7 @@ export function shopperProductListOps(
             (items) => new Set(items.map(({ productId }) => productId)).size === items.length,
           ),
       }),
-      async run({ listId, selections }, context) {
+      async run({ listId, selections, move }, context) {
         const { owner, request } = await requireAccountShopper(context, resolveOwner, resolveKind);
         const lists = await listSavedProducts(storeId, owner);
         const list = lists.find(({ id }) => id === listId);
@@ -225,6 +227,21 @@ export function shopperProductListOps(
           request,
           extensions,
           pricingExtensions,
+          move
+            ? savedProductMoveCommit(
+                listId,
+                storeId,
+                owner,
+                list,
+                selections.map((entry) => ({
+                  ...entry,
+                  attributeTermIds:
+                    entry.attributeTermIds ??
+                    list.selections?.find((saved) => saved.productId === entry.productId)
+                      ?.attributeTermIds,
+                })),
+              )
+            : undefined,
         );
       },
     }),

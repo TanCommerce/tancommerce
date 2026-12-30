@@ -186,3 +186,55 @@ it("matches an independently expanded unit calculation across varied small carts
     );
   }
 });
+
+it("allocates fixed vendor earnings per unit alongside product percentage overrides", () => {
+  const result = createMarketplaceAllocation({
+    ...base,
+    defaultVendorFixedCommission: { currency: "NGN", amount: 60 },
+    lines: [
+      { id: "a", sellerId: "seller", quantity: 2, unitAmount: 100 },
+      { id: "b", sellerId: "seller", quantity: 1, unitAmount: 200, commissionBps: 2500 },
+      {
+        id: "c",
+        sellerId: "seller",
+        quantity: 1,
+        unitAmount: 30,
+        vendorFixedCommission: { currency: "NGN", amount: 60 },
+      },
+    ],
+    discounts: [],
+    payableAmount: 430,
+  });
+  expect(
+    result.ranges.map(({ lineId, commission, vendorFixedCommissionAmount }) => [
+      lineId,
+      commission,
+      vendorFixedCommissionAmount,
+    ]),
+  ).toEqual([
+    ["a", 40, 60],
+    ["b", 50, undefined],
+    ["c", 0, 60],
+  ]);
+  expect(result.sellers).toEqual([{ sellerId: "seller", amount: 300 }]);
+  expect(result.platformAmount).toBe(130);
+});
+
+it("rejects currency mismatches and conflicting fixed and percentage policies", () => {
+  const line = { id: "a", sellerId: "seller", quantity: 1, unitAmount: 100 };
+  const input = { ...base, lines: [line], discounts: [], payableAmount: 100 };
+  expect(() =>
+    createMarketplaceAllocation({
+      ...input,
+      lines: [{ ...line, vendorFixedCommission: { currency: "USD", amount: 60 } }],
+    }),
+  ).toThrow();
+  expect(() =>
+    createMarketplaceAllocation({
+      ...input,
+      lines: [
+        { ...line, commissionBps: 1000, vendorFixedCommission: { currency: "NGN", amount: 60 } },
+      ],
+    }),
+  ).toThrow();
+});

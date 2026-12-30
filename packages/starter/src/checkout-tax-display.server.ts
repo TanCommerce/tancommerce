@@ -35,7 +35,15 @@ export async function loadCheckoutTaxPresentation(input: {
   billingDestination?: { country: string; region?: string; postcode?: string; city?: string };
   breakdown?: CheckoutTaxBreakdownForDisplay;
 }) {
-  const policy = await loadStoreCheckoutTaxPolicy();
+  const storedPolicy = await loadStoreCheckoutTaxPolicy();
+  const policy = storedPolicy.enabled
+    ? storedPolicy
+    : {
+        ...storedPolicy,
+        priceBasis: "exclusive" as const,
+        taxDisplayCart: "exclusive" as const,
+        priceDisplaySuffix: "",
+      };
   let names: Array<{ rateId: string; name: string }> = [];
   if (policy.taxTotalDisplay === "itemized" && input.breakdown) {
     const ids = [

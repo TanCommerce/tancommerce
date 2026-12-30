@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { useState } from "react";
@@ -24,6 +24,10 @@ const listSchema = z.object({
     .optional(),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
+  const { storefrontShopperListsEnabled } = await import("../shopper-list-settings.server.ts");
+  if (!storefrontShopperListsEnabled()) {
+    return { status: "disabled" as const, lists: [] };
+  }
   const request = getRequest();
   try {
     const identity = await getShopperIdentity(request);
@@ -46,7 +50,14 @@ const load = createServerFn({ method: "GET" }).handler(async () => {
 
 export const Route = createFileRoute("/account/lists")({
   validateSearch: z.object({ product: z.string().min(1).max(200).optional() }),
-  loader: () => load(),
+  loader: async () => {
+    const result = await load();
+    if (result.status === "disabled") {
+      // oxlint-disable-next-line typescript/only-throw-error -- Router uses this signal for 404s.
+      throw notFound();
+    }
+    return result;
+  },
   headers: () => privateHeaders,
   head: () => ({
     meta: [{ title: "Saved products · TanCommerce" }, { name: "referrer", content: "no-referrer" }],
@@ -88,11 +99,16 @@ function SavedProducts() {
     setBusy(true);
     try {
       await checkoutCommand(
-        "tancommerceAddSavedProductToCart",
-        { listId, productId, ...(attributeTermIds ? { attributeTermIds } : null) },
+        "tancommerceAddSavedSelectionsToCart",
+        {
+          listId,
+          move: true,
+          selections: [{ productId, ...(attributeTermIds ? { attributeTermIds } : null) }],
+        },
         cartSchema,
       );
-      setMessage("Product added to your cart.");
+      setMessage("Product moved to your cart.");
+      await router.invalidate();
     } catch {
       setMessage(
         "This product could not be added. Open its product page to check availability or choose options.",
@@ -129,10 +145,11 @@ function SavedProducts() {
     try {
       await checkoutCommand(
         "tancommerceAddSavedSelectionsToCart",
-        { listId, selections },
+        { listId, selections, move: true },
         cartSchema,
       );
-      setMessage("Products added to your cart.");
+      setMessage("Products moved to your cart.");
+      await router.invalidate();
     } catch {
       setMessage("The cart update could not be confirmed. Check your cart before retrying.");
     } finally {
@@ -307,7 +324,7 @@ function SavedProducts() {
                           disabled={busy}
                           onClick={() => void addToCart(list.id, id)}
                         >
-                          Add to cart
+                          Move to cart
                         </button>
                       )}
                       <SavedProductOptions
@@ -329,7 +346,7 @@ function SavedProducts() {
                               disabled={busy}
                               onClick={() => void addToCart(list.id, id, attributeTermIds)}
                             >
-                              Add saved variation to cart
+                              Move saved variation to cart
                             </button>
                             <button
                               type="button"

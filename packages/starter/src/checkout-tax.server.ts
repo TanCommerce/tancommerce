@@ -125,6 +125,17 @@ async function resolveCmsCheckoutCouponPricing(
 ): Promise<CheckoutCouponPricingResolution> {
   const storage = await getStorage();
   const storePolicy = await loadStoreCheckoutTaxPolicy(storage);
+  if (!storePolicy.enabled) {
+    return couponPricingFromTaxContext(input, {
+      storePolicyVersion: storePolicy.version,
+      taxExempt: false,
+      priceBasis: "exclusive",
+      rounding: storePolicy.rounding,
+      rates: [],
+      taxClassSlugs: new Set(),
+      removedTaxClassSlugs: new Set(),
+    });
+  }
   let destination: TaxDestination | null;
   if (options.resolveDestination) {
     destination = await options.resolveDestination(input);
@@ -199,15 +210,48 @@ export function createCmsCheckoutTaxResolver(
   options: CmsCheckoutTaxResolverOptions,
 ): CheckoutAdjustmentResolver {
   return async (input) => {
+    const initialStorage = await getStorage();
+    const initialPolicy = await loadStoreCheckoutTaxPolicy(initialStorage);
+    if (!initialPolicy.enabled) {
+      if (input.couponPricing) {
+        const pricing = couponPricingFromTaxContext(input, {
+          storePolicyVersion: initialPolicy.version,
+          taxExempt: false,
+          priceBasis: "exclusive",
+          rounding: initialPolicy.rounding,
+          rates: [],
+          taxClassSlugs: new Set(),
+          removedTaxClassSlugs: new Set(),
+        });
+        if (pricing.version !== input.couponPricing.version) {
+          throw new CmsError("Checkout pricing changed while applying coupons.", "CONFLICT", {
+            reason: "COUPON_PRICING_CHANGED",
+          });
+        }
+      }
+      const shippable = input.items.filter((item) => item.requiresShipping !== false);
+      const shipping = shippable.length
+        ? await options.resolveShippingAmount({ ...input, items: shippable }, initialStorage)
+        : 0;
+      if (shipping === null) {
+        return null;
+      }
+      return {
+        shipping,
+        discount: 0,
+        tax: 0,
+        adjustmentVersion: initialPolicy.version,
+        ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : null),
+      };
+    }
     let destination: TaxDestination | null;
-    let storage: CmsCheckoutTaxStorage | undefined;
-    let storePolicy: Awaited<ReturnType<typeof loadStoreCheckoutTaxPolicy>> | undefined;
+    let storage: CmsCheckoutTaxStorage | undefined = initialStorage;
+    let storePolicy: Awaited<ReturnType<typeof loadStoreCheckoutTaxPolicy>> | undefined =
+      initialPolicy;
     if (options.resolveDestination) {
       destination = await options.resolveDestination(input);
     } else {
-      storage = await getStorage();
-      storePolicy = await loadStoreCheckoutTaxPolicy(storage);
-      switch (storePolicy.calculationBasedOn) {
+      switch (initialPolicy.calculationBasedOn) {
         case "shipping":
           destination = input.checkoutDestination ?? null;
           break;
@@ -431,5 +475,115 @@ export function createCmsMinMaxOrderValueResolver(
       amount: grossAmount,
       currency,
     }));
+  };
+}
+
+/** Resolve one-off POS charges together using published rates and store rounding. */
+export function createCmsPosCustomAmountResolver(options: { taxClass: string }) {
+  const resolveTax = createCmsCheckoutTaxResolver({
+    priceBasis: "exclusive",
+    resolveDestination: ({ checkoutDestination }) => checkoutDestination ?? null,
+    resolveShippingAmount: () => 0,
+  });
+  return async (
+    input: Parameters<
+      NonNullable<NonNullable<TanCommerceOptions["pointOfSale"]>["resolveCustomAmounts"]>
+    >[0],
+  ) => {
+    if (!input.charges.some(({ taxable }) => taxable)) {
+      return {
+        charges: input.charges.map(() => ({ taxClass: null, taxes: [] })),
+        version: "non-taxable",
+      };
+    }
+    const hostFees = (input.hostFees ?? []).filter(({ taxable }) => taxable);
+    const makeItem = (variantId: string, amount: number, taxable: boolean, taxClass: string) => ({
+      variantId,
+      productId: "pos_custom_tax",
+      quantity: 1,
+      unitAmount: amount,
+      currency: input.currency,
+      lineSubtotal: amount,
+      requiresShipping: false,
+      taxStatus: taxable ? ("taxable" as const) : ("none" as const),
+      taxClass,
+    });
+    const hostItems = hostFees.map((fee, index) =>
+      makeItem(`pos_host_tax_${index}`, fee.amount, true, fee.taxClass ?? ""),
+    );
+    const customItems = input.charges.map((charge, index) =>
+      makeItem(`pos_custom_tax_${index}`, charge.amount, charge.taxable, options.taxClass),
+    );
+    async function resolveItems(items: typeof customItems) {
+      const subtotal = items.reduce((sum, item) => sum + BigInt(item.lineSubtotal), 0n);
+      if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+        return null;
+      }
+      const result = await resolveTax({
+        request: input.request,
+        currency: input.currency,
+        subtotal: Number(subtotal),
+        checkoutDestination: input.destination,
+        billingDestination: input.destination,
+        shippingTaxClass: { mode: "none" },
+        items,
+      });
+      if (!result?.adjustmentVersion) {
+        return null;
+      }
+      const lines = result.taxBreakdown?.lines;
+      if (
+        (!lines && result.tax !== 0) ||
+        (lines &&
+          (lines.length !== items.length ||
+            result.tax !== lines.reduce((sum, line) => sum + line.taxAmount, 0)))
+      ) {
+        return null;
+      }
+      return { lines: lines ?? [], version: result.adjustmentVersion };
+    }
+    if (hostFees.length) {
+      // Preserve the host's tax policy. Only redistribute rounding when its
+      // original fee taxes agree with the CMS rate calculation.
+      const baseline = await resolveItems(hostItems);
+      if (
+        !baseline ||
+        hostFees.some((fee, index) => {
+          const taxes = baseline.lines[index]?.taxes ?? [];
+          return (
+            taxes.length !== fee.taxes.length ||
+            taxes.some(
+              (tax) =>
+                !fee.taxes.some(
+                  (original) =>
+                    String(original.rateId) === String(tax.rateId) &&
+                    original.amount === tax.amount,
+                ),
+            )
+          );
+        })
+      ) {
+        return null;
+      }
+    }
+    const result = await resolveItems([...hostItems, ...customItems]);
+    if (!result) {
+      return null;
+    }
+    return {
+      charges: input.charges.map((charge, index) => ({
+        taxClass: charge.taxable ? options.taxClass : null,
+        taxes: result.lines[hostItems.length + index]?.taxes ?? [],
+      })),
+      ...(hostFees.length
+        ? {
+            hostFeeTaxes: hostFees.map((fee, index) => ({
+              id: fee.id,
+              taxes: result.lines[index]?.taxes ?? [],
+            })),
+          }
+        : null),
+      version: result.version,
+    };
   };
 }

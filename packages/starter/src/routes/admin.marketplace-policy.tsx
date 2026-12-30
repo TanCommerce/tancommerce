@@ -13,6 +13,9 @@ import "../admin-commerce.css";
 const policy = z.object({
   marketplaceId: z.string(),
   defaultCommissionBps: z.number().int().min(0).max(10_000),
+  defaultVendorFixedCommission: z
+    .object({ currency: z.string().regex(/^[A-Z]{3}$/), amount: z.int().nonnegative() })
+    .optional(),
   feeBearer: z.enum(["platform", "seller", "customer"]),
   routing: z.enum(["payment", "fulfillment"]),
   revision: z.number().int().nonnegative(),
@@ -43,6 +46,15 @@ function MarketplacePolicy() {
   const router = useRouter();
   const { session } = Route.useRouteContext();
   const [commission, setCommission] = useState(current?.defaultCommissionBps ?? 0);
+  const [commissionMode, setCommissionMode] = useState(
+    current?.defaultVendorFixedCommission ? "fixed" : "percentage",
+  );
+  const [fixedCurrency, setFixedCurrency] = useState(
+    current?.defaultVendorFixedCommission?.currency ?? "",
+  );
+  const [fixedAmount, setFixedAmount] = useState(
+    current?.defaultVendorFixedCommission?.amount ?? 0,
+  );
   const [feeBearer, setFeeBearer] = useState(current?.feeBearer ?? "platform");
   const [routing, setRouting] = useState(current?.routing ?? "payment");
   const [message, setMessage] = useState("");
@@ -61,6 +73,8 @@ function MarketplacePolicy() {
         {
           expectedRevision: current.revision,
           defaultCommissionBps: commission,
+          defaultVendorFixedCommission:
+            commissionMode === "fixed" ? { currency: fixedCurrency, amount: fixedAmount } : null,
           feeBearer,
           routing,
         },
@@ -82,17 +96,52 @@ function MarketplacePolicy() {
         <>
           <p>Revision {current.revision}. Changes apply to new quotes and do not rewrite orders.</p>
           <form onSubmit={(event) => void save(event)}>
-            <label htmlFor="default-commission">Default commission (basis points)</label>
-            <input
-              id="default-commission"
-              type="number"
-              min={0}
-              max={10_000}
-              step={1}
-              required
-              value={commission}
-              onChange={(event) => setCommission(Number(event.currentTarget.value))}
-            />
+            <label htmlFor="commission-mode">Default commission type</label>
+            <select
+              id="commission-mode"
+              value={commissionMode}
+              onChange={(event) => setCommissionMode(event.currentTarget.value)}
+            >
+              <option value="percentage">Platform percentage</option>
+              <option value="fixed">Fixed vendor earnings per unit</option>
+            </select>
+            {commissionMode === "percentage" ? (
+              <>
+                <label htmlFor="default-commission">Platform commission (basis points)</label>
+                <input
+                  id="default-commission"
+                  type="number"
+                  min={0}
+                  max={10_000}
+                  step={1}
+                  required
+                  value={commission}
+                  onChange={(event) => setCommission(Number(event.currentTarget.value))}
+                />
+              </>
+            ) : (
+              <>
+                <label htmlFor="fixed-currency">Currency code</label>
+                <input
+                  id="fixed-currency"
+                  required
+                  pattern="[A-Z]{3}"
+                  maxLength={3}
+                  value={fixedCurrency}
+                  onChange={(event) => setFixedCurrency(event.currentTarget.value.toUpperCase())}
+                />
+                <label htmlFor="fixed-amount">Vendor earnings per unit (minor units)</label>
+                <input
+                  id="fixed-amount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={fixedAmount}
+                  onChange={(event) => setFixedAmount(Number(event.currentTarget.value))}
+                />
+              </>
+            )}
             <label htmlFor="fee-bearer">Provider fee bearer</label>
             <select
               id="fee-bearer"

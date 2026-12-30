@@ -19,6 +19,10 @@ const id = z
 const auditActions = [
   "marketplace.policy.updated",
   "marketplace.seller.updated",
+  "marketplace.note.created",
+  "marketplace.note.edited",
+  "marketplace.note.deleted",
+  "marketplace.note.solved",
   "marketplace.seller.onboarding_started",
   "marketplace.seller.account_associated",
   "marketplace.seller.capability_updated",
@@ -55,6 +59,7 @@ const auditEventSchema = z
       "dispute",
       "provider_event",
       "audit_record",
+      "marketplace_note",
     ]),
     targetId: id,
     sellerId: id.optional(),

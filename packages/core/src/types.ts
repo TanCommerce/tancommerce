@@ -1,3 +1,4 @@
+import type { VendorFixedCommission } from "./marketplace-commission.ts";
 import type { ManagedWebhooksOptions } from "./managed-webhooks.ts";
 import type { CommerceOperatorStatusOptions } from "./commerce-operator-status.ts";
 import type { OrderWebhookOptions } from "./order-webhooks.ts";
@@ -459,6 +460,7 @@ export type MarketplaceCheckoutConfig = {
     marketplaceId: string;
     policyRevision: string;
     defaultCommissionBps: number;
+    defaultVendorFixedCommission?: VendorFixedCommission;
     feeBearer: "platform" | "seller" | "customer";
     routing: "payment" | "fulfillment";
     lines: Array<{
@@ -468,6 +470,8 @@ export type MarketplaceCheckoutConfig = {
       commissionBps?: number;
       /** Trusted product-level percentage override; takes precedence over seller and store rates. */
       productCommissionBps?: number;
+      /** Trusted fixed vendor earnings per unit, mutually exclusive with productCommissionBps. */
+      productVendorFixedCommission?: VendorFixedCommission;
     }>;
     discounts: Array<{ id: string; amount: number; eligibleLineIds: Array<string> }>;
   }>;
@@ -477,6 +481,7 @@ export type MarketplaceCheckoutConfig = {
 export type MarketplacePolicy = {
   marketplaceId: string;
   defaultCommissionBps: number;
+  defaultVendorFixedCommission?: VendorFixedCommission;
   feeBearer: "platform" | "seller" | "customer";
   routing: "payment" | "fulfillment";
   revision: number;
@@ -492,6 +497,7 @@ export type MarketplaceSeller = {
   status: "pending" | "active" | "restricted" | "disabled";
   /** `0` is an explicit override; only undefined inherits the marketplace default. */
   commissionOverrideBps?: number;
+  vendorFixedCommissionOverride?: VendorFixedCommission;
   revision: number;
   updatedAt: number;
   updatedBy: string;
@@ -514,7 +520,7 @@ export type MarketplaceSellerProviderAccount = {
 
 export type MarketplacePolicyValues = Pick<
   MarketplacePolicy,
-  "defaultCommissionBps" | "feeBearer" | "routing"
+  "defaultCommissionBps" | "defaultVendorFixedCommission" | "feeBearer" | "routing"
 >;
 
 /** Least-privilege transaction view needed to verify a host seller binding. */
@@ -557,6 +563,35 @@ export type MarketplacePolicyManagementConfig = {
     /** Present on confirmation and staff mutation; quotes may perform a read-only resolution. */
     transaction?: MarketplaceGovernanceTransaction;
     sellerId: string;
+  }) => string | null | Promise<string | null>;
+};
+
+/** Host authorization for private vendor and product notes. */
+export type MarketplacePrivateNotesConfig = {
+  marketplaceId: string;
+  authorize: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    action: "read" | "create" | "edit" | "delete" | "solve" | "migrate";
+    targetType: "seller" | "product";
+    targetId: string;
+  }) => boolean | Promise<boolean>;
+  /** List the vendor's products in stable order, including unpublished products.
+   * The host must enforce marketplace ownership and return the full candidate count. */
+  listVendorProducts?: (input: {
+    transaction: StorageOps;
+    sellerId: string;
+    limit: number;
+    offset: number;
+  }) =>
+    | { productIds: Array<string>; total: number }
+    | Promise<{ productIds: Array<string>; total: number }>;
+  /** Read and clear the host's legacy vendor Notes field in the supplied transaction.
+   * Return null when there is no legacy note. Never return a value from client input. */
+  consumeLegacyVendorNote?: (input: {
+    transaction: StorageOps;
+    targetId: string;
   }) => string | null | Promise<string | null>;
 };
 
@@ -749,12 +784,24 @@ export type MarketplaceOnboardingConfig = {
   }>;
 };
 
+/** Tax allocations for POS charges and, when needed, existing host fee lines. */
+export type PosCustomAmountResolution = {
+  charges: Array<{
+    taxClass: string | null;
+    taxes: Array<{ rateId: number | string; amount: number }>;
+  }>;
+  hostFeeTaxes?: Array<{ id: string; taxes: Array<{ rateId: number | string; amount: number }> }>;
+  version: string;
+};
+
 export type PosStaffAction =
   | "catalog"
   | "catalog_feed"
   | "capabilities"
   | "quote"
   | "cash_sale"
+  | "custom_amount"
+  | "coupon_shopper"
   | "order_history"
   | "receipt_print"
   | "receipt_email";
@@ -780,6 +827,31 @@ export type PointOfSaleOptions = {
     locationId: string;
     country: string;
   }) => string | null | Promise<string | null>;
+  /**
+   * Verify an opaque shopper reference for this staff member and location.
+   * Return the same stable owner used by online cart ownership, and a verified
+   * billing email when available. Never derive either from untrusted POS input.
+   */
+  resolveCouponShopper?: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+    reference: string;
+    transaction?: StorageOps;
+  }) =>
+    | { owner: string; billingEmail?: string }
+    | null
+    | Promise<{ owner: string; billingEmail?: string } | null>;
+  /** Resolve one-off charges and any taxable host fees with a shared rounding policy. */
+  resolveCustomAmounts?: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+    destination: Readonly<CheckoutDestination>;
+    currency: string;
+    charges: ReadonlyArray<Readonly<{ amount: number; taxable: boolean }>>;
+    hostFees?: ReadonlyArray<Readonly<CheckoutFee>>;
+  }) => PosCustomAmountResolution | null | Promise<PosCustomAmountResolution | null>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };
@@ -1312,6 +1384,7 @@ export type TanCommerceOptions = {
   itemPricingExtensions?: Array<CommerceItemPricingExtension>;
   marketplace?: MarketplaceCheckoutConfig;
   marketplaceAudit?: MarketplaceAuditConfig;
+  marketplacePrivateNotes?: MarketplacePrivateNotesConfig;
   marketplaceFulfillment?: MarketplaceFulfillmentConfig;
   marketplaceRefund?: MarketplaceRefundConfig;
   paymentException?: PaymentExceptionConfig;
@@ -1371,6 +1444,8 @@ export type TanCommerceOptions = {
   ) => "guest" | "account" | undefined | Promise<"guest" | "account" | undefined>;
   /** Opt in to account-scoped Save for Later cart operations. */
   saveForLater?: boolean;
+  /** Opt in to account-scoped shopper product lists. Independent of Save for Later. */
+  shopperLists?: boolean;
   /** Optional host-owned billing and shipping address persistence for signed-in shoppers. */
   shopperAddresses?: ShopperAddressBook;
   /** Enable a private CMS-backed shipping address book for signed-in shoppers. */
