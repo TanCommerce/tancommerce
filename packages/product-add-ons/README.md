@@ -122,8 +122,14 @@ const fields = importWooAddOnFields(wooFields, {
 The converter validates the result and rejects unsupported settings. File
 fields require an explicit `uploadPolicy`. Review field prices and destination
 targeting before enabling the group. The starter editor converts pasted arrays
-into transfer data for review. Serialized WooCommerce CSV and clipboard data
-require a separately verified conversion.
+into transfer data for review.
+
+Use `importWooAddOnMeta(cell, { currency: "USD" })` from the same definition entry
+for a decoded `Meta: _product_addons` CSV cell. Remove CSV quoting with a CSV
+reader first. The helper accepts REST-shaped JSON or PHP scalar and array data
+and rejects unsupported shapes. Actual licensed exports and clipboard formats
+still require verification. Supply destination image mappings and upload policies
+when applicable, and review the result before saving.
 
 ## Historical order details
 
