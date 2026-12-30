@@ -1640,4 +1640,54 @@ it("resolves POS custom amount tax from the published destination rates", async 
   expect(
     rounded?.charges.flatMap(({ taxes }) => taxes).reduce((sum, tax) => sum + tax.amount, 0),
   ).toBe(1);
+  const hostFee = {
+    id: "service-fee",
+    name: "Service fee",
+    amount: 5,
+    taxable: true,
+    taxClass: "",
+    taxes: [{ rateId: "pos-us", amount: 1 }],
+    taxAmount: 1,
+    grossAmount: 6,
+  };
+  const joint = await resolve({
+    ...input,
+    charges: [{ amount: 5, taxable: true }],
+    hostFees: [hostFee],
+  });
+  expect(joint).toMatchObject({
+    charges: [{ taxClass: "", taxes: [{ rateId: "pos-us", amount: 0 }] }],
+    hostFeeTaxes: [{ id: "service-fee", taxes: [{ rateId: "pos-us", amount: 1 }] }],
+  });
+  const shifted = await resolve({
+    ...input,
+    charges: [{ amount: 5, taxable: true }],
+    hostFees: [
+      { ...hostFee, amount: 4, grossAmount: 5 },
+      {
+        ...hostFee,
+        id: "second-fee",
+        amount: 4,
+        taxAmount: 0,
+        grossAmount: 4,
+        taxes: [{ rateId: "pos-us", amount: 0 }],
+      },
+    ],
+  });
+  expect(shifted).toMatchObject({
+    charges: [{ taxes: [{ rateId: "pos-us", amount: 1 }] }],
+    hostFeeTaxes: [
+      { id: "service-fee", taxes: [{ rateId: "pos-us", amount: 0 }] },
+      { id: "second-fee", taxes: [{ rateId: "pos-us", amount: 0 }] },
+    ],
+  });
+  expect(
+    await resolve({
+      ...input,
+      charges: [{ amount: 5, taxable: true }],
+      hostFees: [
+        { ...hostFee, taxes: [{ rateId: "pos-us", amount: 2 }], taxAmount: 2, grossAmount: 7 },
+      ],
+    }),
+  ).toBeNull();
 });
