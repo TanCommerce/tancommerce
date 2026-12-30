@@ -35,7 +35,7 @@ it("submits only selected products with their chosen variation terms", async () 
   fireEvent.click(screen.getByLabelText("shirt"));
   fireEvent.change(screen.getByLabelText("Color"), { target: { value: "blue" } });
   const form = screen
-    .getByRole("button", { name: "Add selected products to cart" })
+    .getByRole("button", { name: "Move selected products to cart" })
     .closest("form");
   if (!form) {
     throw new Error("Missing batch form");
@@ -60,7 +60,7 @@ it("allows retry after options cannot be loaded", async () => {
   );
   fireEvent.click(button);
   expect(
-    await screen.findByRole("button", { name: "Add selected products to cart" }),
+    await screen.findByRole("button", { name: "Move selected products to cart" }),
   ).toHaveProperty("disabled", true);
 });
 
@@ -94,7 +94,7 @@ it("restores a single saved variation in the batch form", async () => {
   fireEvent.click(await screen.findByLabelText("shirt"));
   expect(screen.getByLabelText("Color")).toHaveProperty("value", "blue");
   const form = screen
-    .getByRole("button", { name: "Add selected products to cart" })
+    .getByRole("button", { name: "Move selected products to cart" })
     .closest("form");
   if (!form) {
     throw new Error("Missing batch form");
@@ -103,4 +103,47 @@ it("restores a single saved variation in the batch form", async () => {
   await waitFor(() =>
     expect(onAdd).toHaveBeenCalledWith([{ productId: "shirt", attributeTermIds: ["blue"] }]),
   );
+});
+
+it("keeps unsaved choices out of a wishlist move", async () => {
+  loadOptions.mockResolvedValue([
+    {
+      productId: "shirt",
+      options: [
+        {
+          id: "color",
+          name: "Color",
+          terms: [
+            { id: "blue", name: "Blue" },
+            { id: "red", name: "Red" },
+          ],
+        },
+      ],
+      available: true,
+    },
+  ]);
+  const onAdd = vi.fn(async () => {});
+  render(
+    <SavedProductBatch
+      productIds={["shirt"]}
+      disabled={false}
+      onAdd={onAdd}
+      savedSelections={[{ productId: "shirt", attributeTermIds: ["blue"] }]}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Choose products for cart" }));
+  fireEvent.click(await screen.findByLabelText("shirt"));
+  fireEvent.change(screen.getByLabelText("Color"), { target: { value: "red" } });
+  const form = screen
+    .getByRole("button", { name: "Move selected products to cart" })
+    .closest("form");
+  if (!form) {
+    throw new Error("Missing batch form");
+  }
+  fireEvent.submit(form);
+  expect(await screen.findByRole("status")).toHaveProperty(
+    "textContent",
+    "Choose a saved variation before moving it to the cart.",
+  );
+  expect(onAdd).not.toHaveBeenCalled();
 });
