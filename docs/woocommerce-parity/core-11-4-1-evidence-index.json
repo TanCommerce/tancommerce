@@ -2905,7 +2905,11 @@
       "acceptance": "Merchant selects price basis; quote and order agree. Reject a client-supplied override.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/133"],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m07-tax-settings-admin.md", "m04-pricing-local-evidence.md"],
+      "evidenceFiles": [
+        "m07-tax-enablement.md",
+        "m07-tax-settings-admin.md",
+        "m04-pricing-local-evidence.md"
+      ],
       "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []
@@ -3041,8 +3045,12 @@
       "acceptance": "Merchant-configured suffix and tax summary are shown for the supported host; unavailable computed values are not represented as valid totals.",
       "historicalEvidenceLinks": ["https://github.com/TanCommerce/tancommerce/pull/134"],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m07-tax-settings-admin.md", "m04-dynamic-price-suffix.md"],
-      "remainingGaps": "Literal suffix, dynamic catalog tokens and tax-total display have bounded local evidence. A local CMS PGlite host verifies settings and catalog presentation. Global tax enablement, independent host and released-consumer verification remain open.",
+      "evidenceFiles": [
+        "m07-tax-enablement.md",
+        "m07-tax-settings-admin.md",
+        "m04-dynamic-price-suffix.md"
+      ],
+      "remainingGaps": "Literal suffix, dynamic catalog tokens and tax-total display have bounded local evidence. A local CMS PGlite host verifies settings and catalog presentation. The store tax switch has bounded local evidence. Independent host and released-consumer verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -3078,7 +3086,7 @@
       "acceptance": "At a single 10% rate, an exclusive 1,000 base yields 100 tax and 1,100 total; an inclusive 1,100 yields 100 tax and 1,000 net. For selected 10% regular + 5% compound rates, exclusive 1,000 and inclusive 1,155 both produce per-rate tax [100, 55]. Preserve fractional intermediate amounts before half-up currency rounding; reject invalid rates and unsafe results.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m04-pricing-local-evidence.md"],
+      "evidenceFiles": ["m07-tax-enablement.md", "m04-pricing-local-evidence.md"],
       "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []
