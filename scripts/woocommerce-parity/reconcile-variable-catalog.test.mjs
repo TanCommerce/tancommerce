@@ -213,3 +213,39 @@ void test("reconciles ordered parent and variation media and rejects unexpected 
   product.variants[1].document.image = "/api/media/unexpected.jpg";
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("reconciles category and tag identities and rejects unexpected taxonomy", async () => {
+  const input = await fixture((f) => {
+    f.source.categoryMappings = [
+      {
+        sourceId: 1,
+        sourceName: "Clothing",
+        sourceSlug: "clothing",
+        targetId: "clothing",
+        path: ["Clothing"],
+      },
+    ];
+    f.source.tagMappings = [
+      {
+        sourceId: 2,
+        sourceName: "Summer",
+        sourceSlug: "summer",
+        targetId: "summer",
+        targetName: "Summer",
+      },
+    ];
+    f.source.products[0].categories = [{ id: 1, name: "Clothing", slug: "clothing" }];
+    f.source.products[0].tags = [{ id: 2, name: "Summer", slug: "summer" }];
+  });
+  input.targets.categories = [{ id: "clothing", name: "Clothing", published: true }];
+  input.targets.tags = [{ id: "summer", name: "Summer", published: true }];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.tags[0].published = false;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.targets.tags[0].published = true;
+  input.targets.products[0].document.categories = ["other"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.targets.products[0].document.categories = ["clothing"];
+  input.targets.products[0].document.tags = [];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

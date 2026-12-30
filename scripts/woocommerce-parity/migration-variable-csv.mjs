@@ -253,7 +253,15 @@ function taxonomy(cell, entries, category) {
  * Convert a complete Woo CSV export to the existing mapped variable import.
  * The manifest supplies identities and variation flags that CSV does not carry.
  */
-export function planWooVariableCsv({ csv, mappings, options, sourceProducts, imageMappings, categoryMappings, tagMappings }) {
+export function planWooVariableCsv({
+  csv,
+  mappings,
+  options,
+  sourceProducts,
+  imageMappings,
+  categoryMappings,
+  tagMappings,
+}) {
   const media = productMediaMappings({ imageMappings });
   const byUrl = new Map([...media.values()].map((entry) => [entry.sourceUrl, entry]));
   if (byUrl.size !== media.size) {
