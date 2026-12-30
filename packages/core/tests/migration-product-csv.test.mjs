@@ -94,6 +94,7 @@ it("supports draft virtual products without stock tracking", () => {
 
 it("blocks partial export when a product has unmapped data or unsafe content", () => {
   const input = snapshot();
+  input.products[0].images = [];
   input.products.push({
     ...input.products[0],
     id: 2,
@@ -108,7 +109,7 @@ it("blocks partial export when a product has unmapped data or unsafe content", (
   assert.equal(report.planned, 1);
   assert.ok(report.diagnostics[0].errors.includes("spreadsheet_formula"));
   assert.ok(report.diagnostics[0].errors.includes("unsupported_field:meta_data"));
-  assert.ok(report.diagnostics[0].errors.includes("unsupported_field:images"));
+  assert.ok(report.diagnostics[0].errors.includes("invalid_or_unmapped_product_media"));
   assert.doesNotMatch(JSON.stringify(report), /secret|private/);
 });
 

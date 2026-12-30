@@ -9,6 +9,7 @@ import {
   tagMappings,
 } from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
+import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
@@ -171,6 +172,8 @@ export function planWooProductCsv(snapshot, options = {}) {
     };
   }
   const measurements = measurementColumns(snapshot);
+  const includeImages = products.some((product) => Object.hasOwn(product ?? {}, "images"));
+  const mediaMappings = productMediaMappings(snapshot);
   const includeShipping = products.some(
     (product) =>
       Object.hasOwn(product ?? {}, "shipping_class") ||
@@ -186,6 +189,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...(includeCategories ? ["Categories"] : []),
     ...(includeTags ? ["Tags"] : []),
     ...(includeShipping ? ["Shipping class"] : []),
+    ...(includeImages ? ["Images"] : []),
     ...measurements.map(({ header }) => header),
   ];
   const idCounts = new Map();
@@ -370,6 +374,10 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const images = includeImages ? productMediaCells(product?.images, mediaMappings) : undefined;
+    if (images === null) {
+      errors.push("invalid_or_unmapped_product_media");
+    }
     const productMeasures = productMeasurements(product, snapshot, measurements);
     if (!productMeasures) {
       errors.push("invalid_measurements_or_units");
@@ -392,6 +400,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
+        (includeImages && key === "images") ||
         key === "weight" ||
         key === "dimensions" ||
         (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
@@ -457,6 +466,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeShipping) {
       cells.push(shippingClass ?? "");
+    }
+    if (includeImages) {
+      cells.push((images ?? []).join(", "));
     }
     for (const { field } of measurements) {
       cells.push(productMeasures?.[field] ?? "");
