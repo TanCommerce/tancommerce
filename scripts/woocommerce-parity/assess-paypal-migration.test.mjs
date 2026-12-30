@@ -48,7 +48,10 @@ void test("rejects ambiguous snapshots and fails closed at the CLI", () => {
   assert.throws(() => assessPayPalMigration(snapshot("no", "unknown")));
   assert.throws(() => assessPayPalMigration(snapshot("no", "", [null])));
   assert.throws(() => assessPayPalMigration({ ...input, woocommerceVersion: "11.3.2" }));
-  const invalid = spawnSync(process.execPath, [cli], { input: JSON.stringify(input), encoding: "utf8" });
+  const invalid = spawnSync(process.execPath, [cli], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+  });
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, "");
   const blocked = spawnSync(process.execPath, [cli], {

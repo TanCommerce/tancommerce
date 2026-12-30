@@ -37,7 +37,8 @@ export function assessPayPalMigration(snapshot) {
   const enabled = snapshot.paypal.enabled === "yes";
   const storedPolicy = snapshot.paypal.shouldLoad;
   // Woo initializes the stored option only when it is empty.
-  const initialPolicy = storedPolicy === "" ? (enabled || paypalOrders.length > 0 ? "yes" : "no") : null;
+  const initialPolicy =
+    storedPolicy === "" ? (enabled || paypalOrders.length > 0 ? "yes" : "no") : null;
   const shouldLoad = enabled || (initialPolicy ?? storedPolicy) === "yes";
   const blockers = [];
   if (shouldLoad) {
