@@ -253,3 +253,38 @@ it("regenerates current files without resetting existing usage or restoring revo
     },
   });
 });
+
+it("multiplies opted-in download limits by purchased quantity on issue and regeneration", async () => {
+  const product = {
+    title: "Manual",
+    published: true,
+    downloadFiles: [{ assetId: "per-unit-manual", name: "Manual.pdf" }],
+    downloadLimit: 2,
+    downloadLimitPerUnit: true,
+    downloadExpiryDays: 0,
+  };
+  await commitDocument("product", "mug", product);
+  setAdjustments({ shipping: 0, discount: 4600, tax: 0 });
+  expect((await setItem(owner, "sand", 2)).status).toBe(200);
+  const completed = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(completed.status).toBe(200);
+  const { z } = await import("zod");
+  const orderId = z
+    .object({ result: z.object({ orderId: z.string() }) })
+    .parse(await completed.json()).result.orderId;
+  const list = () =>
+    listAuthorizedAdminDownloadGrants({
+      storeId: "tancommerce",
+      orderId,
+      authorize: () => true,
+    });
+  expect(await list()).toMatchObject([{ downloadLimit: 4 }]);
+  await commitDocument("product", "mug", { ...product, downloadLimit: 3 });
+  const regenerated = await op("tancommerceRegenerateAdminDownloadPermissions", {
+    token: staff,
+    method: "POST",
+    input: { orderId, confirmReplace: true },
+  });
+  expect(regenerated.status, await regenerated.clone().text()).toBe(200);
+  expect(await list()).toMatchObject([{ downloadLimit: 6 }]);
+}, 60_000);

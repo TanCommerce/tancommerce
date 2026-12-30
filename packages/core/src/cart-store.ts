@@ -22,7 +22,10 @@ import {
 } from "./collections/index.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import type { Cart, CartItem, CheckoutDestination, ProductTaxStatus } from "./types.ts";
-import { parseDigitalDownloadSettings } from "./download-settings.ts";
+import {
+  parseDigitalDownloadSettings,
+  resolveDigitalDownloadQuantity,
+} from "./download-settings.ts";
 import { validCartVariationSelection } from "./variation-cart-selection.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 import { resolveCatalogVariation } from "./catalog.ts";
@@ -426,12 +429,19 @@ export async function loadCatalogSelection(
   if (!productDownloads || !variantDownloads) {
     throw new CmsError("Product download configuration could not be read.", "INTERNAL");
   }
+  const useVariantDownloads =
+    product.doc.productType === "variable" || variantDownloads.files.length > 0;
   const downloadSettings =
     product.doc.productType === "bundle"
       ? { files: [], downloadLimit: 0, expiryDays: 0 }
-      : product.doc.productType === "variable" || variantDownloads.files.length > 0
-        ? variantDownloads
-        : productDownloads;
+      : resolveDigitalDownloadQuantity(
+          useVariantDownloads ? variantDownloads : productDownloads,
+          useVariantDownloads ? record.doc : product.doc,
+          quantity,
+        );
+  if (!downloadSettings) {
+    throw new CmsError("Product download limits are unavailable.", "CONFLICT");
+  }
   // Keep legacy digital products virtual. Simple products use their product flag, while variable
   // products use the WooCommerce per-variation virtual flag.
   const requiresShipping =

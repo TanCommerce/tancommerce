@@ -817,6 +817,14 @@ export const productCollection = defineCollection({
       },
     },
     {
+      name: "downloadLimitPerUnit",
+      label: "Multiply download limit by quantity",
+      description: "Allow the configured number of downloads for each purchased unit.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyEditorFieldAccess,
+    },
+    {
       name: "downloadExpiryDays",
       label: "Download Expiry (days)",
       description: "Days after payment that downloads remain available. Zero means no expiry.",
@@ -1102,6 +1110,14 @@ export const productVariantCollection = defineCollection({
           return "Enter a whole-number download limit from zero to 100,000.";
         }
       },
+    },
+    {
+      name: "downloadLimitPerUnit",
+      label: "Multiply download limit by quantity",
+      description: "Allow the configured number of downloads for each purchased unit.",
+      type: "boolean",
+      defaultValue: false,
+      access: staffOnlyEditorFieldAccess,
     },
     {
       name: "downloadExpiryDays",
