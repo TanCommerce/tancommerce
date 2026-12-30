@@ -412,6 +412,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
+        "m16-variation-csv-updates.md",
         "m02-product-csv-import.md",
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md",
@@ -424,7 +425,7 @@
         "m02-product-purchase-notes.md",
         "m02-product-customs.md"
       ],
-      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports are locally covered. Other product types, media, custom metadata, host and release checks remain open.",
+      "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports and bounded existing variation price and stock updates are locally covered. Other product types, media, custom metadata, host and release checks remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1001,11 +1002,12 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
+        "m16-variation-csv-updates.md",
         "m02-product-csv-import.md",
         "m02-product-csv-export.md",
         "m02-product-csv-links-import.md"
       ],
-      "remainingGaps": "Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Bounded existing variation price and stock updates are locally covered. Product types and full import/export mapping remain incomplete. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
