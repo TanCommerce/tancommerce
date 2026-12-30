@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   authorizeOwnedDownload,
   consumeOwnedDownloadDelivery,
+  listAuthorizedAdminDownloadGrants,
   prepareOwnedDownloadDelivery,
 } from "../src/download-entitlements.ts";
 import { digitalDownloadFilesSchema } from "../src/download-settings.ts";
@@ -863,3 +864,113 @@ it("lists downloads across owned orders and skips other shoppers and physical or
   expect(await continued.json()).toMatchObject({ result: { orders: expected.slice(1) } });
   expect((await op("tancommerceListMyDownloadLibrary", { token: guest })).status).toBe(401);
 });
+
+it("retains only unaffected downloads after an attributed partial refund", async () => {
+  await commitDocument("product", "mug", {
+    title: "Mug",
+    published: true,
+    downloadFiles: [{ assetId: "refund-manual", name: "Manual.pdf" }],
+    downloadLimit: 3,
+    downloadExpiryDays: 0,
+  });
+  expect((await setItem(owner, "sand", 1)).status).toBe(200);
+  expect((await setItem(owner, "slate", 1)).status).toBe(200);
+  const checkout = await confirm(owner, await getQuoteVersion(owner), randomUUID());
+  expect(checkout.status).toBe(200);
+  const {
+    result: { id },
+  } = z.object({ result: z.object({ id: z.string() }) }).parse(await checkout.json());
+  const stripe = stripeFixture();
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  expect((await start(owner, id)).status).toBe(200);
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("Stripe fixture checkout session was not created.");
+  }
+  stripe.capture(session);
+  expect((await webhook(checkoutEvent("evt_downloadpartialrefund", session))).status).toBe(204);
+  const allGrants = (await listAs(context, { collection: downloadGrantCollection.name })).items;
+  const grants = allGrants.filter((row) => row.doc.order === id);
+  const sand = grants.find((row) => row.doc.variantId === "sand");
+  const slate = grants.find((row) => row.doc.variantId === "slate");
+  if (!sand || !slate) {
+    throw new Error("Expected both digital grants.");
+  }
+  const order = await getAs(context, { collection: "order", id });
+  if (!order) {
+    throw new Error("Expected paid order.");
+  }
+  const entry = {
+    requestId: randomUUID(),
+    digest: "a".repeat(64),
+    actor: "staff",
+    amount: 2300,
+    currency: "USD",
+    method: "manual",
+    status: "recorded",
+    externalReference: "manual-refund",
+    createdAt: Date.now(),
+    components: {
+      items: [{ variantId: "sand", quantity: 1, amount: 2300, taxAmount: 0, taxes: [] }],
+      fees: [],
+    },
+  };
+  const prepared = await prepareOwnedDownloadDelivery("tancommerce", "shopper:first", sand.id);
+  const updated = {
+    ...order.doc,
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 2300,
+    refundLedger: { orderId: id, entries: [entry] },
+  };
+  await commitDocument("order", id, updated);
+  await expect(
+    consumeOwnedDownloadDelivery(
+      "tancommerce",
+      "shopper:first",
+      sand.id,
+      prepared.expectedDownloadCount,
+    ),
+  ).rejects.toThrow("Download is unavailable.");
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", sand.id)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  await expect(
+    authorizeOwnedDownload("tancommerce", "shopper:first", slate.id),
+  ).resolves.toMatchObject({ assetId: "refund-manual" });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:second", slate.id)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  const list = await op("tancommerceListMyDownloads", { token: owner, input: { orderId: id } });
+  expect(list.status).toBe(200);
+  expect(await list.json()).toMatchObject({ result: { items: [{ grantId: slate.id }] } });
+  const admin = await listAuthorizedAdminDownloadGrants({
+    storeId: "tancommerce",
+    orderId: id,
+    authorize: () => true,
+  });
+  expect(admin).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ grantId: sand.id, available: false }),
+      expect.objectContaining({ grantId: slate.id, available: true }),
+    ]),
+  );
+
+  await commitDocument("order", id, {
+    ...updated,
+    refundLedger: { orderId: id, entries: [{ ...entry, components: undefined }] },
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", slate.id)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+  await commitDocument("order", id, {
+    ...updated,
+    refundLedger: {
+      orderId: id,
+      entries: [{ ...entry, status: "provider_unknown", method: "stripe" }],
+    },
+  });
+  await expect(authorizeOwnedDownload("tancommerce", "shopper:first", slate.id)).rejects.toThrow(
+    "Download is unavailable.",
+  );
+}, 30_000);
