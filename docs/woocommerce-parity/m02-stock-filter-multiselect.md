@@ -49,10 +49,13 @@ is available. The URL retains repeated taxonomy IDs for sharing and reloads.
 The GET form remains available without JavaScript. Local tests cover form
 submission and URL round trips. This applies on submit and does not automatically
 refresh results on every selection.
+The two collection forms also use router navigation on submit, preserving the
+other collection's filters and page. Numeric search and price text and repeated
+facet IDs survive URL serialization and reload.
 The isolated PGlite catalog collection host check also passed for combined
 attribute and availability selections and facet counts. It does not exercise
 browser navigation or an independently deployed host.
 
-CAT-027 remains partial. Independent filters for
+CAT-027 remains partial. Further work on filters for
 multiple collection instances, facet counts, asynchronous filter updates, and
 indexed queries remain open. Merchant-defined stock states are unsupported.
