@@ -264,3 +264,17 @@ The tests use synthetic metadata cells, including UTF-8 byte lengths and
 malicious inputs. Actual licensed extension exports, non-REST-shaped legacy
 metadata and a deployed migration rehearsal remain unverified. The helper does
 not infer product targeting, media mappings or upload policies.
+
+For a batch preview, run `node scripts/woocommerce-parity/migration-addon-csv.mjs /protected/manifest.json`.
+The manifest supplies a `csvPath` relative to the manifest, `woocommerceVersion`
+set to `11.4.1`, a `currency`, and `mappings` containing `sourceProductId`,
+`productId` and an explicit `excludeGlobal` boolean for each product with metadata.
+The CSV needs unique ID, Type and Meta: _product_addons columns. Optional
+`images` and `uploadPolicy` have the same meaning as in the field converter.
+
+The preview emits disabled product groups for review. It performs no writes.
+Missing mappings, duplicate IDs, unsupported types and invalid metadata prevent
+all group output. Resolve global groups separately and verify destination product
+IDs, existing groups and exclusion settings before saving. Variation-specific
+metadata and clipboard formats are outside this preview. Protect the manifest,
+CSV and output as merchant data.
