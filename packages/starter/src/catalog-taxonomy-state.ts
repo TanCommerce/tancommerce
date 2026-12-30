@@ -25,8 +25,15 @@ export function parseCatalogSearch(search: string) {
   const categoryIds = params.getAll("categoryIds");
   const tagIds = params.getAll("tagIds");
   const attributeTermIds = params.getAll("attributeTermIds");
+  const textFields = Object.fromEntries(
+    ["q", "category", "tag", "minPrice", "maxPrice", "rating"].flatMap((key) => {
+      const value = params.get(key);
+      return value === null ? [] : [[key, value]];
+    }),
+  );
   return {
     ...parsed,
+    ...textFields,
     ...(categoryIds.length ? { categoryIds } : null),
     ...(tagIds.length ? { tagIds } : null),
     ...(attributeTermIds.length ? { attributeTermIds } : null),

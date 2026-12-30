@@ -1,10 +1,42 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { CatalogSearch } from "../src/catalog-search.tsx";
+import { parseStoreSearch, stringifyStoreSearch } from "../src/store-search.ts";
 
 afterEach(cleanup);
+
+it("preserves repeated filters when navigating and sharing the catalog URL", () => {
+  const search = {
+    categoryIds: ["001", "two"],
+    tagIds: ["tag"],
+    attributeTermIds: ["red", "blue"],
+    availability: ["in-stock", "out-of-stock"],
+    q: "00123",
+    minPrice: "10",
+    maxPrice: "20",
+    currency: "USD",
+  };
+  expect(parseStoreSearch(stringifyStoreSearch(search))).toEqual(search);
+  const onSearch = vi.fn();
+  render(
+    createElement(CatalogSearch, {
+      search: "mug",
+      multiSelectAvailable: true,
+      categories: [
+        { id: "001", name: "One" },
+        { id: "two", name: "Two" },
+      ],
+      categoryIds: search.categoryIds,
+      onSearch,
+    }),
+  );
+  fireEvent.submit(screen.getByRole("search"));
+  const query = new URLSearchParams(onSearch.mock.calls[0][0]);
+  expect(query.getAll("categoryIds")).toEqual(search.categoryIds);
+  expect(query.get("q")).toBe("mug");
+});
 
 it("offers newest sorting only when the installed catalog supports it", () => {
   const { unmount } = render(createElement(CatalogSearch, { search: "", orderingAvailable: true }));
