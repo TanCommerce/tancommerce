@@ -15,12 +15,22 @@ it("imports and exports converted measurements through authorized CMS operations
     valueJson: "cm",
     published: false,
   });
+  await commitDocument("shipping_class", "parcel", {
+    name: "Parcel class",
+    slug: "parcel",
+    published: true,
+  });
   const plan = planWooProductCsv(
     {
       woocommerceVersion: "11.4.1",
       currencyDecimals: { USD: 2 },
       weightUnit: "lbs",
       dimensionUnit: "in",
+      shippingClassMappings: [{ sourceId: 8, sourceSlug: "bulky", targetName: "Parcel class" }],
+      categoryMappings: [
+        { sourceId: 17, sourceName: "Boxes", sourceSlug: "boxes", path: ["Boxes"] },
+      ],
+      tagMappings: [{ sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift" }],
       products: [
         {
           id: 1,
@@ -43,6 +53,10 @@ it("imports and exports converted measurements through authorized CMS operations
           reviews_allowed: true,
           menu_order: 0,
           weight: "2.5",
+          shipping_class_id: 8,
+          shipping_class: "bulky",
+          categories: [{ id: 17, name: "Boxes", slug: "boxes" }],
+          tags: [{ id: 21, name: "Gift", slug: "gift" }],
           dimensions: { length: "12", width: "8.25", height: "0" },
         },
       ],
