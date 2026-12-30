@@ -376,3 +376,33 @@ void test("maps reviewed shipping classes and preserves variation inheritance", 
   f.source.variations[0].data.shipping_class_id = 4;
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("maps ordered recommendations between variable parents and rejects incomplete references", async () => {
+  const f = await fixture();
+  const second = structuredClone(f.source.products[0]);
+  second.id = 20;
+  second.slug = "shirt-two";
+  second.sku = "SHIRT-TWO";
+  second.variations = [21, 22];
+  f.source.products.push(second);
+  f.mappings.push({ ...structuredClone(f.mappings[0]), sourceProductId: 20 });
+  for (const [index, entry] of structuredClone(f.source.variations).entries()) {
+    entry.parentId = 20;
+    entry.data.id = 21 + index;
+    entry.data.sku += "-TWO";
+    f.source.variations.push(entry);
+  }
+  Object.assign(f.source.products[0], { upsell_ids: [20], cross_sell_ids: [] });
+  Object.assign(f.source.products[1], { upsell_ids: [], cross_sell_ids: [10] });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].upsellSourceIds, [20]);
+  assert.deepEqual(plan.request.products[1].crossSellSourceIds, [10]);
+  for (const links of [[10], [99], [20, 20], ["20"], null]) {
+    const source = structuredClone(f.source);
+    source.products[0].upsell_ids = links;
+    assert.equal(planWooVariableCatalog(source, f.mappings, f.options).request, null);
+  }
+  delete f.source.products[1].upsell_ids;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});
