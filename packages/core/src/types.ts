@@ -577,6 +577,16 @@ export type MarketplacePrivateNotesConfig = {
     targetType: "seller" | "product";
     targetId: string;
   }) => boolean | Promise<boolean>;
+  /** List the vendor's products in stable order, including unpublished products.
+   * The host must enforce marketplace ownership and return the full candidate count. */
+  listVendorProducts?: (input: {
+    transaction: StorageOps;
+    sellerId: string;
+    limit: number;
+    offset: number;
+  }) =>
+    | { productIds: Array<string>; total: number }
+    | Promise<{ productIds: Array<string>; total: number }>;
   /** Read and clear the host's legacy vendor Notes field in the supplied transaction.
    * Return null when there is no legacy note. Never return a value from client input. */
   consumeLegacyVendorNote?: (input: {

@@ -28,7 +28,15 @@ supplied transaction, then call `tancommerceMigrateMarketplaceVendorNote`
 with the vendor ID during migration. The operation requires the separate
 `migrate` grant and labels the resulting note as migrated. Replay does not
 create another note. The host must ensure the callback's read and clear are
-transactional. Configure storage access and retention
+transactional.
+
+For the vendor's product-note rollup, configure `listVendorProducts` to return
+a stable, marketplace-scoped page of product IDs and the full candidate count,
+including unpublished products. The operation separately checks read access
+to the vendor and each product. It returns counts for products with notes,
+with a continuation offset over the candidate products. No note text is
+included in the rollup. The starter opens each product's timeline from the
+rollup. Configure storage access and retention
 for private notes according to the host's policy.
 
 ## Evidence and limits
@@ -39,8 +47,8 @@ redaction using PostgreSQL-compatible storage. Starter tests exercise loading,
 creation and denied access. Run the core and starter private-note tests and the
 workspace checks and build to reproduce.
 
-This increment does not automatically discover WooCommerce records, provide product-note rollups
-on a vendor screen, or inline note counts in CMS collection lists. The starter
+This increment does not automatically discover WooCommerce records or provide
+inline note counts in CMS collection lists and edit sidebars. The starter
 requires host authorization configuration. A deployed host test and independent
 licensed-reference comparison remain open. These limitations prevent a full
 Product Vendors parity claim.

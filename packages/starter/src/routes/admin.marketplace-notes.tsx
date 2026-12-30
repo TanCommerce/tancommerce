@@ -27,6 +27,16 @@ const pageSchema = z.object({
   openFlags: z.int().nonnegative(),
   notes: z.array(note),
 });
+const rollupSchema = z.object({
+  products: z.array(
+    z.object({
+      productId: z.string(),
+      total: z.int().positive(),
+      openFlags: z.int().nonnegative(),
+    }),
+  ),
+  nextOffset: z.int().nonnegative().nullable(),
+});
 type Target = { targetType: "seller" | "product"; targetId: string };
 type Note = z.infer<typeof note>;
 
@@ -43,6 +53,7 @@ function MarketplaceNotes() {
   const [active, setActive] = useState<Target | null>(null);
   const [page, setPage] = useState<z.infer<typeof pageSchema> | null>(null);
   const [offset, setOffset] = useState(0);
+  const [rollup, setRollup] = useState<z.infer<typeof rollupSchema> | null>(null);
   const [kind, setKind] = useState<"note" | "flag">("note");
   const [body, setBody] = useState("");
   const [editing, setEditing] = useState<Note | null>(null);
@@ -88,10 +99,54 @@ function MarketplaceNotes() {
     setBusy(true);
     setPage(null);
     setActive(null);
+    setRollup(null);
     resetEditor();
     setMessage("");
     try {
       await load({ targetType, targetId: targetId.trim() }, 0);
+    } catch {
+      setMessage("Private notes are unavailable or access was denied.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function loadRollup(start: number) {
+    if (active?.targetType !== "seller") {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    setRollup(null);
+    try {
+      const params = new URLSearchParams({
+        input: JSON.stringify({ sellerId: active.targetId, offset: start, limit: 25 }),
+      });
+      const response = await fetch(
+        "/api/cms/v1/ops/tancommerceListMarketplaceVendorNoteRollup?" + params,
+        { cache: "no-store" },
+      );
+      if (!response.ok) {
+        throw new Error("Product notes are unavailable.");
+      }
+      const payload: unknown = await response.json();
+      setRollup(z.object({ result: rollupSchema }).parse(payload).result);
+    } catch {
+      setMessage("Product notes are unavailable or access was denied.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function openProduct(productId: string) {
+    setBusy(true);
+    setMessage("");
+    setPage(null);
+    setActive(null);
+    setRollup(null);
+    resetEditor();
+    setTargetType("product");
+    setTargetId(productId);
+    try {
+      await load({ targetType: "product", targetId: productId }, 0);
     } catch {
       setMessage("Private notes are unavailable or access was denied.");
     } finally {
@@ -197,6 +252,45 @@ function MarketplaceNotes() {
           <p>
             {page.total} notes · {page.openFlags} open red flags
           </p>
+          {active.targetType === "seller" && (
+            <section aria-label="Products with notes">
+              <button type="button" disabled={busy} onClick={() => void loadRollup(0)}>
+                Products with notes
+              </button>
+              {rollup && (
+                <>
+                  {rollup.products.length === 0 && <p>No notes on products in this page.</p>}
+                  <ul>
+                    {rollup.products.map((product) => (
+                      <li key={product.productId}>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void openProduct(product.productId)}
+                        >
+                          {product.productId} · {product.total} notes · {product.openFlags} open red
+                          flags
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {rollup.nextOffset !== null && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        if (rollup.nextOffset !== null) {
+                          void loadRollup(rollup.nextOffset);
+                        }
+                      }}
+                    >
+                      Next products
+                    </button>
+                  )}
+                </>
+              )}
+            </section>
+          )}
           <ul>
             {page.notes.map((entry) => (
               <li key={entry.id}>

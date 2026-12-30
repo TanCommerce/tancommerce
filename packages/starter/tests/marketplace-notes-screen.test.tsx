@@ -100,3 +100,35 @@ it("clears private data when a target cannot be authorized", async () => {
   );
   expect(screen.queryByLabelText("Private text")).toBeNull();
 });
+
+it("opens a product timeline from the vendor rollup", async () => {
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes("tancommerceListMarketplaceVendorNoteRollup")) {
+      return {
+        ok: true,
+        json: async () => ({
+          result: {
+            products: [{ productId: "product-a", total: 2, openFlags: 1 }],
+            nextOffset: null,
+          },
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({ result: { total: 0, openFlags: 0, notes: [] } }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await renderNotes();
+  fireEvent.change(screen.getByLabelText("Target ID"), { target: { value: "seller-a" } });
+  fireEvent.click(screen.getByRole("button", { name: "Load private notes" }));
+  await screen.findByText("Vendor seller-a");
+  fireEvent.click(screen.getByRole("button", { name: "Products with notes" }));
+  const product = await screen.findByRole("button", {
+    name: "product-a · 2 notes · 1 open red flags",
+  });
+  fireEvent.click(product);
+  await screen.findByText("Product product-a");
+  expect(fetchMock).toHaveBeenCalledWith(
+    expect.stringContaining("tancommerceListMarketplaceVendorNoteRollup"),
+    expect.objectContaining({ cache: "no-store" }),
+  );
+});

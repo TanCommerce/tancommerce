@@ -246,6 +246,82 @@ export function marketplacePrivateNoteOps(config: MarketplacePrivateNotesConfig)
       },
     }),
     defineOp({
+      name: "tancommerceListMarketplaceVendorNoteRollup",
+      method: "GET",
+      access: "public",
+      description: "List a vendor's products with private notes, without returning note text.",
+      input: z.strictObject({
+        sellerId: identity,
+        limit: z.int().min(1).max(50).default(25),
+        offset: z.int().nonnegative().default(0),
+      }),
+      async run(input, ctx) {
+        if (!config.listVendorProducts) {
+          throw new CmsError("Vendor product listing is not configured.", "NOT_CONFIGURED");
+        }
+        const listProducts = config.listVendorProducts;
+        const { getCheckoutStorage } = await import("./checkout-store.ts");
+        return (await getCheckoutStorage()).transaction(async (tx) => {
+          await authorize(config, ctx, tx, "read", {
+            targetType: "seller",
+            targetId: input.sellerId,
+          });
+          const raw = await listProducts({ transaction: tx, ...input });
+          const parsed = z
+            .object({
+              productIds: z.array(identity).max(input.limit),
+              total: z.int().nonnegative(),
+            })
+            .safeParse(raw);
+          if (
+            !parsed.success ||
+            new Set(parsed.data.productIds).size !== parsed.data.productIds.length ||
+            (parsed.data.productIds.length > 0 &&
+              input.offset + parsed.data.productIds.length > parsed.data.total) ||
+            (parsed.data.productIds.length === 0 && input.offset < parsed.data.total)
+          ) {
+            throw new CmsError("Vendor product listing is inconsistent.", "INTERNAL");
+          }
+          await lock(tx);
+          const products = [];
+          for (const productId of parsed.data.productIds) {
+            await authorize(config, ctx, tx, "read", {
+              targetType: "product",
+              targetId: productId,
+            });
+            const where = [
+              {
+                field: "marketplaceId",
+                op: "eq" as const,
+                value: config.marketplaceId,
+                scalar: true,
+              },
+              { field: "targetType", op: "eq" as const, value: "product", scalar: true },
+              { field: "targetId", op: "eq" as const, value: productId, scalar: true },
+            ];
+            const all = await tx.queryDocuments({
+              collections: [collection],
+              where,
+              limit: 1,
+              offset: 0,
+            });
+            if (!all.total) {
+              continue;
+            }
+            const flags = await tx.queryDocuments({
+              collections: [collection],
+              where: [...where, { field: "state", op: "eq", value: "open", scalar: true }],
+              limit: 1,
+              offset: 0,
+            });
+            products.push({ productId, total: all.total, openFlags: flags.total });
+          }
+          const next = input.offset + parsed.data.productIds.length;
+          return { products, nextOffset: next < parsed.data.total ? next : null };
+        });
+      },
+    }),
+    defineOp({
       name: "tancommerceCreateMarketplacePrivateNote",
       method: "POST",
       access: "public",

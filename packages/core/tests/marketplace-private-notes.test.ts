@@ -17,6 +17,7 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
       session.user?.id === "staff" && ["seller-a", "product-a"].includes(targetId),
   );
   const consumeLegacyVendorNote = vi.fn(() => "Legacy vendor note");
+  const listVendorProducts = vi.fn(() => ({ productIds: ["product-a"], total: 1 }));
   defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
     blockTypes: [],
     storage: createPostgresStorage({ pool }),
@@ -25,7 +26,12 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
       tancommerce({
         definition,
         resolveCartOwner: () => null,
-        marketplacePrivateNotes: { marketplaceId: "market-a", authorize, consumeLegacyVendorNote },
+        marketplacePrivateNotes: {
+          marketplaceId: "market-a",
+          authorize,
+          consumeLegacyVendorNote,
+          listVendorProducts,
+        },
       }),
     ],
     auth: {
@@ -178,6 +184,19 @@ it("keeps vendor and product notes private and preserves solved flags", async ()
         )
       ).status,
     ).not.toBe(200);
+    const rollup = await call(
+      "tancommerceListMarketplaceVendorNoteRollup",
+      { sellerId: "seller-a" },
+      "GET",
+    );
+    expect(await rollup.json()).toMatchObject({
+      result: { products: [{ productId: "product-a", total: 1, openFlags: 0 }], nextOffset: null },
+    });
+    expect(
+      (await call("tancommerceListMarketplaceVendorNoteRollup", { sellerId: "seller-b" }, "GET"))
+        .status,
+    ).not.toBe(200);
+    expect(listVendorProducts).toHaveBeenCalledTimes(1);
     const list = await call(
       "tancommerceListMarketplacePrivateNotes",
       { targetType: "product", targetId: "product-a" },
