@@ -238,6 +238,16 @@ export function ProductBundleComponentsInput({
             />
           </label>
           <p>Leave variant IDs empty to allow any eligible variation.</p>
+          <label>
+            <input
+              type="checkbox"
+              checked={component.shippedIndividually === true}
+              onChange={(event) =>
+                update(index, { shippedIndividually: event.currentTarget.checked })
+              }
+            />
+            Ship individually in assembled bundles
+          </label>
           {component.visible === false ? (
             <label className="grid gap-1">
               Fixed attribute term IDs

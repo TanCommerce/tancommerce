@@ -21,6 +21,7 @@ import {
   resolveOrderRefundComponents,
 } from "../src/order-refund-components.ts";
 import { browseCatalog, readCatalog, readCatalogProduct } from "../src/catalog.ts";
+import { getCheckoutQuote } from "../src/checkout-quote.ts";
 import { readAuthorizedStoreOrder } from "../src/order-administration.ts";
 import {
   describeProductBundleOrderLine,
@@ -916,4 +917,114 @@ it("keeps fixed wildcard attributes private and validates them for hidden compon
     published: false,
   });
   expect((await op("tancommerceGetCheckoutQuote", {}, "GET")).status).toBe(409);
+}, 30_000);
+
+it("projects assembled, partially assembled and unassembled shipping without double counting", async () => {
+  await setup();
+  for (const [id, type, weight] of [
+    ["gift", "bundle", 1],
+    ["cup", "simple", 2],
+    ["plate", "simple", 3],
+  ] as const) {
+    await commitDocument("product", id, {
+      title: id,
+      productType: type,
+      weight: String(weight),
+      published: true,
+    });
+  }
+  await commitDocument("store_settings", "weight-unit", {
+    key: "weight_unit",
+    valueJson: "kg",
+    published: false,
+  });
+  await commitDocument("shipping_zone", "us", {
+    name: "US",
+    order: 0,
+    locations: [{ type: "country", countryCode: "US" }],
+    postcodes: [],
+    published: false,
+  });
+  await commitDocument("shipping_method", "weight", {
+    name: "Weight",
+    zone: "us",
+    type: "weight",
+    weightRate: { currency: "USD", baseMinor: 100, perGramMinor: 0.1 },
+    enabled: true,
+    published: false,
+  });
+  expect((await add()).status).toBe(200);
+  expect(
+    (await op("tancommerceSetCheckoutDestination", { destination: { country: "US" } }, "POST"))
+      .status,
+  ).toBe(200);
+  expect(
+    (await op("tancommerceSetCheckoutShippingMethod", { shippingMethodId: "weight" }, "POST"))
+      .status,
+  ).toBe(200);
+  const resolveAdjustments = vi.fn(
+    async ({ configuredShippingAmount }: { configuredShippingAmount?: number }) => ({
+      shipping: configuredShippingAmount ?? 0,
+      discount: 0,
+      tax: 0,
+      shippingMethodId: "weight",
+    }),
+  );
+  const getQuote = () =>
+    getCheckoutQuote("tancommerce", "shopper", {
+      request: new Request("https://shop.example"),
+      itemPricingExtensions: [productBundlesCheckout().pricing],
+      resolveAdjustments,
+    });
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    shipping: { mode: "assembled", weight: "preserve" },
+    components: [
+      { ...definition.components[0], shippedIndividually: true },
+      definition.components[1],
+    ],
+  });
+  const assembled = await getQuote();
+  expect(assembled.adjustments.shipping).toBe(1300);
+  expect(resolveAdjustments).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          variantId: "gift-v",
+          requiresShipping: true,
+          weight: 4,
+          shippingValue: 1000,
+        }),
+        expect.objectContaining({ variantId: "cup-v", requiresShipping: true, weight: 2 }),
+        expect.objectContaining({ variantId: "plate-v", requiresShipping: false }),
+      ]),
+    }),
+  );
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    shipping: { mode: "assembled", weight: "container" },
+    components: [
+      { ...definition.components[0], shippedIndividually: true },
+      definition.components[1],
+    ],
+  });
+  expect((await getQuote()).adjustments.shipping).toBe(700);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    shipping: { mode: "unassembled" },
+  });
+  const unassembled = await getQuote();
+  expect(unassembled.adjustments.shipping).toBe(1100);
+  expect(unassembled.version).not.toBe(assembled.version);
+  await commitDocument("product_bundle", "gift-config", {
+    ...definition,
+    shipping: { mode: "assembled", weight: "preserve" },
+  });
+  await commitDocument("product", "gift", {
+    title: "Gift",
+    productType: "bundle",
+    virtual: true,
+    published: true,
+  });
+  await expect(getQuote()).rejects.toMatchObject({ code: "CONFLICT" });
 }, 30_000);

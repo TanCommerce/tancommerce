@@ -293,6 +293,13 @@ export async function loadCatalogSelection(
   /** Per-item weight in the private store weight unit. Shipped items without a weight use zero. */
   weight?: number;
   dimensions?: ProductDimensions;
+  /** Physical container details for an opt-in bundle shipping projection. */
+  bundleContainer?: {
+    requiresShipping: boolean;
+    weight: number;
+    shippingClassId?: string;
+    dimensions?: ProductDimensions;
+  };
   /** Server-only host asset references, copied into the private order snapshot at confirmation. */
   downloadSettings: ReturnType<typeof parseDigitalDownloadSettings>;
 }> {
@@ -433,7 +440,13 @@ export async function loadCatalogSelection(
       : product.doc.productType === "variable"
         ? variantVirtual.data !== true
         : productVirtual.data !== true && variantVirtual.data !== true;
-  const dimensions = requiresShipping ? resolveProductDimensions(product.doc, record.doc) : {};
+  const containerPhysical =
+    product.doc.productType === "bundle" &&
+    options.allowBundleParent &&
+    productVirtual.data !== true &&
+    variantVirtual.data !== true;
+  const dimensions =
+    requiresShipping || containerPhysical ? resolveProductDimensions(product.doc, record.doc) : {};
   const weight = catalogWeight(record.doc.weight) ?? catalogWeight(product.doc.weight) ?? 0;
   return {
     item: {
@@ -453,6 +466,18 @@ export async function loadCatalogSelection(
     productCategoryIds: [...productCategoryIds.data].sort(),
     productBrandIds: [...productBrandIds.data].sort(),
     requiresShipping,
+    ...(product.doc.productType === "bundle" && options.allowBundleParent
+      ? {
+          bundleContainer: {
+            requiresShipping: productVirtual.data !== true && variantVirtual.data !== true,
+            weight,
+            ...((variantShippingClass.data ?? productShippingClass.data)
+              ? { shippingClassId: variantShippingClass.data ?? productShippingClass.data }
+              : null),
+            ...(Object.keys(dimensions).length ? { dimensions } : null),
+          },
+        }
+      : null),
     downloadSettings,
     ...(requiresShipping
       ? { weight, ...(Object.keys(dimensions).length ? { dimensions } : null) }
