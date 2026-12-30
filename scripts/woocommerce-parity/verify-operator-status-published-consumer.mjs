@@ -25,8 +25,14 @@ try {
     const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
     process.stdout.write(name + " source archive SHA256 " + digest + "\n");
   }
-  writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
-  copyFileSync(join(root, "packages/starter/scripts/verify-operator-status-host.mjs"), join(directory, "verify.mjs"));
+  writeFileSync(
+    join(directory, "package.json"),
+    JSON.stringify({ private: true, type: "module", dependencies }),
+  );
+  copyFileSync(
+    join(root, "packages/starter/scripts/verify-operator-status-host.mjs"),
+    join(directory, "verify.mjs"),
+  );
   execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund"], {
     cwd: directory,
     stdio: "inherit",
