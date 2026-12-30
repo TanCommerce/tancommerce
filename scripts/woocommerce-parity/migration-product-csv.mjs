@@ -11,6 +11,7 @@ import {
 import { pathToFileURL } from "node:url";
 import { linkedProductSkus } from "./migration-product-links.mjs";
 import { productSaleSchedule, saleScheduleFields } from "./migration-sale-schedule.mjs";
+import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
 const headers = [
@@ -180,6 +181,7 @@ export function planWooProductCsv(snapshot, options = {}) {
   const includeCrossSells = products.some((product) =>
     Object.hasOwn(product ?? {}, "cross_sell_ids"),
   );
+  const measurements = measurementColumns(snapshot);
   const includeShipping = products.some(
     (product) =>
       Object.hasOwn(product ?? {}, "shipping_class") ||
@@ -200,6 +202,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...(includeSchedule
       ? ["Date sale price starts", "Date sale price ends", "TanCommerce sale time zone"]
       : []),
+    ...measurements.map(({ header }) => header),
   ];
   const idCounts = new Map();
   const skuCounts = new Map();
@@ -398,6 +401,10 @@ export function planWooProductCsv(snapshot, options = {}) {
     if (!schedule) {
       errors.push("unsupported_sale_schedule");
     }
+    const productMeasures = productMeasurements(product, snapshot, measurements);
+    if (!productMeasures) {
+      errors.push("invalid_measurements_or_units");
+    }
     const shippingClass = includeShipping
       ? productShippingClass(product, shippingClasses)
       : undefined;
@@ -419,6 +426,8 @@ export function planWooProductCsv(snapshot, options = {}) {
         (includeUpsells && key === "upsell_ids") ||
         (includeCrossSells && key === "cross_sell_ids") ||
         saleScheduleFields.includes(key) ||
+        key === "weight" ||
+        key === "dimensions" ||
         (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
         (key === "categories" && includeCategories) ||
         (key === "tags" && includeTags) ||
@@ -491,6 +500,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeSchedule) {
       cells.push(schedule?.start ?? "", schedule?.end ?? "", snapshot.storeTimeZone ?? "");
+    }
+    for (const { field } of measurements) {
+      cells.push(productMeasures?.[field] ?? "");
     }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
