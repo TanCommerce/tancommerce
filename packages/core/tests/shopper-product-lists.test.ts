@@ -547,3 +547,132 @@ it("persists a selected variation for a saved product and revalidates it when mo
   expect((await setSavedSelection(owner, { ...input, attributeTermIds: null })).status).toBe(200);
   expect((await addSaved(owner, { listId: id, productId: "shirt" })).status).toBe(409);
 }, 45_000);
+
+it("moves saved products into the cart atomically and preserves the list on failure", async () => {
+  await commitDocument("product", "move-cup", {
+    title: "Cup",
+    productType: "simple",
+    published: true,
+  });
+  await commitDocument("product_variant", "move-cup-variant", {
+    product: "move-cup",
+    sku: "MOVE-CUP",
+    currency: "USD",
+    priceCents: 1700,
+    inventory: 1,
+    isActive: true,
+    published: true,
+  });
+  const response = await save(owner, { name: "Move", productIds: ["move-cup"] });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = { listId: id, selections: [{ productId: "move-cup" }], move: true };
+  expect((await addSavedSelections(guest, input)).status).toBe(401);
+  expect((await addSavedSelections(otherShopper, input)).status).toBe(404);
+  expect(
+    (await addSavedSelections(owner, { ...input, selections: [{ productId: "forged" }] })).status,
+  ).toBe(404);
+  await commitDocument(
+    "product_variant",
+    "move-cup-variant",
+    {
+      product: "move-cup",
+      sku: "MOVE-CUP",
+      currency: "USD",
+      priceCents: 1900,
+      inventory: 0,
+      isActive: true,
+      published: true,
+    },
+    { ctx: context },
+  );
+  expect((await addSavedSelections(owner, input)).status).not.toBe(200);
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    { id, name: "Move", productIds: ["move-cup"] },
+  ]);
+  await commitDocument(
+    "product_variant",
+    "move-cup-variant",
+    {
+      product: "move-cup",
+      sku: "MOVE-CUP",
+      currency: "USD",
+      priceCents: 1900,
+      inventory: 1,
+      isActive: true,
+      published: true,
+    },
+    { ctx: context },
+  );
+  const moved = await addSavedSelections(owner, input);
+  expect(moved.status).toBe(200);
+  expect(await moved.json()).toMatchObject({
+    result: { items: [{ variantId: "move-cup-variant", quantity: 1, unitAmount: 1900 }] },
+  });
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    { id, name: "Move", productIds: [] },
+  ]);
+  expect((await addSavedSelections(owner, input)).status).toBe(404);
+  const cart = await op("tancommerceGetCart", { token: owner });
+  expect(await cart.json()).toMatchObject({
+    result: { items: [{ variantId: "move-cup-variant", quantity: 1 }] },
+  });
+}, 30_000);
+
+it("moves only the selected saved variation and retains other choices", async () => {
+  await commitDocument("product_attribute", "move-color", { name: "Color", published: true });
+  for (const id of ["move-blue", "move-red"]) {
+    await commitDocument("product_attribute_term", id, {
+      name: id,
+      attribute: "move-color",
+      published: true,
+    });
+  }
+  await commitDocument("product", "move-shirt", {
+    title: "Shirt",
+    productType: "variable",
+    attributeTerms: ["move-blue", "move-red"],
+    published: true,
+  });
+  await commitDocument("product_variant", "move-any", {
+    product: "move-shirt",
+    sku: "MOVE-ANY",
+    variationAnyAttributes: ["move-color"],
+    currency: "USD",
+    priceCents: 2500,
+    inventory: 5,
+    isActive: true,
+    published: true,
+  });
+  const response = await save(owner, {
+    name: "Colors",
+    productIds: ["move-shirt"],
+    selections: [
+      { productId: "move-shirt", attributeTermIds: ["move-blue"] },
+      { productId: "move-shirt", attributeTermIds: ["move-red"] },
+    ],
+  });
+  const { id } = z
+    .object({ result: z.object({ id: z.uuid() }) })
+    .parse(await response.json()).result;
+  const input = {
+    listId: id,
+    move: true,
+    selections: [{ productId: "move-shirt", attributeTermIds: ["move-blue"] }],
+  };
+  const moved = await addSavedSelections(owner, input);
+  expect(moved.status).toBe(200);
+  expect(await moved.json()).toMatchObject({
+    result: { items: [{ variantId: "move-any", attributeTermIds: ["move-blue"] }] },
+  });
+  expect(await exportSavedProductLists("tancommerce", "shopper:first")).toEqual([
+    {
+      id,
+      name: "Colors",
+      productIds: ["move-shirt"],
+      selections: [{ productId: "move-shirt", attributeTermIds: ["move-red"] }],
+    },
+  ]);
+  expect((await addSavedSelections(owner, input)).status).toBe(409);
+}, 30_000);

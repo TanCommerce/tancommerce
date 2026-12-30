@@ -3,7 +3,13 @@ import { CmsError } from "@tanstack/cms-core";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
-import { productCollection, shopperProductListsCollection } from "./collections/index.ts";
+import {
+  cartCollection,
+  productCollection,
+  shopperProductListsCollection,
+} from "./collections/index.ts";
+import { putTransactionalDocument } from "./transactional-document.ts";
+import type { CartMoveCommit } from "./cart-store.ts";
 import { variationTermIdsSchema } from "./variation-selection-schema.ts";
 
 const productId = z.string().min(1).max(200);
@@ -269,4 +275,91 @@ async function mutateLists<T>(
     );
     return updated.result;
   });
+}
+
+/** Commit a repriced cart and remove the matching saved choices in one transaction. */
+export function savedProductMoveCommit(
+  listId: string,
+  storeId: string,
+  owner: string,
+  snapshot: z.infer<typeof listSchema>,
+  selections: Array<{ productId: string; attributeTermIds?: Array<string> }>,
+): CartMoveCommit {
+  return async ({ cartKey, current, items }) => {
+    const storage = await getCheckoutStorage();
+    const key = shopperListsKey(storeId, owner);
+    await storage.transaction(async (tx) => {
+      if (!tx.lockCollection) {
+        throw new CmsError("Moving saved products requires collection locks.", "NOT_CONFIGURED");
+      }
+      await tx.lockCollection(cartCollection.name);
+      await tx.lockCollection(shopperProductListsCollection.name);
+      const cart = await tx.getDocument(cartCollection.name, cartKey);
+      const { record, lists } = await readLists(tx, key);
+      const list = lists.find((entry) => entry.id === listId);
+      if (!record || !list || (cart?.doc._revision ?? 0) !== current.revision || cart?.deletedAt) {
+        throw new CmsError("The cart or saved list changed. Reload and retry.", "CONFLICT");
+      }
+      for (const selection of selections) {
+        const productId = selection.productId;
+        const before = snapshot.selections?.filter((entry) => entry.productId === productId) ?? [];
+        const now = list.selections?.filter((entry) => entry.productId === productId) ?? [];
+        if (
+          !list.productIds.includes(productId) ||
+          JSON.stringify(before) !== JSON.stringify(now)
+        ) {
+          throw new CmsError("The saved product changed. Reload and retry.", "CONFLICT");
+        }
+        if (now.length) {
+          const terms = selection.attributeTermIds;
+          if (
+            !terms ||
+            !now.some((entry) => selectionKey(entry.attributeTermIds) === selectionKey(terms))
+          ) {
+            throw new CmsError("Choose a saved variation before moving it.", "CONFLICT");
+          }
+          list.selections = (list.selections ?? []).filter(
+            (entry) =>
+              entry.productId !== productId ||
+              selectionKey(entry.attributeTermIds) !== selectionKey(terms),
+          );
+          if (list.selections.some((entry) => entry.productId === productId)) {
+            continue;
+          }
+        }
+        list.productIds = list.productIds.filter((id) => id !== productId);
+      }
+      await putTransactionalDocument({
+        tx,
+        collection: cartCollection.name,
+        id: cartKey,
+        title: cartKey,
+        existing: cart,
+        expectedRevision: current.revision,
+        document: {
+          items,
+          couponCodes: current.couponCodes,
+          couponCode: current.couponCodes[0] ?? "",
+          ...(current.billingDestination
+            ? { billingDestination: current.billingDestination }
+            : null),
+          ...(current.checkoutDestination
+            ? { checkoutDestination: current.checkoutDestination }
+            : null),
+          ...(current.shippingMethodId ? { shippingMethodId: current.shippingMethodId } : null),
+          ...(current.selectedCurrency ? { selectedCurrency: current.selectedCurrency } : null),
+          published: false,
+        },
+      });
+      await putTransactionalDocument({
+        tx,
+        collection: shopperProductListsCollection.name,
+        id: key,
+        title: key,
+        existing: record,
+        expectedRevision: z.int().positive().parse(record.doc._revision),
+        document: { ownerKey: key, lists, published: false },
+      });
+    });
+  };
 }
