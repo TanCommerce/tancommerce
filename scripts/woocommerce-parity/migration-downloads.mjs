@@ -112,9 +112,6 @@ export function planWooDownloads(input) {
         downloadLimit: limit(data.download_limit, 100_000),
         expiryDays: limit(data.download_expiry, 36_500, true),
       });
-      if (settings.downloadLimit > 0) {
-        warnings.push({ row: index + 1, warning: "woo_limit_multiplies_by_quantity" });
-      }
       if (settings.expiryDays > 0) {
         warnings.push({ row: index + 1, warning: "expiry_start_time_differs" });
       }
@@ -126,6 +123,7 @@ export function planWooDownloads(input) {
           virtual: data.virtual,
           downloadFiles: settings.files,
           downloadLimit: settings.downloadLimit,
+          downloadLimitPerUnit: true,
           downloadExpiryDays: settings.expiryDays,
         },
       });

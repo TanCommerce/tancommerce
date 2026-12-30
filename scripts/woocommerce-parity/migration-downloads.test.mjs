@@ -27,6 +27,7 @@ void test("maps private assets while preserving physical shipping and limits", (
     virtual: false,
     downloadFiles: [{ assetId: "private-asset-1", name: "Book.pdf" }],
     downloadLimit: 0,
+    downloadLimitPerUnit: true,
     downloadExpiryDays: 30,
   });
   assert.ok(!JSON.stringify(report).includes("secret"));
@@ -40,7 +41,8 @@ void test("maps private assets while preserving physical shipping and limits", (
   assert.equal(variation.plans[0].collection, "product_variant");
   assert.equal(variation.plans[0].fields.downloadLimit, 5);
   assert.equal(variation.plans[0].fields.downloadExpiryDays, 0);
-  assert.deepEqual(variation.warnings, [{ row: 1, warning: "woo_limit_multiplies_by_quantity" }]);
+  assert.equal(variation.plans[0].fields.downloadLimitPerUnit, true);
+  assert.deepEqual(variation.warnings, []);
   assert.equal(plan({ ...row, data: { ...row.data, download_expiry: 0 } }).readyForReview, true);
 });
 
