@@ -6,6 +6,9 @@ import { readAuthorizedOrderLineConfiguration } from "tancommerce";
 import type { CommerceItemPricingExtension } from "tancommerce";
 import type { StorageOps } from "@tanstack/cms-core/storage";
 import { addOnGroupCollection, productAddOnsDefinition } from "./definition.ts";
+import { wooAddOnImportOps } from "./woo-addon-import-ops.ts";
+import type { AddOnImportAuthorization } from "./woo-addon-import-ops.ts";
+export type { AddOnImportAuthorization } from "./woo-addon-import-ops.ts";
 import { addOnDescriptionText, parseAddOnDescription } from "./description.ts";
 import {
   addOnGroupSchema,
@@ -88,11 +91,12 @@ export async function loadProductAddOnGroups(productId: string): Promise<Array<A
   }
 }
 
-export function productAddOnsCms() {
+export function productAddOnsCms(options?: { authorizeImport?: AddOnImportAuthorization }) {
   return definePlugin({
     definition: productAddOnsDefinition,
     runtime: {
       ops: [
+        ...(options?.authorizeImport ? wooAddOnImportOps(options.authorizeImport) : []),
         defineOp({
           name: "tancommerceGetProductAddOns",
           method: "GET",

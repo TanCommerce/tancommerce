@@ -10,6 +10,9 @@ import {
 import { productBundleSelectionSchema, resolveProductBundle } from "./rules.ts";
 import type { BundleVariant, ProductBundle } from "./rules.ts";
 
+import { wooBundleImportOps } from "./woo-import-ops.ts";
+import type { BundleImportAuthorization } from "./woo-import-ops.ts";
+
 const privateContext = systemContext("Read merchant product bundle configuration");
 const live = systemContext("Verify public bundle products", { mode: "live" });
 const productInput = z.strictObject({ productId: z.string().min(1).max(200) });
@@ -227,11 +230,12 @@ export async function quoteProductBundle(productId: string, selection: unknown, 
   };
 }
 
-export function productBundlesCms() {
+export function productBundlesCms(options: { authorizeImport?: BundleImportAuthorization } = {}) {
   return definePlugin({
     definition: productBundlesDefinition,
     runtime: {
       ops: [
+        ...(options.authorizeImport ? wooBundleImportOps(options.authorizeImport) : []),
         defineOp({
           name: "tancommerceQuoteProductBundle",
           method: "GET",
@@ -305,3 +309,5 @@ export { productBundlesCheckout } from "./checkout.ts";
 export { describeProductBundleOrderLine } from "./order-description.ts";
 
 export { importWooProductBundle } from "./woo-import.ts";
+
+export type { BundleImportAuthorization } from "./woo-import-ops.ts";

@@ -41,6 +41,7 @@
     "placeholder-image:verify-host": "node scripts/verify-placeholder-image-host.mjs",
     "catalog-collections:verify-host": "node scripts/verify-catalog-collections-host.mjs",
     "catalog-readiness:verify-host": "node scripts/verify-catalog-readiness-host.mjs",
+    "woo-addon-import:verify-host": "node scripts/verify-woo-addon-import-host.mjs",
     "review-moderation:verify-host": "node scripts/verify-review-moderation-host.mjs",
     "bulk-order-details:verify-host": "node scripts/verify-bulk-order-details-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",

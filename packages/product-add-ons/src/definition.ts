@@ -91,3 +91,4 @@ export {
   validateAddOnFields,
 } from "./interchange.ts";
 export { importWooAddOnFields } from "./woo-import.ts";
+export { importWooAddOnMeta } from "./woo-addon-meta.ts";
