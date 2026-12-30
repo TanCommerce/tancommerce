@@ -984,9 +984,10 @@
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
         "m12-customer-local-evidence.md",
-        "m06-download-permission-regeneration.md"
+        "m06-download-permission-regeneration.md",
+        "m11-refunded-download-variants.md"
       ],
-      "remainingGaps": "Supported local scenarios include bounded merchant regeneration. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "remainingGaps": "Local tests cover bounded merchant regeneration and attributed partial-refund access. Verify provider readback, host identity, private delivery and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []
     },
