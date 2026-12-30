@@ -132,3 +132,16 @@ unassembled bundles, fixed versus preserved weight, a changed quote version
 and rejection of a virtual container. The host receives the projected shipping
 fields through the trusted adjustment callback. This does not verify external
 carrier packages or a fulfillment service's representation of an assembly.
+
+## Storefront layouts
+
+The [WooCommerce layout guide](https://woocommerce.com/document/bundles/bundles-configuration/#layout)
+documents Standard, Tabular and Grid. The private bundle configuration now
+accepts these three layouts. Existing bundles default to Standard. The starter
+renders a vertical list, a table with product, options and quantity columns, or
+a responsive grid. All layouts submit the same server-validated selections.
+
+The [definition tests](../../packages/product-bundles/tests/definition.test.ts)
+reject unknown layouts. The [starter tests](../../packages/starter/tests/product-bundles.test.tsx)
+check the CMS setting, rendering and checkout form fields. Theme-specific
+presentation and deployed host verification remain open.
