@@ -1,6 +1,7 @@
 import type { FieldInputProps, JsonValue } from "@tanstack/cms-core";
 import { z } from "zod";
 import { useState } from "react";
+import { WooBundleImport } from "./woo-bundle-import.tsx";
 
 const componentsSchema = z.array(z.record(z.string(), z.json())).max(100);
 const inputClass = "rounded-md border border-current/30 bg-transparent p-2";
@@ -356,6 +357,7 @@ export function ProductBundleComponentsInput({
           </button>
         </fieldset>
       ))}
+      <WooBundleImport disabled={disabled} replace={onChange} />
       <button type="button" disabled={disabled || components.length >= 100} onClick={add}>
         Add component
       </button>
