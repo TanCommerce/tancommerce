@@ -9,6 +9,8 @@ const fields = [
   "externalButtonText",
   "externalPriceEnabled",
   "groupedProducts",
+  "upsells",
+  "crossSells",
   "slug",
   "mpn",
   "gtin",
@@ -42,6 +44,8 @@ const fields = [
   "tags",
   "shippingClass",
   "weight",
+  "dimensions",
+  "images",
   "menuOrder",
 ];
 
@@ -57,6 +61,22 @@ function normalized(row, field) {
       return row[field] ?? (row.productType === "external" ? "in_stock" : "");
     }
   }
+  if (field === "weight") {
+    return row.weight === undefined || row.weight === "" ? null : Number(row.weight);
+  }
+  if (field === "dimensions") {
+    return Object.fromEntries(
+      ["length", "width", "height"].map((axis) => [
+        axis,
+        row.dimensions?.[axis] === undefined || row.dimensions[axis] === ""
+          ? null
+          : Number(row.dimensions[axis]),
+      ]),
+    );
+  }
+  if (field === "images") {
+    return row.images ?? [];
+  }
   if (field === "inventory") {
     return row.trackInventory ? (row.inventory ?? 0) : null;
   }
@@ -69,7 +89,7 @@ function normalized(row, field) {
   if (field === "costCents" || field === "menuOrder") {
     return row[field] ?? 0;
   }
-  if (field === "categories" || field === "tags" || field === "groupedProducts") {
+  if (["categories", "tags", "groupedProducts", "upsells", "crossSells"].includes(field)) {
     return row[field] ?? [];
   }
   if (field === "catalogVisibility") {

@@ -761,3 +761,196 @@ it("rejects variable CSV metadata when its extension is unavailable", async () =
   });
   expect(products.items.some((row) => row.doc.slug === "shirt")).toBe(false);
 });
+
+it("imports reviewed variable media only for staff and rejects unsafe paths and changed retries", async () => {
+  await attributes();
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    images: ["/api/media/front.jpg", "/api/media/back.jpg"],
+    variants: input.products[0].variants.map((variant, index) => ({
+      ...variant,
+      images: index === 0 ? ["/api/media/back.jpg"] : [],
+    })),
+  };
+  const request = { ...input, products: [product], apply: true };
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  for (const images of [
+    ["https://external.example/image.jpg"],
+    ["/api/media/../secret"],
+    ["/api/media/a", "/api/media/a"],
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, images }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc).toMatchObject({
+    image: "/api/media/front.jpg",
+    galleryImages: [{ image: "/api/media/back.jpg" }],
+  });
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc,
+  ).toMatchObject({
+    image: "/api/media/back.jpg",
+    galleryImages: [],
+  });
+  const catalog = await readCatalogProduct(mapping.productId);
+  expect(catalog?.image).toBe("/api/media/front.jpg");
+  expect(catalog?.galleryImages).toEqual(["/api/media/back.jpg"]);
+  expect(
+    catalog?.variants.find((variant) => variant.id === mapping.variants[0].variantId)?.image,
+  ).toBe("/api/media/back.jpg");
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (
+      await importCatalog({
+        ...request,
+        products: [{ ...product, images: ["/api/media/changed.jpg"] }],
+      })
+    ).status,
+  ).toBe(409);
+});
+
+it("requires published taxonomy with the reviewed category ancestry and tag name", async () => {
+  await attributes();
+  await commitDocument("product_category", "clothing", { name: "Clothing", published: true });
+  await commitDocument("product_category", "shirts", {
+    name: "Shirts",
+    parent: "clothing",
+    published: true,
+  });
+  await commitDocument("product_tag", "summer", { name: "Summer", published: true });
+  await commitDocument("product_tag", "hidden", { name: "Hidden", published: false });
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    categories: [{ id: "shirts", path: ["Clothing", "Shirts"] }],
+    tags: [{ id: "summer", path: ["Summer"] }],
+  };
+  const request = { ...input, products: [product], apply: true };
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  for (const change of [
+    { categories: [{ id: "shirts", path: ["Shirts"] }] },
+    { categories: [{ id: "shirts", path: ["Wrong", "Shirts"] }] },
+    { tags: [{ id: "hidden", path: ["Hidden"] }] },
+    { tags: [{ id: "summer", path: ["Wrong"] }] },
+    {
+      tags: [
+        { id: "summer", path: ["Summer"] },
+        { id: "summer", path: ["Summer"] },
+      ],
+    },
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, ...change }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc).toMatchObject({
+    categories: ["shirts"],
+    tags: ["summer"],
+  });
+  expect((await importCatalog(request)).status).toBe(200);
+  expect((await importCatalog({ ...request, products: [{ ...product, tags: [] }] })).status).toBe(
+    409,
+  );
+});
+
+it("converts reviewed variable measurements to store units and detects changed retries", async () => {
+  await attributes();
+  for (const [name, unit] of [
+    ["tancommerceSaveWeightUnitSettings", "kg"],
+    ["tancommerceSaveDimensionUnitSettings", "cm"],
+  ]) {
+    const response = await op(name, {
+      token: staff,
+      method: "POST",
+      input: { unit, expectedVersion: "0" },
+    });
+    expect(response.status, await response.clone().text()).toBe(200);
+  }
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    measurements: { weight: "2", length: "1", width: "", height: "2" },
+    variants: input.products[0].variants.map((variant) => ({
+      ...variant,
+      measurements: { weight: "2", length: "1", width: "", height: "2" },
+    })),
+  };
+  const request = {
+    ...input,
+    products: [product],
+    measurementUnits: { weight: "lbs", dimension: "in" },
+    apply: true,
+  };
+  expect((await importCatalog({ ...request, measurementUnits: {} })).status).not.toBe(200);
+  expect((await importCatalog(request, viewer)).status).not.toBe(200);
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  for (const [collection, id] of [
+    ["product", mapping.productId],
+    ["product_variant", mapping.variants[0].variantId],
+  ]) {
+    expect((await storage.getDocument(collection, id))?.doc).toMatchObject({
+      weight: "0.907185",
+      length: "2.54",
+      width: "",
+      height: "5.08",
+    });
+  }
+  expect((await importCatalog(request)).status).toBe(200);
+  expect(
+    (await importCatalog({ ...request, products: [{ ...product, measurements: { weight: "3" } }] }))
+      .status,
+  ).toBe(409);
+});
+
+it("validates published shipping classes for variable products and variants", async () => {
+  await attributes();
+  await commitDocument("shipping_class", "bulky", { name: "Bulky", published: true });
+  await commitDocument("shipping_class", "hidden", { name: "Hidden", published: false });
+  const input = fixture();
+  const product = {
+    ...input.products[0],
+    shippingClass: { id: "bulky", name: "Bulky" },
+    variants: input.products[0].variants.map((variant, index) => ({
+      ...variant,
+      shippingClass: index === 0 ? { id: "bulky", name: "Bulky" } : null,
+    })),
+  };
+  const request = { ...input, products: [product], apply: true };
+  for (const shippingClass of [
+    { id: "hidden", name: "Hidden" },
+    { id: "bulky", name: "Wrong" },
+  ]) {
+    expect(
+      (await importCatalog({ ...request, products: [{ ...product, shippingClass }] })).status,
+    ).not.toBe(200);
+  }
+  const applied = await importCatalog(request);
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  const mapping = responseSchema.parse(await applied.json()).result.mappings[0];
+  const storage = await getStorage();
+  expect((await storage.getDocument("product", mapping.productId))?.doc.shippingClass).toBe(
+    "bulky",
+  );
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[0].variantId))?.doc
+      .shippingClass,
+  ).toBe("bulky");
+  expect(
+    (await storage.getDocument("product_variant", mapping.variants[1].variantId))?.doc
+      .shippingClass ?? "",
+  ).toBe("");
+  expect((await importCatalog(request)).status).toBe(200);
+});

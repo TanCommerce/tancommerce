@@ -1,3 +1,6 @@
+import { convertDimension, convertWeight } from "./product-measurements.ts";
+import { parseProductMediaCsv } from "./product-media.ts";
+import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { safeExternalUrl } from "./external-product.ts";
 import { normalizeProductCustomsField, productCustomsCsvColumns } from "./product-customs.ts";
 import type { ProductCustomsField } from "./product-customs.ts";
@@ -27,6 +30,7 @@ export type ProductCsvImportRow = Readonly<{
   externalUrl?: string;
   externalButtonText?: string;
   groupedProducts?: ReadonlyArray<string>;
+  images?: ReadonlyArray<string>;
   name: string;
   slug?: string;
   mpn: string;
@@ -40,6 +44,7 @@ export type ProductCsvImportRow = Readonly<{
   salePriceCents: string;
   saleStartsOn?: string;
   saleEndsOn?: string;
+  saleTimeZone?: string;
   catalogVisibility?: "visible" | "catalog" | "search" | "hidden";
   description?: string;
   purchaseNote?: string;
@@ -97,6 +102,7 @@ const HEADER_ALIASES = new Map<string, string>([
   ["sale price", "Sale price"],
   ["date sale price starts", "Date sale price starts"],
   ["date sale price ends", "Date sale price ends"],
+  ["tancommerce sale time zone", "TanCommerce sale time zone"],
   ["tancommerce currency", "TanCommerce currency"],
   ["visibility in catalog", "Visibility in catalog"],
   ["description", "Description"],
@@ -134,6 +140,7 @@ const HEADER_ALIASES = new Map<string, string>([
 ]);
 
 const SUPPORTED_FIELDS = new Set([
+  "TanCommerce sale time zone",
   "Name",
   "TanCommerce slug",
   "MPN",
@@ -174,7 +181,6 @@ const SUPPORTED_FIELDS = new Set([
 ]);
 
 const UNSUPPORTED_REFERENCE_COLUMNS = new Set([
-  "Images",
   "Parent",
   "Commodity code (HS code)",
   "Country of origin",
@@ -451,48 +457,6 @@ function parseDimensionHeader(header: string) {
     return undefined;
   }
   return { axis, unit: unit.data };
-}
-
-function convertDimension(value: string, from: StoreDimensionUnit, to: StoreDimensionUnit) {
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value) || !Number.isFinite(Number(value))) {
-    return undefined;
-  }
-  if (from === to) {
-    return value;
-  }
-  const meters: Record<StoreDimensionUnit, number> = {
-    m: 1,
-    cm: 0.01,
-    mm: 0.001,
-    in: 0.0254,
-    yd: 0.9144,
-  };
-  const converted = (Number(value) * meters[from]) / meters[to];
-  if (!Number.isFinite(converted) || converted < 0 || converted >= 1e21) {
-    return undefined;
-  }
-  const rounded = Number(converted.toFixed(6));
-  if (converted > 0 && rounded === 0) {
-    return undefined;
-  }
-  return rounded.toFixed(6).replace(/\.?0+$/, "") || "0";
-}
-
-function convertWeight(value: string, from: StoreWeightUnit, to: StoreWeightUnit) {
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value.trim())) {
-    return undefined;
-  }
-  const kgFactors: Record<StoreWeightUnit, number> = {
-    kg: 1,
-    g: 0.001,
-    lbs: 0.45359237,
-    oz: 0.028349523125,
-  };
-  const converted = (Number(value) * kgFactors[from]) / kgFactors[to];
-  if (!Number.isFinite(converted) || converted < 0) {
-    return undefined;
-  }
-  return Number(converted.toFixed(6)).toString();
 }
 
 /** Parse the supported simple-product subset of WooCommerce 11.4.1 product CSV. */
@@ -952,6 +916,17 @@ export function parseProductCsvImport(
       });
     }
 
+    const saleTimeZone = get("TanCommerce sale time zone").trim();
+    if (
+      values.has("TanCommerce sale time zone") &&
+      !storeTimeZoneSchema.safeParse(saleTimeZone).success
+    ) {
+      errors.push({
+        row: record.row,
+        field: "TanCommerce sale time zone",
+        message: "Provide a supported store time zone for the sale dates.",
+      });
+    }
     const startDateText = get("Date sale price starts");
     const endDateText = get("Date sale price ends");
     const saleStartsOn = parseDate(startDateText);
@@ -1018,6 +993,15 @@ export function parseProductCsvImport(
         return undefined;
       }
       return links;
+    }
+    const images = values.has("Images") ? parseProductMediaCsv(get("Images")) : undefined;
+    if (images === null) {
+      errors.push({
+        row: record.row,
+        field: "Images",
+        message:
+          "Use up to 100 distinct public CMS media paths. Import external images into the host media library first.",
+      });
     }
     const groupedProducts = linkSkus("Grouped products");
     if (groupedProducts?.length && !grouped) {
@@ -1098,6 +1082,7 @@ export function parseProductCsvImport(
         productType: productType.type,
         ...(external ? { externalPriceEnabled: hasExternalPrice } : null),
         ...(grouped && groupedProducts !== undefined ? { groupedProducts } : null),
+        ...(images ? { images } : null),
         ...(external && values.has("External URL") ? { externalUrl: externalUrl ?? "" } : null),
         ...(external && values.has("Button text") ? { externalButtonText } : null),
         name,
@@ -1114,6 +1099,7 @@ export function parseProductCsvImport(
         salePriceCents: salePrice === undefined ? "" : String(salePrice),
         ...(saleStartsOn ? { saleStartsOn } : null),
         ...(saleEndsOn ? { saleEndsOn } : null),
+        ...(saleTimeZone ? { saleTimeZone } : null),
         ...(catalogVisibility ? { catalogVisibility } : null),
         ...(values.has("Description")
           ? { description: decodeWooCsvDescription(get("Description")) }

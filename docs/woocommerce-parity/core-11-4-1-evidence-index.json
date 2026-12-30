@@ -984,9 +984,10 @@
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
         "m12-customer-local-evidence.md",
-        "m06-download-permission-regeneration.md"
+        "m06-download-permission-regeneration.md",
+        "m11-refunded-download-variants.md"
       ],
-      "remainingGaps": "Supported local scenarios include bounded merchant regeneration. Verify remaining policies, host identity, delivery and released artifacts as applicable.",
+      "remainingGaps": "Local tests cover bounded merchant regeneration and attributed partial-refund access. Verify provider readback, host identity, private delivery and released artifacts.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1435,8 +1436,13 @@
       "acceptance": "Authorized operator exports/imports supported configuration; secrets/private data are excluded/redacted; invalid import is reported without partial corruption. Exact tool/API and migration scope need review.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m15-coupon-setup-blueprint.md"],
-      "remainingGaps": "Authorized atomic export/import covers coupon policy only. Full store configuration, CLI integration, recovery tooling and released-host verification remain open.",
+      "evidenceFiles": [
+        "m15-coupon-setup-blueprint.md",
+        "m15-store-setup-transfer.md",
+        "m15-tax-class-transfer.md",
+        "m15-shipping-setup-transfer.md"
+      ],
+      "remainingGaps": "Staff CLI locally covers bounded store, shipping, tax class, tax-rate CSV and coupon policy transfers. Full store configuration, broader recovery tooling and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2074,8 +2080,12 @@
       "acceptance": "Merchant hides an otherwise online-published product from POS; hidden, unpublished or deleted products cannot be sold through stale catalog data. Eligible product search and a supported scanner resolve the authoritative product/variation identity. Product type eligibility is explicit; reference docs conflict on virtual-product support and must be resolved against the pinned app artifact.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m03-pos-catalog.md", "m03-pos-quote-cash.md"],
-      "remainingGaps": "Staff catalog search, numeric GTIN lookup, virtual non-downloadable product checkout and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
+      "evidenceFiles": [
+        "m03-pos-catalog.md",
+        "m03-pos-quote-cash.md",
+        "m03-pos-variation-choices.md"
+      ],
+      "remainingGaps": "Staff catalog search, numeric GTIN lookup, virtual non-downloadable product checkout, variation choices and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -2994,9 +3004,10 @@
       "evidenceFiles": [
         "m06-m07-operations-local-evidence.md",
         "m15-tax-class-transfer.md",
-        "m16-local-restore-rehearsal.md"
+        "m16-local-restore-rehearsal.md",
+        "m04-product-tax-assignment-host.md"
       ],
-      "remainingGaps": "Additional class transfer, Woo migration planning and target reconciliation are locally verified alongside CSV rate import. Product assignment, independent host and released artifact verification remain open.",
+      "remainingGaps": "Class transfer and product assignment are verified in local CMS hosts, including a published core consumer for assignment. Independently deployed hosts, other configurations and full tax/rate behavior remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "assessmentRevision": "c774920df3d2eace65b8f27075d0bcd9dcd041ff"

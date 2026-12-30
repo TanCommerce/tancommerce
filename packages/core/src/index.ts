@@ -56,6 +56,7 @@ import {
 } from "./plugin/definition.ts";
 import { createTancommerceRuntime } from "./plugin/runtime.ts";
 import type { createScopedPaymentProviderRegistry } from "./payment-provider/registry.ts";
+import type { recordStripeMarketplaceSellerRecovery as recordStripeSellerRecovery } from "./marketplace-refund-dispatch.ts";
 import type { processPaystackMarketplaceRefund as processPaystackRefund } from "./marketplace-refund-dispatch.ts";
 import type { recoverPaystackMarketplaceRefunds as recoverPaystackRefunds } from "./marketplace-refund-dispatch.ts";
 import type { processFlutterwaveMarketplaceRefund as processFlutterwaveRefund } from "./marketplace-refund-dispatch.ts";
@@ -516,6 +517,19 @@ export async function processStripeMarketplaceRefund(input: {
 }) {
   const { processStripeMarketplaceRefund } = await import("./marketplace-refund-dispatch.ts");
   return processStripeMarketplaceRefund(input);
+}
+
+/** Record a host-authorized, externally completed Stripe seller reversal. */
+export async function recordStripeMarketplaceSellerRecovery(
+  input: Omit<Parameters<typeof recordStripeSellerRecovery>[0], "secretKey">,
+) {
+  const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    return { status: "unavailable" as const };
+  }
+  const { recordStripeMarketplaceSellerRecovery } =
+    await import("./marketplace-refund-dispatch.ts");
+  return recordStripeMarketplaceSellerRecovery({ ...input, secretKey });
 }
 
 /** Process a staff-authorized Paystack marketplace refund from a trusted server worker. */

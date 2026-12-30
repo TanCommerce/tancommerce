@@ -1,4 +1,5 @@
 import { productCustomsCsvColumns } from "./product-customs.ts";
+import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
 import type { CmsOpContext } from "@tanstack/cms-core";
@@ -193,12 +194,32 @@ async function checkImport(
       nonVariantMatches: new Map(),
     };
   }
+  const saleTimeZone = parsed.rows.some((row) => row.saleTimeZone)
+    ? await loadStoreTimeZone(storage)
+    : undefined;
   const [productRows, variantRows, shippingClassRows, taxClasses] = await Promise.all([
     readAll(storage, productCollection.name),
     readAll(storage, productVariantCollection.name),
     readAll(storage, shippingClassCollection.name),
     loadPublishedTaxClassSlugs(storage),
   ]);
+  const categoryRows = parsed.rows.some((row) => row.categories?.length)
+    ? await readAll(storage, productCategoryCollection.name)
+    : [];
+  const categoriesByKey = new Map<string, Array<Document>>();
+  for (const category of categoryRows) {
+    const parent = typeof category.doc.parent === "string" ? category.doc.parent : undefined;
+    const key = categoryKey(parent, termName(category));
+    categoriesByKey.set(key, [...(categoriesByKey.get(key) ?? []), category]);
+  }
+  const tagRows = parsed.rows.some((row) => row.tags?.length)
+    ? await readAll(storage, productTagCollection.name)
+    : [];
+  const tagsByName = new Map<string, Array<Document>>();
+  for (const tag of tagRows) {
+    const key = termName(tag).toLocaleLowerCase();
+    tagsByName.set(key, [...(tagsByName.get(key) ?? []), tag]);
+  }
   const products = new Map(productRows.map((row) => [row.id, row]));
   const productIdsBySlug = new Map<string, Set<string>>();
   for (const product of productRows) {
@@ -224,9 +245,11 @@ async function checkImport(
       typeof row.doc.sku === "string" && row.doc.sku.trim() ? [row.doc.sku.trim()] : [],
     ),
   );
-  const shippingClasses = new Set(
-    shippingClassRows.map((row) => termName(row).toLocaleLowerCase()),
-  );
+  const shippingClasses = new Map<string, Array<Document>>();
+  for (const row of shippingClassRows) {
+    const key = termName(row).toLocaleLowerCase();
+    shippingClasses.set(key, [...(shippingClasses.get(key) ?? []), row]);
+  }
   const errors: Array<ProductCsvImportIssue> = [];
   const warnings: Array<ProductCsvImportIssue> = [];
   const skipped = new Set<string>();
@@ -234,6 +257,35 @@ async function checkImport(
   const nonVariantMatches = new Map<string, Document>();
 
   for (const row of parsed.rows) {
+    if (row.saleTimeZone && row.saleTimeZone !== saleTimeZone) {
+      errors.push(
+        issue(
+          row.row,
+          "TanCommerce sale time zone",
+          "The source sale time zone must match the target store time zone.",
+        ),
+      );
+    }
+    for (const name of row.tags ?? []) {
+      const matches = tagsByName.get(name.toLocaleLowerCase()) ?? [];
+      if (matches.length > 1 || (matches[0] && !matches[0].published)) {
+        errors.push(issue(row.row, "Tags", "A tag is ambiguous or unpublished."));
+      }
+    }
+    for (const path of row.categories ?? []) {
+      let parent: string | undefined;
+      for (const name of path) {
+        const matches = categoriesByKey.get(categoryKey(parent, name)) ?? [];
+        if (matches.length > 1 || (matches[0] && !matches[0].published)) {
+          errors.push(issue(row.row, "Categories", "A category path is ambiguous or unpublished."));
+          break;
+        }
+        if (!matches[0]) {
+          break;
+        }
+        parent = matches[0].id;
+      }
+    }
     if (row.taxClass && !taxClasses.has(row.taxClass)) {
       errors.push(
         issue(
@@ -243,14 +295,17 @@ async function checkImport(
         ),
       );
     }
-    if (row.shippingClass && !shippingClasses.has(row.shippingClass.toLocaleLowerCase())) {
-      errors.push(
-        issue(
-          row.row,
-          "Shipping class",
-          "The shipping class must already exist in this store. CSV import will not create shipping rules.",
-        ),
-      );
+    if (row.shippingClass) {
+      const matches = shippingClasses.get(row.shippingClass.toLocaleLowerCase()) ?? [];
+      if (matches.length !== 1 || !matches[0]?.published) {
+        errors.push(
+          issue(
+            row.row,
+            "Shipping class",
+            "The shipping class must identify one published class in this store. CSV import will not create shipping rules.",
+          ),
+        );
+      }
     }
     for (const name of row.tags ?? []) {
       if (name.length === 0) {
@@ -645,6 +700,10 @@ function mergeExistingProduct(
   if (present.has("Tags")) {
     doc.tags = tagIds;
   }
+  if (present.has("Images") && row.images) {
+    doc.image = row.images[0] ?? "";
+    doc.galleryImages = row.images.slice(1).map((image) => ({ image }));
+  }
   if (present.has("Shipping class")) {
     if (classId) {
       doc.shippingClass = classId;
@@ -767,6 +826,12 @@ function newProduct(
     categories,
     tags,
     brands: [],
+    ...(row.images
+      ? {
+          image: row.images[0] ?? "",
+          galleryImages: row.images.slice(1).map((image) => ({ image })),
+        }
+      : null),
     reviewsEnabled: row.reviewsEnabled ?? true,
     soldIndividually: row.soldIndividually ?? false,
     virtual: row.virtual,

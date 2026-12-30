@@ -184,3 +184,106 @@ void test("compares variation GTINs and rejects unexpected target values", async
   input.targets.products[0].variants[0].document.gtin = "12345678";
   assert.equal(reconcileVariableCatalog(input).reconciled, false);
 });
+
+void test("reconciles ordered parent and variation media and rejects unexpected images", async () => {
+  const input = await fixture((f) => {
+    f.source.imageMappings = [
+      {
+        sourceId: 1,
+        sourceUrl: "https://shop.example/front.jpg",
+        targetPath: "/api/media/front.jpg",
+      },
+      {
+        sourceId: 2,
+        sourceUrl: "https://shop.example/back.jpg",
+        targetPath: "/api/media/back.jpg",
+      },
+    ];
+    f.source.products[0].images = [
+      { id: 1, src: "https://shop.example/front.jpg" },
+      { id: 2, src: "https://shop.example/back.jpg" },
+    ];
+    f.source.variations[0].data.image = { id: 2, src: "https://shop.example/back.jpg" };
+  });
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  const product = input.targets.products[0];
+  product.document.galleryImages[0].image = "/api/media/changed.jpg";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  product.document.galleryImages[0].image = "/api/media/back.jpg";
+  product.variants[1].document.image = "/api/media/unexpected.jpg";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
+
+void test("reconciles category and tag identities and rejects unexpected taxonomy", async () => {
+  const input = await fixture((f) => {
+    f.source.categoryMappings = [
+      {
+        sourceId: 1,
+        sourceName: "Clothing",
+        sourceSlug: "clothing",
+        targetId: "clothing",
+        path: ["Clothing"],
+      },
+    ];
+    f.source.tagMappings = [
+      {
+        sourceId: 2,
+        sourceName: "Summer",
+        sourceSlug: "summer",
+        targetId: "summer",
+        targetName: "Summer",
+      },
+    ];
+    f.source.products[0].categories = [{ id: 1, name: "Clothing", slug: "clothing" }];
+    f.source.products[0].tags = [{ id: 2, name: "Summer", slug: "summer" }];
+  });
+  input.targets.categories = [{ id: "clothing", name: "Clothing", published: true }];
+  input.targets.tags = [{ id: "summer", name: "Summer", published: true }];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.tags[0].published = false;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.targets.tags[0].published = true;
+  input.targets.products[0].document.categories = ["other"];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  input.targets.products[0].document.categories = ["clothing"];
+  input.targets.products[0].document.tags = [];
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
+
+void test("reconciles measurements against observed target units and rejects unverified units", async () => {
+  const input = await fixture((f) => {
+    f.source.weightUnit = "lbs";
+    f.source.dimensionUnit = "in";
+    for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+      row.weight = "2";
+      row.dimensions = { length: "1", width: "", height: "2" };
+    }
+  });
+  input.targets.measurementUnits = { weight: "kg", dimension: "cm" };
+  for (const doc of [
+    input.targets.products[0].document,
+    ...input.targets.products[0].variants.map((v) => v.document),
+  ]) {
+    Object.assign(doc, { weight: "0.907185", length: "2.54", width: "", height: "5.08" });
+  }
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.products[0].variants[0].document.weight = "2";
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+  delete input.targets.measurementUnits;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});
+
+void test("verifies shipping class identity and publication during reconciliation", async () => {
+  const input = await fixture((f) => {
+    f.source.shippingClassMappings = [
+      { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+    ];
+    for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+      Object.assign(row, { shipping_class: "bulky", shipping_class_id: 4 });
+    }
+  });
+  input.targets.shippingClasses = [{ id: "bulky", name: "Bulky", published: true }];
+  assert.equal(reconcileVariableCatalog(input).reconciled, true);
+  input.targets.shippingClasses[0].published = false;
+  assert.equal(reconcileVariableCatalog(input).reconciled, false);
+});

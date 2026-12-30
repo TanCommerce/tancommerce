@@ -16,13 +16,22 @@ import {
   catalogCurrencies,
   productAttributeCollection,
   productAttributeTermCollection,
+  productCategoryCollection,
+  productTagCollection,
   productCollection,
   productVariantCollection,
+  shippingClassCollection,
 } from "./collections/index.ts";
 import { loadPublishedTaxClassSlugs } from "./tax-classes.server.ts";
 import { storeTimeZoneSchema } from "./sale-pricing.ts";
 import { loadStoreTimeZone } from "./store-time-zone.ts";
 import { posBarcodeSchema } from "./pos-barcode.ts";
+import { isProductMediaPath, productMediaPaths } from "./product-media.ts";
+import { normalizeProductMeasurements } from "./product-measurements.ts";
+import { storeWeightUnitSchema } from "./weight-unit.ts";
+import { storeDimensionUnitSchema } from "./dimension-unit.ts";
+import { loadStoreWeightUnit } from "./shipping-weight.ts";
+import { loadStoreDimensionUnit } from "./shipping-dimensions.ts";
 
 const id = z
   .string()
@@ -43,12 +52,38 @@ const customsInput = {
   customsCountryOfOrigin: customsValue("customsCountryOfOrigin"),
   customsDescription: customsValue("customsDescription"),
 };
+const mediaPaths = z
+  .array(z.string().refine(isProductMediaPath, "Use a public CMS media path."))
+  .max(100)
+  .refine((paths) => new Set(paths).size === paths.length, "Duplicate media paths.");
+const taxonomyBindings = z
+  .array(z.strictObject({ id, path: z.array(z.string().min(1).max(200)).min(1).max(32) }))
+  .max(100)
+  .refine(
+    (rows) => new Set(rows.map((row) => row.id)).size === rows.length,
+    "Duplicate taxonomy IDs.",
+  );
+const measurementValue = z.string().regex(/^(?:|\d{1,16}(?:\.\d{1,6})?)$/);
+const measurements = z.strictObject({
+  weight: measurementValue.optional(),
+  length: measurementValue.optional(),
+  width: measurementValue.optional(),
+  height: measurementValue.optional(),
+});
+const measurementUnits = z.strictObject({
+  weight: storeWeightUnitSchema.optional(),
+  dimension: storeDimensionUnitSchema.optional(),
+});
+const shippingClassBinding = z.strictObject({ id, name: z.string().min(1).max(200) }).nullable();
 const csvMeta = z.record(z.string().min(1).max(150), z.string().max(2000)).optional();
 const variantInput = z
   .strictObject({
     ...customsInput,
     csvMeta,
     sourceId: z.int().positive().safe(),
+    images: mediaPaths.max(1).optional(),
+    measurements: measurements.optional(),
+    shippingClass: shippingClassBinding.optional(),
     sku: z.string().trim().min(1).max(200),
     mpn: z.string().max(200).optional(),
     gtin: posBarcodeSchema.optional(),
@@ -86,6 +121,11 @@ const productInput = z
     ...customsInput,
     csvMeta,
     sourceId: z.int().positive().safe(),
+    images: mediaPaths.optional(),
+    categories: taxonomyBindings.optional(),
+    tags: taxonomyBindings.refine((rows) => rows.every((row) => row.path.length === 1)).optional(),
+    measurements: measurements.optional(),
+    shippingClass: shippingClassBinding.optional(),
     title: z.string().trim().min(1).max(200),
     slug: z
       .string()
@@ -144,6 +184,7 @@ const inputSchema = z
   .strictObject({
     sourceKey: id,
     saleTimeZone: storeTimeZoneSchema.optional(),
+    measurementUnits: measurementUnits.optional(),
     products: z.array(productInput).min(1).max(100),
     apply: z.boolean().default(false),
   })
@@ -197,6 +238,10 @@ async function requireStaff(context: CmsOpContext) {
   ]) {
     assertCollectionAccess(session, collection.name, "read");
   }
+  for (const collection of [productCategoryCollection, productTagCollection]) {
+    assertCollectionAccess(session, collection.name, "read");
+  }
+  assertCollectionAccess(session, shippingClassCollection.name, "read");
   for (const collection of [productCollection, productVariantCollection]) {
     assertCollectionAccess(session, collection.name, "create");
     assertCollectionAccess(session, collection.name, "publish");
@@ -226,9 +271,20 @@ async function readCollection(storage: StorageOps, collection: string) {
   }
 }
 
+function mediaDocument(images: Array<string> | undefined) {
+  return images
+    ? { image: images[0] ?? "", galleryImages: images.slice(1).map((image) => ({ image })) }
+    : {};
+}
+
 export function variableCatalogProductDocument(product: ProductInput) {
   return {
     ...normalizeProductCustoms(product),
+    ...mediaDocument(product.images),
+    ...(product.categories ? { categories: product.categories.map((row) => row.id) } : null),
+    ...(product.tags ? { tags: product.tags.map((row) => row.id) } : null),
+    ...product.measurements,
+    ...(product.shippingClass ? { shippingClass: product.shippingClass.id } : null),
     title: product.title,
     slug: product.slug,
     description: product.description,
@@ -272,6 +328,9 @@ export function variableCatalogProductDocument(product: ProductInput) {
 export function variableCatalogVariantDocument(variant: VariantInput, productId: string) {
   return {
     ...normalizeProductCustoms(variant),
+    ...mediaDocument(variant.images),
+    ...variant.measurements,
+    ...(variant.shippingClass ? { shippingClass: variant.shippingClass.id } : null),
     product: productId,
     sku: variant.sku,
     ...(variant.mpn ? { mpn: variant.mpn } : null),
@@ -309,6 +368,17 @@ function matches(
   return (
     !document.deletedAt &&
     document.doc._revision === 1 &&
+    (document.doc.shippingClass ?? "") === (expected.shippingClass ?? "") &&
+    (["weight", "length", "width", "height"] as const).every(
+      (field) => (document.doc[field] ?? "") === (expected[field] ?? ""),
+    ) &&
+    isDeepStrictEqual(
+      productMediaPaths(document.doc.image, document.doc.galleryImages),
+      productMediaPaths(expected.image, expected.galleryImages),
+    ) &&
+    (!("attributeTerms" in expected) ||
+      (isDeepStrictEqual(document.doc.categories ?? [], expected.categories ?? []) &&
+        isDeepStrictEqual(document.doc.tags ?? [], expected.tags ?? []))) &&
     (!("attributeTerms" in expected) ||
       "lowStockAmountOverride" in expected ||
       document.doc.lowStockAmountOverride === undefined ||
@@ -502,15 +572,90 @@ export function variableCatalogImportOps(
           for (const collection of [
             productAttributeCollection,
             productAttributeTermCollection,
+            ...(input.products.some((product) => product.categories !== undefined)
+              ? [productCategoryCollection]
+              : []),
+            ...(input.products.some((product) => product.tags !== undefined)
+              ? [productTagCollection]
+              : []),
+            ...(input.products.some(
+              (product) =>
+                product.shippingClass !== undefined ||
+                product.variants.some((variant) => variant.shippingClass !== undefined),
+            )
+              ? [shippingClassCollection]
+              : []),
             productCollection,
             productVariantCollection,
           ]) {
             await tx.lockCollection(collection.name);
           }
+          const measurementInputs = input.products
+            .flatMap((product) => [
+              product.measurements,
+              ...product.variants.map((variant) => variant.measurements),
+            ])
+            .filter((value) => value !== undefined);
+          if (measurementInputs.length) {
+            await tx.lockCollection("store_settings");
+          }
+          const targetUnits = {
+            ...(measurementInputs.some((value) => Boolean(value.weight))
+              ? { weight: await loadStoreWeightUnit(tx) }
+              : null),
+            ...(measurementInputs.some((value) =>
+              Boolean(value.length || value.width || value.height),
+            )
+              ? { dimension: await loadStoreDimensionUnit(tx) }
+              : null),
+          };
+          const hasShippingClasses = input.products.some(
+            (product) =>
+              product.shippingClass !== undefined ||
+              product.variants.some((variant) => variant.shippingClass !== undefined),
+          );
+          const shippingRows = hasShippingClasses
+            ? await readCollection(tx, shippingClassCollection.name)
+            : [];
+          const shippingClasses = new Map(shippingRows.map((row) => [row.id, row.doc] as const));
+          const validShippingClass = (
+            binding: z.infer<typeof shippingClassBinding> | undefined,
+          ) => {
+            if (!binding) {
+              return true;
+            }
+            const row = shippingClasses.get(binding.id);
+            return row?.published === true && row.name === binding.name;
+          };
           const products = await readCollection(tx, productCollection.name);
           const variants = await readCollection(tx, productVariantCollection.name);
           const attributeRows = await readCollection(tx, productAttributeCollection.name);
           const termRows = await readCollection(tx, productAttributeTermCollection.name);
+          const categoryRows = input.products.some((product) => product.categories !== undefined)
+            ? await readCollection(tx, productCategoryCollection.name)
+            : [];
+          const tagRows = input.products.some((product) => product.tags !== undefined)
+            ? await readCollection(tx, productTagCollection.name)
+            : [];
+          const categories = new Map(categoryRows.map((row) => [row.id, row.doc]));
+          const tags = new Map(tagRows.map((row) => [row.id, row.doc]));
+          const validTaxonomy = (bindings: ProductInput["categories"], tag: boolean) =>
+            (bindings ?? []).every(({ id, path }) => {
+              let current: string | undefined = id;
+              const seen = new Set<string>();
+              for (let index = path.length - 1; index >= 0; index--) {
+                if (!current || seen.has(current)) {
+                  return false;
+                }
+                seen.add(current);
+                const row = (tag ? tags : categories).get(current);
+                if (row?.published !== true || row.name !== path[index]) {
+                  return false;
+                }
+                current = typeof row.parent === "string" && row.parent ? row.parent : undefined;
+              }
+              return current === undefined;
+            });
           const taxClasses = await loadPublishedTaxClassSlugs(tx);
           const attributes = new Set(
             attributeRows.filter((row) => row.doc.published === true).map((row) => row.id),
@@ -538,11 +683,40 @@ export function variableCatalogImportOps(
               existing: boolean;
             }>;
           }> = [];
-          for (const product of input.products) {
+          for (const sourceProduct of input.products) {
+            const normalize = (value: typeof sourceProduct.measurements) => {
+              if (!value) {
+                return undefined;
+              }
+              const result = normalizeProductMeasurements(
+                value,
+                input.measurementUnits ?? {},
+                targetUnits ?? {},
+              );
+              if (!result) {
+                throw new CmsError(
+                  "Product measurements require valid source and store units and representable values.",
+                  "CONFLICT",
+                );
+              }
+              return result;
+            };
+            const product = {
+              ...sourceProduct,
+              measurements: normalize(sourceProduct.measurements),
+              variants: sourceProduct.variants.map((variant) => ({
+                ...variant,
+                measurements: normalize(variant.measurements),
+              })),
+            };
             if (
               productIds.has(product.sourceId) ||
               slugs.has(product.slug) ||
               (product.taxClass && !taxClasses.has(product.taxClass)) ||
+              !validTaxonomy(product.categories, false) ||
+              !validTaxonomy(product.tags, true) ||
+              !validShippingClass(product.shippingClass) ||
+              product.variants.some((variant) => !validShippingClass(variant.shippingClass)) ||
               !validateSelections(product, terms, attributes)
             ) {
               throw new CmsError("Invalid or ambiguous variable product mapping.", "CONFLICT");

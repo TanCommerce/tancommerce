@@ -3,6 +3,13 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
+import {
+  variableMeasurementColumns,
+  variableMeasurements,
+} from "./migration-variable-measurements.mjs";
+import { variableShippingClass } from "./migration-variable-shipping.mjs";
+import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
+import { variableTaxonomyBindings } from "./migration-variable-taxonomy.mjs";
 
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 const targetId = (value) =>
@@ -202,7 +209,17 @@ function saleDate(local, gmt, boundary, timeZone) {
   return local.slice(0, 10);
 }
 
-function planVariation(row, attributes, parent, currency, timeZone) {
+function planVariation(
+  row,
+  attributes,
+  parent,
+  currency,
+  timeZone,
+  mediaMappings,
+  source,
+  measurementColumns,
+  hasShippingClass,
+) {
   const variation = row?.data;
   const shared = variation?.manage_stock === "parent";
   if (
@@ -247,11 +264,21 @@ function planVariation(row, attributes, parent, currency, timeZone) {
   ) {
     reject("unsupported_variation");
   }
-  for (const [key, value] of Object.entries(variation)) {
-    if (key === "image") {
-      if (value && (value.id || value.src)) {
+  let images;
+  if (Object.hasOwn(variation, "image")) {
+    const image = variation.image;
+    if (image === null || (image && image.id === 0 && !image.src)) {
+      images = [];
+    } else {
+      images = productMediaCells([image], mediaMappings);
+      if (!images) {
         reject("variation_image");
       }
+    }
+  }
+  for (const [key, value] of Object.entries(variation)) {
+    if (["image", "weight", "dimensions", "shipping_class", "shipping_class_id"].includes(key)) {
+      continue;
     } else if (!variationFields.has(key) && meaningful(value)) {
       reject("unsupported_variation_field");
     }
@@ -305,6 +332,13 @@ function planVariation(row, attributes, parent, currency, timeZone) {
   }
   return {
     ...wooProductCustoms(variation),
+    ...(hasShippingClass
+      ? { shippingClass: variableShippingClass(variation, source, true) }
+      : null),
+    ...(images ? { images } : null),
+    ...(measurementColumns.length
+      ? { measurements: variableMeasurements(variation, source, measurementColumns) }
+      : null),
     sourceId: variation.id,
     sku: variation.sku,
     ...(variation.mpn ? { mpn: variation.mpn } : null),
@@ -349,6 +383,15 @@ export function planWooVariableCatalog(source, mappings, options) {
   ) {
     throw new Error("Invalid variable catalog inputs.");
   }
+  const mediaMappings = productMediaMappings(source);
+  const taxonomyFields = ["categories", "tags"].filter((field) =>
+    source.products.some((product) => Object.hasOwn(product ?? {}, field)),
+  );
+  const measurementColumns = variableMeasurementColumns(source);
+  const hasShippingClass = [...source.products, ...source.variations.map((row) => row.data)].some(
+    (row) =>
+      Object.hasOwn(row ?? {}, "shipping_class") || Object.hasOwn(row ?? {}, "shipping_class_id"),
+  );
   const products = [];
   const diagnostics = [];
   const seenProducts = new Set();
@@ -421,6 +464,11 @@ export function planWooVariableCatalog(source, mappings, options) {
         backorders: "no",
         low_stock_amount: null,
       });
+      if (taxonomyFields.some((field) => !Object.hasOwn(product, field))) {
+        reject("incomplete_taxonomy");
+      }
+      const categories = variableTaxonomyBindings(source, product, "category");
+      const tags = variableTaxonomyBindings(source, product, "tag");
       const parentPlan = planWooProductCsv({ ...source, products: [parent] }, options);
       if (!parentPlan.csv) {
         reject("unsupported_product_fields");
@@ -449,6 +497,10 @@ export function planWooVariableCatalog(source, mappings, options) {
           product,
           options.currency,
           options.timeZone,
+          mediaMappings,
+          source,
+          measurementColumns,
+          hasShippingClass,
         );
         if (
           seenVariations.has(variant.sourceId) ||
@@ -476,7 +528,22 @@ export function planWooVariableCatalog(source, mappings, options) {
       if (product.stock_status !== stockStatus) {
         reject("parent_stock_status");
       }
+      const images = Object.hasOwn(product, "images")
+        ? productMediaCells(product.images, mediaMappings)
+        : undefined;
+      if (images === null) {
+        reject("product_image");
+      }
       products.push({
+        ...(hasShippingClass
+          ? { shippingClass: variableShippingClass(product, source, true) }
+          : null),
+        ...(images ? { images } : null),
+        ...(categories ? { categories } : null),
+        ...(tags ? { tags } : null),
+        ...(measurementColumns.length
+          ? { measurements: variableMeasurements(product, source, measurementColumns) }
+          : null),
         sourceId,
         title: product.name.trim(),
         slug: product.slug,
@@ -545,6 +612,14 @@ export function planWooVariableCatalog(source, mappings, options) {
         ? null
         : {
             sourceKey: options.sourceKey,
+            ...(measurementColumns.length
+              ? {
+                  measurementUnits: {
+                    ...(source.weightUnit ? { weight: source.weightUnit } : null),
+                    ...(source.dimensionUnit ? { dimension: source.dimensionUnit } : null),
+                  },
+                }
+              : null),
             products,
             ...(products.some((product) =>
               product.variants.some((variant) => variant.saleStartsOn || variant.saleEndsOn),

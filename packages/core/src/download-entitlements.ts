@@ -18,6 +18,7 @@ import {
   resolveDigitalDownloadQuantity,
 } from "./download-settings.ts";
 import { downloadGrantId, issueDownloadGrants } from "./download-grants.ts";
+import { refundedDownloadVariants } from "./download-refund-policy.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import type { CheckoutDownloadSnapshot } from "./download-settings.ts";
 import type { GuestOrderRecoveryOptions } from "./types.ts";
@@ -62,13 +63,23 @@ function unavailable(): never {
 
 function orderAllowsDownloads(value: unknown) {
   const parsed = z
-    .object({ status: z.string(), paymentStatus: z.string(), amount: z.number() })
+    .object({
+      status: z.string(),
+      paymentStatus: z.string(),
+      amount: z.number(),
+      refundedAmount: z.number().optional().nullable(),
+    })
     .safeParse(value);
   if (!parsed.success) {
     return false;
   }
   const order = parsed.data;
-  if (order.status === "refunded" || order.status === "cancelled") {
+  if (
+    order.status === "refunded" ||
+    order.status === "cancelled" ||
+    order.status === "partially_refunded" ||
+    (order.refundedAmount ?? 0) > 0
+  ) {
     return false;
   }
   if (order.paymentStatus === "paid") {
@@ -101,19 +112,21 @@ async function ownedOrder(
 type OrderRow = NonNullable<Awaited<ReturnType<StorageOps["getDocument"]>>>;
 
 function downloadableOrder(order: OrderRow, orderId: string) {
-  if (
-    order.deletedAt ||
-    order.doc.published === true ||
-    order.doc.checkoutAttemptId !== orderId ||
-    !orderAllowsDownloads(order.doc)
-  ) {
+  if (order.deletedAt || order.doc.published === true || order.doc.checkoutAttemptId !== orderId) {
     return null;
   }
   const snapshot = z
     .array(checkoutDownloadSnapshotSchema)
     .max(100)
     .safeParse(order.doc.downloadSnapshot);
-  return snapshot.success ? snapshot.data : null;
+  if (!snapshot.success) {
+    return null;
+  }
+  if (orderAllowsDownloads(order.doc)) {
+    return snapshot.data;
+  }
+  const refunded = refundedDownloadVariants(order.doc, orderId);
+  return refunded ? snapshot.data.filter((line) => !refunded.has(line.variantId)) : null;
 }
 
 type DownloadOrderLookup = (
@@ -211,6 +224,7 @@ export async function listAuthorizedAdminDownloadGrants(input: {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (transaction) => {
     const { order, snapshot } = await authorizedDownloadOrder(transaction, input);
+    const permitted = downloadableOrder(order, input.orderId);
     const page = await transaction.queryDocuments({
       collections: [downloadGrantCollection.name],
       where: [{ field: "order", value: input.orderId, scalar: true }],
@@ -241,7 +255,11 @@ export async function listAuthorizedAdminDownloadGrants(input: {
           authorizedDownloads: grant.data.downloadCount,
           downloadLimit: grant.data.downloadLimit,
           expiresAt: grant.data.expiresAt ?? null,
-          available: orderAllowsDownloads(order.doc) && isAvailable(grant.data, Date.now()),
+          available: Boolean(
+            permitted &&
+            belongsToOrder(grant.data, permitted) &&
+            isAvailable(grant.data, Date.now()),
+          ),
           revoked: Boolean(grant.data.revokedAt),
           revision: revision.data,
         };
@@ -506,7 +524,7 @@ export async function setAuthorizedAdminDownloadAccess(input: {
     }
     if (
       !input.revoked &&
-      (!orderAllowsDownloads(order.doc) ||
+      (!belongsToOrder(grant.data, downloadableOrder(order, input.orderId) ?? []) ||
         !isAvailable({ ...grant.data, revokedAt: undefined }, Date.now()))
     ) {
       throw new CmsError("This download cannot be restored.", "CONFLICT");
@@ -574,12 +592,12 @@ async function listDownloadGrants(
       continue;
     }
     const parsed = grantSchema.safeParse(row.doc);
-    if (
-      !parsed.success ||
-      parsed.data.order !== orderId ||
-      !belongsToOrder(parsed.data, snapshot)
-    ) {
+    if (!parsed.success || parsed.data.order !== orderId) {
       unavailable();
+    }
+    // A refunded variant is omitted from the authorized snapshot.
+    if (!belongsToOrder(parsed.data, snapshot)) {
+      continue;
     }
     grants.push({
       grantId: row.id,

@@ -237,3 +237,142 @@ void test("preserves validated parent and variation customs data", async () => {
   f.source.variations[0].data.customs_description = "<invalid>";
   assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
 });
+
+void test("maps reviewed parent galleries and variation images without fetching source URLs", async () => {
+  const f = await fixture();
+  f.source.imageMappings = [
+    {
+      sourceId: 1,
+      sourceUrl: "https://shop.example/front.jpg",
+      targetPath: "/api/media/front.jpg",
+    },
+    {
+      sourceId: 2,
+      sourceUrl: "https://shop.example/back.jpg",
+      targetPath: "/api/media/back.jpg",
+      sourceAlt: "Back",
+      targetAltVerified: true,
+    },
+  ];
+  f.source.products[0].images = [
+    { id: 2, src: "https://shop.example/back.jpg", alt: "Back", position: 1 },
+    { id: 1, src: "https://shop.example/front.jpg", position: 0 },
+  ];
+  f.source.variations[0].data.image = { id: 2, src: "https://shop.example/back.jpg", alt: "Back" };
+  f.source.variations[1].data.image = null;
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].images, [
+    "/api/media/front.jpg",
+    "/api/media/back.jpg",
+  ]);
+  assert.deepEqual(plan.request.products[0].variants[0].images, ["/api/media/back.jpg"]);
+  assert.deepEqual(plan.request.products[0].variants[1].images, []);
+  for (const change of [
+    (x) => (x.source.variations[0].data.image.alt = "Changed"),
+    (x) => (x.source.products[0].images[0].src = "https://other.example/back.jpg"),
+    (x) => (x.source.products[0].images[0].position = 0),
+    (x) => (x.source.variations[0].data.image.id = 99),
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
+
+void test("maps reviewed variable product taxonomy to explicit target identities", async () => {
+  const f = await fixture();
+  f.source.categoryMappings = [
+    {
+      sourceId: 1,
+      sourceName: "Clothing",
+      sourceSlug: "clothing",
+      targetId: "clothing",
+      path: ["Clothing"],
+    },
+    {
+      sourceId: 2,
+      sourceName: "Shirts",
+      sourceSlug: "shirts",
+      targetId: "shirts",
+      path: ["Clothing", "Shirts"],
+    },
+  ];
+  f.source.tagMappings = [
+    {
+      sourceId: 3,
+      sourceName: "Summer",
+      sourceSlug: "summer",
+      targetId: "summer",
+      targetName: "Summer",
+    },
+  ];
+  f.source.products[0].categories = [{ id: 2, name: "Shirts", slug: "shirts" }];
+  f.source.products[0].tags = [{ id: 3, name: "Summer", slug: "summer" }];
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].categories, [
+    { id: "shirts", path: ["Clothing", "Shirts"] },
+  ]);
+  assert.deepEqual(plan.request.products[0].tags, [{ id: "summer", path: ["Summer"] }]);
+  for (const change of [
+    (x) => (x.source.categoryMappings[1].targetId = "../bad"),
+    (x) => (x.source.products[0].categories[0].slug = "changed"),
+    (x) => (x.source.tagMappings[0].targetId = ""),
+    (x) => x.source.products[0].tags.push({ id: 3, name: "Summer", slug: "summer" }),
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
+
+void test("maps parent and variation measurements with explicit source units", async () => {
+  const f = await fixture();
+  f.source.weightUnit = "lbs";
+  f.source.dimensionUnit = "in";
+  for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+    row.weight = "2";
+    row.dimensions = { length: "3", width: "", height: "1" };
+  }
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.measurementUnits, { weight: "lbs", dimension: "in" });
+  assert.deepEqual(plan.request.products[0].measurements, {
+    weight: "2",
+    length: "3",
+    width: "",
+    height: "1",
+  });
+  assert.deepEqual(
+    plan.request.products[0].variants[0].measurements,
+    plan.request.products[0].measurements,
+  );
+  for (const change of [
+    (x) => delete x.source.weightUnit,
+    (x) => delete x.source.variations[0].data.weight,
+    (x) => (x.source.variations[0].data.dimensions.width = "-1"),
+    (x) => delete x.source.products[0].dimensions.height,
+  ]) {
+    const copy = structuredClone(f);
+    change(copy);
+    assert.equal(planWooVariableCatalog(copy.source, copy.mappings, copy.options).request, null);
+  }
+});
+
+void test("maps reviewed shipping classes and preserves variation inheritance", async () => {
+  const f = await fixture();
+  f.source.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  for (const row of [...f.source.products, ...f.source.variations.map((item) => item.data)]) {
+    Object.assign(row, { shipping_class: "", shipping_class_id: 0 });
+  }
+  Object.assign(f.source.products[0], { shipping_class: "bulky", shipping_class_id: 4 });
+  const plan = planWooVariableCatalog(f.source, f.mappings, f.options);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  f.source.variations[0].data.shipping_class_id = 4;
+  assert.equal(planWooVariableCatalog(f.source, f.mappings, f.options).request, null);
+});

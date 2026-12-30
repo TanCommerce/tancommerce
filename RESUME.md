@@ -30,6 +30,8 @@ The workspace starter has opt-in bundle purchase and editing controls.
 See the [checkout evidence](./docs/woocommerce-parity/m14-product-bundles-checkout.md)
 for the remaining sandbox host and licensed-reference gates.
 
+The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-seller-recovery-sandbox-2026-12-30.md) verified a two-seller checkout, partial refund and one recorded reversal. Bank payout, production scheduling and released-artifact verification remain open.
+
 See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)
 for remaining core gaps.
 

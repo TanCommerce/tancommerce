@@ -425,3 +425,128 @@ void test("maps opted-in product and variation quantity metadata without accepti
     /invalid_quantity_rule/,
   );
 });
+
+void test("maps only exact reviewed CSV image URLs for parents and single-image variations", async () => {
+  const input = await fixture();
+  input.imageMappings = [
+    {
+      sourceId: 1,
+      sourceUrl: "https://shop.example/front.jpg",
+      targetPath: "/api/media/front.jpg",
+    },
+    { sourceId: 2, sourceUrl: "https://shop.example/back.jpg", targetPath: "/api/media/back.jpg" },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        i === 0
+          ? "Images"
+          : i === 1
+            ? "https://shop.example/front.jpg, https://shop.example/back.jpg"
+            : i === 2
+              ? "https://shop.example/back.jpg"
+              : "",
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].images, [
+    "/api/media/front.jpg",
+    "/api/media/back.jpg",
+  ]);
+  assert.deepEqual(plan.request.products[0].variants[0].images, ["/api/media/back.jpg"]);
+  input.csv = input.csv.replace(
+    "https://shop.example/back.jpg",
+    "https://unknown.example/back.jpg",
+  );
+  assert.throws(() => planWooVariableCsv(input), /unmapped_image/);
+});
+
+void test("maps CSV taxonomy only through reviewed source paths and names", async () => {
+  const input = await fixture();
+  input.categoryMappings = [
+    {
+      sourceId: 1,
+      sourceName: "Shirts",
+      sourceSlug: "shirts",
+      sourcePath: ["Clothing", "Shirts"],
+      targetId: "shirts",
+      path: ["Clothing", "Shirts"],
+    },
+  ];
+  input.tagMappings = [
+    {
+      sourceId: 2,
+      sourceName: "Summer",
+      sourceSlug: "summer",
+      targetId: "summer",
+      targetName: "Summer",
+    },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        ...(i === 0
+          ? ["Categories", "Tags"]
+          : i === 1
+            ? ["Clothing > Shirts", "Summer"]
+            : ["", ""]),
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.products[0].categories, [
+    { id: "shirts", path: ["Clothing", "Shirts"] },
+  ]);
+  assert.deepEqual(plan.request.products[0].tags, [{ id: "summer", path: ["Summer"] }]);
+  input.categoryMappings[0].sourcePath = ["Other", "Shirts"];
+  assert.throws(() => planWooVariableCsv(input), /unmapped_taxonomy/);
+});
+
+void test("maps unit-bearing variable CSV measurements and rejects mixed units", async () => {
+  const input = await fixture();
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) =>
+      encode([
+        ...cells,
+        ...(i === 0
+          ? ["Weight (lbs)", "Length (in)", "Width (in)", "Height (in)"]
+          : ["2", "3", "", "1"]),
+      ]),
+    )
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.diagnostics, []);
+  assert.deepEqual(plan.request.measurementUnits, { weight: "lbs", dimension: "in" });
+  assert.deepEqual(plan.request.products[0].variants[0].measurements, {
+    weight: "2",
+    length: "3",
+    width: "",
+    height: "1",
+  });
+  input.csv = input.csv.replace("Width (in)", "Width (cm)");
+  assert.throws(() => planWooVariableCsv(input), /measurement_units/);
+});
+
+void test("maps exact shipping class slugs in variable CSV", async () => {
+  const input = await fixture();
+  input.shippingClassMappings = [
+    { sourceId: 4, sourceSlug: "bulky", targetId: "bulky", targetName: "Bulky" },
+  ];
+  const { records } = tokenizeProductCsv(input.csv);
+  input.csv = records
+    .map(({ cells }, i) => encode([...cells, i === 0 ? "Shipping class" : i === 1 ? "bulky" : ""]))
+    .join("\n");
+  const plan = planWooVariableCsv(input);
+  assert.deepEqual(plan.request.products[0].shippingClass, { id: "bulky", name: "Bulky" });
+  assert.equal(plan.request.products[0].variants[0].shippingClass, null);
+  input.csv = input.csv.replace("bulky", "unknown");
+  assert.throws(() => planWooVariableCsv(input), /unmapped_shipping_class/);
+});

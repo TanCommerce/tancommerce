@@ -94,6 +94,7 @@ it("supports draft virtual products without stock tracking", () => {
 
 it("blocks partial export when a product has unmapped data or unsafe content", () => {
   const input = snapshot();
+  input.products[0].images = [];
   input.products.push({
     ...input.products[0],
     id: 2,
@@ -108,7 +109,7 @@ it("blocks partial export when a product has unmapped data or unsafe content", (
   assert.equal(report.planned, 1);
   assert.ok(report.diagnostics[0].errors.includes("spreadsheet_formula"));
   assert.ok(report.diagnostics[0].errors.includes("unsupported_field:meta_data"));
-  assert.ok(report.diagnostics[0].errors.includes("unsupported_field:images"));
+  assert.ok(report.diagnostics[0].errors.includes("invalid_or_unmapped_product_media"));
   assert.doesNotMatch(JSON.stringify(report), /secret|private/);
 });
 
@@ -126,7 +127,7 @@ it("rejects duplicate identities, custom slugs, unrepresentable stock and sale s
   assert.ok(report.diagnostics[0].errors.includes("missing_or_duplicate_sku"));
   assert.ok(report.diagnostics[1].errors.includes("invalid_or_duplicate_slug"));
   assert.ok(report.diagnostics[1].errors.includes("unsupported_stock"));
-  assert.ok(report.diagnostics[1].errors.includes("unsupported_field:date_on_sale_from"));
+  assert.ok(report.diagnostics[1].errors.includes("unsupported_sale_schedule"));
 });
 
 it("requires explicit supported currency, precision, price basis and version", () => {
@@ -264,4 +265,52 @@ it("maps external and grouped products using stable source SKUs", () => {
   const invalid = planWooProductCsv(input, options);
   assert.equal(invalid.csv, null);
   assert.ok(invalid.diagnostics.length);
+});
+
+it("maps reviewed category paths and rejects missing or changed source identities", () => {
+  const input = snapshot();
+  input.products[0].categories = [{ id: 17, name: "Mugs", slug: "mugs" }];
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
+  ];
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  const parsed = parseProductCsvImport(report.csv, undefined, "kg");
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.rows[0].categories, [["Home", "Cups, mugs"]]);
+  input.products[0].categories[0].slug = "changed";
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories[0].slug = "mugs";
+  input.products[0].categories.push({ id: 17, name: "Mugs", slug: "mugs" });
+  assert.equal(planWooProductCsv(input, options).csv, null);
+  input.products[0].categories.pop();
+  input.categoryMappings = [];
+  assert.equal(planWooProductCsv(input, options).csv, null);
+});
+
+it("rejects ambiguous or unsafe category mappings before producing CSV", () => {
+  const input = snapshot();
+  input.categoryMappings = [
+    { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Mugs"] },
+    { sourceId: 18, sourceName: "Cups", sourceSlug: "cups", path: ["Home", "Mugs"] },
+  ];
+  assert.throws(() => planWooProductCsv(input, options), /distinct target paths/);
+  input.categoryMappings[1].path = ["home", "Cups"];
+  assert.throws(() => planWooProductCsv(input, options), /consistent capitalization/);
+  input.categoryMappings.pop();
+  input.categoryMappings[0].path = ["Home > Other"];
+  assert.throws(() => planWooProductCsv(input, options), /Invalid or duplicate/);
+});
+
+it("maps reviewed tags and rejects unknown or changed references", () => {
+  const input = snapshot();
+  input.products[0].tags = [{ id: 21, name: "Gift", slug: "gift" }];
+  input.tagMappings = [
+    { sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" },
+  ];
+  const report = planWooProductCsv(input, options);
+  assert.deepEqual(report.diagnostics, []);
+  assert.deepEqual(parseProductCsvImport(report.csv, undefined, "kg").rows[0].tags, ["Gift, wrap"]);
+  input.products[0].tags[0].name = "Changed";
+  assert.equal(planWooProductCsv(input, options).csv, null);
 });

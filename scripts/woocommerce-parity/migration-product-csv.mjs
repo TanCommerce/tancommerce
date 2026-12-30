@@ -2,7 +2,17 @@ import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
 import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
+import { productShippingClass, shippingClassMappings } from "./migration-shipping-class.mjs";
+import {
+  categoryMappings,
+  productCategoryCell,
+  tagMappings,
+} from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
+import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
+import { linkedProductSkus } from "./migration-product-links.mjs";
+import { productSaleSchedule, saleScheduleFields } from "./migration-sale-schedule.mjs";
+import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
 const headers = [
@@ -163,10 +173,46 @@ export function planWooProductCsv(snapshot, options = {}) {
       csv: null,
     };
   }
+  const includeSchedule = products.some((product) =>
+    saleScheduleFields.some(
+      (key) => product?.[key] !== null && product?.[key] !== undefined && product?.[key] !== "",
+    ),
+  );
+  const includeUpsells = products.some((product) => Object.hasOwn(product ?? {}, "upsell_ids"));
+  const includeCrossSells = products.some((product) =>
+    Object.hasOwn(product ?? {}, "cross_sell_ids"),
+  );
+  const measurements = measurementColumns(snapshot);
+  const includeImages = products.some((product) => Object.hasOwn(product ?? {}, "images"));
+  const mediaMappings = productMediaMappings(snapshot);
+  const includeShipping = products.some(
+    (product) =>
+      Object.hasOwn(product ?? {}, "shipping_class") ||
+      Object.hasOwn(product ?? {}, "shipping_class_id"),
+  );
+  const shippingClasses = shippingClassMappings(snapshot);
+  const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
+  const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
+  const mappings = categoryMappings(snapshot);
+  const tags = tagMappings(snapshot);
+  const outputHeaders = [
+    ...headers,
+    ...(includeCategories ? ["Categories"] : []),
+    ...(includeTags ? ["Tags"] : []),
+    ...(includeShipping ? ["Shipping class"] : []),
+    ...(includeImages ? ["Images"] : []),
+    ...(includeUpsells ? ["Upsells"] : []),
+    ...(includeCrossSells ? ["Cross-sells"] : []),
+    ...(includeSchedule
+      ? ["Date sale price starts", "Date sale price ends", "TanCommerce sale time zone"]
+      : []),
+    ...measurements.map(({ header }) => header),
+  ];
   const idCounts = new Map();
   const skuCounts = new Map();
   const slugCounts = new Map();
   const gtinCounts = new Map();
+  const productsById = new Map();
   for (const product of products) {
     const id = product?.id;
     const sku = typeof product?.sku === "string" ? product.sku.trim() : "";
@@ -178,6 +224,7 @@ export function planWooProductCsv(snapshot, options = {}) {
       gtinCounts.set(gtin, (gtinCounts.get(gtin) ?? 0) + 1);
     }
     if (Number.isSafeInteger(id) && id > 0) {
+      productsById.set(id, product);
       idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
     }
     if (sku) {
@@ -345,8 +392,58 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const images = includeImages ? productMediaCells(product?.images, mediaMappings) : undefined;
+    if (images === null) {
+      errors.push("invalid_or_unmapped_product_media");
+    }
+    const upsells = includeUpsells
+      ? linkedProductSkus(product?.upsell_ids, product, productsById, idCounts, skuCounts)
+      : undefined;
+    const crossSells = includeCrossSells
+      ? linkedProductSkus(product?.cross_sell_ids, product, productsById, idCounts, skuCounts)
+      : undefined;
+    if (upsells === null || crossSells === null) {
+      errors.push("invalid_product_links");
+    }
+    const schedule = productSaleSchedule(product, snapshot.storeTimeZone, includeSchedule);
+    if (!schedule) {
+      errors.push("unsupported_sale_schedule");
+    }
+    const productMeasures = productMeasurements(product, snapshot, measurements);
+    if (!productMeasures) {
+      errors.push("invalid_measurements_or_units");
+    }
+    const shippingClass = includeShipping
+      ? productShippingClass(product, shippingClasses)
+      : undefined;
+    if (includeShipping && shippingClass === null) {
+      errors.push("unmapped_or_invalid_shipping_class");
+    }
+    const categoryCell = includeCategories
+      ? productCategoryCell(product?.categories, mappings)
+      : undefined;
+    if (includeCategories && categoryCell === null) {
+      errors.push("unmapped_or_invalid_categories");
+    }
+    const tagCell = includeTags ? productCategoryCell(product?.tags, tags) : undefined;
+    if (includeTags && tagCell === null) {
+      errors.push("unmapped_or_invalid_tags");
+    }
     for (const [key, value] of Object.entries(product ?? {})) {
-      if (mapped.has(key) || readOnly.has(key) || /^date_(created|modified)(?:_gmt)?$/.test(key)) {
+      if (
+        (includeImages && key === "images") ||
+        (includeUpsells && key === "upsell_ids") ||
+        (includeCrossSells && key === "cross_sell_ids") ||
+        saleScheduleFields.includes(key) ||
+        key === "weight" ||
+        key === "dimensions" ||
+        (includeShipping && ["shipping_class", "shipping_class_id"].includes(key)) ||
+        (key === "categories" && includeCategories) ||
+        (key === "tags" && includeTags) ||
+        mapped.has(key) ||
+        readOnly.has(key) ||
+        /^date_(created|modified)(?:_gmt)?$/.test(key)
+      ) {
         continue;
       }
       if (isWooDefault(key, value, product)) {
@@ -395,6 +492,30 @@ export function planWooProductCsv(snapshot, options = {}) {
       product?.menu_order ?? "",
       slug,
     ];
+    if (includeCategories) {
+      cells.push(categoryCell ?? "");
+    }
+    if (includeTags) {
+      cells.push(tagCell ?? "");
+    }
+    if (includeShipping) {
+      cells.push(shippingClass ?? "");
+    }
+    if (includeImages) {
+      cells.push((images ?? []).join(", "));
+    }
+    if (includeUpsells) {
+      cells.push((upsells ?? []).join(", "));
+    }
+    if (includeCrossSells) {
+      cells.push((crossSells ?? []).join(", "));
+    }
+    if (includeSchedule) {
+      cells.push(schedule?.start ?? "", schedule?.end ?? "", snapshot.storeTimeZone ?? "");
+    }
+    for (const { field } of measurements) {
+      cells.push(productMeasures?.[field] ?? "");
+    }
     if (cells.some((cell) => /^[\s]*[=+\-@]/.test(String(cell)) && !/^-\d+$/.test(String(cell)))) {
       errors.push("spreadsheet_formula");
     }
@@ -408,7 +529,7 @@ export function planWooProductCsv(snapshot, options = {}) {
   const csv =
     diagnostics.length || products.length === 0
       ? null
-      : [headers, ...records].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
+      : [outputHeaders, ...records].map((row) => row.map(csvCell).join(",")).join("\n") + "\n";
   // Match the existing importer's limits before producing an apparently usable file.
   if (csv && (records.length > 5000 || Buffer.byteLength(csv, "utf8") > 1_048_576)) {
     return {

@@ -77,6 +77,8 @@ case "${1:-all}" in
     vp run --cache --filter @tancommerce/product-add-ons build
     vp run --cache --filter @tancommerce/product-bundles build
     vp run --filter @tancommerce/starter test
+    pnpm --dir packages/starter run operator-status:verify-host
+    pnpm --dir packages/starter run product-tax:verify-host
     ;;
   smoke)
     vp run --cache --filter tancommerce build

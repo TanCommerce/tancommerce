@@ -10,6 +10,7 @@ import { z } from "zod";
 import { closeStore, commitDocument, runEventDispatch } from "@tanstack/cms-core/server";
 import {
   handleStripeCheckoutWebhook,
+  recordStripeMarketplaceSellerRecovery,
   processStripeMarketplaceOrder,
   refreshStripeMarketplaceSellerCapability,
 } from "tancommerce";
@@ -28,6 +29,7 @@ import {
 import { verifyStripeRecipientOnboardingEvidence } from "../../core/src/payment-provider/stripe-recipient-onboarding.ts";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
+import { createSandboxSellerRecovery } from "./stripe-sandbox-recovery.mts";
 
 const envPath = new URL("../.env", import.meta.url);
 type CmsPayload = {
@@ -73,6 +75,14 @@ function readEnvValue(name: string) {
     : value;
 }
 
+const refundCase = process.env.TANCOMMERCE_STRIPE_REFUND_CASE ?? "full";
+const recoveryEnabled = process.env.TANCOMMERCE_STRIPE_VERIFY_SELLER_RECOVERY === "1";
+if (refundCase !== "full" && refundCase !== "partial") {
+  throw new Error("TANCOMMERCE_STRIPE_REFUND_CASE must be full or partial.");
+}
+if (recoveryEnabled && refundCase !== "partial") {
+  throw new Error("Sandbox seller recovery requires the partial refund case.");
+}
 const secretKey = readEnvValue("STRIPE_SECRET_KEY");
 if (!/^sk_test_[A-Za-z0-9]+$/.test(secretKey)) {
   throw new Error("A Stripe test secret is required; live keys are refused.");
@@ -747,10 +757,6 @@ try {
   }
 
   const refundRequestId = randomUUID();
-  const refundCase = process.env.TANCOMMERCE_STRIPE_REFUND_CASE ?? "full";
-  if (refundCase !== "full" && refundCase !== "partial") {
-    throw new Error("TANCOMMERCE_STRIPE_REFUND_CASE must be full or partial.");
-  }
   const refundSelection =
     refundCase === "partial"
       ? {
@@ -851,6 +857,95 @@ try {
     );
   }
 
+  if (recoveryEnabled) {
+    // The first pass may have submitted transfers. Read them back through the
+    // marketplace reconciliation boundary before attempting recovery.
+    const observedMovements = await processStripeMarketplaceOrder({
+      scope,
+      orderId,
+      resolveSellerSubject: async ({ sellerId }) => sellerSubjects.get(sellerId) ?? null,
+    });
+    if (observedMovements.status !== "processed") {
+      throw new Error("Sandbox seller movements could not be reconciled.");
+    }
+    const allocation = refundStatus.sellerRecovery.find(
+      (entry) => entry.sellerId === sellers[0].id,
+    );
+    const movement = observedMovements.sellers.find((entry) => entry.sellerId === sellers[0].id);
+    const recipient = recipientIds.get(sellers[0].id);
+    if (
+      !allocation ||
+      allocation.recovery !== 4500 ||
+      !movement ||
+      movement.status !== "observed" ||
+      !recipient ||
+      !intent.transfer_group
+    ) {
+      throw new Error("Sandbox seller recovery evidence is incomplete.");
+    }
+    const proof = await createSandboxSellerRecovery({
+      secretKey,
+      account: scope.account,
+      recipient,
+      transfer: movement.transferId,
+      charge,
+      refund: refundResult.refundId,
+      order: orderId,
+      request: refundRequestId,
+      seller: sellers[0].id,
+      group: intent.transfer_group,
+      amount: allocation.recovery,
+      transferAmount: 4500,
+      currency: "USD",
+    });
+    const authorize = (input: {
+      orderId: string;
+      requestId: string;
+      sellerId: string;
+      refundId: string;
+      reversalId: string;
+      amount: number;
+      currency: string;
+    }) =>
+      input.orderId === orderId &&
+      input.requestId === refundRequestId &&
+      input.sellerId === sellers[0].id &&
+      input.refundId === refundResult.refundId &&
+      input.reversalId === proof.reversalId &&
+      input.amount === allocation.recovery &&
+      input.currency === "USD" &&
+      proof.binding.length === 64
+        ? refundActor
+        : null;
+    const args = {
+      orderId,
+      requestId: refundRequestId,
+      sellerId: sellers[0].id,
+      reversalId: proof.reversalId,
+      scope,
+      authorize,
+    };
+    const recorded = await recordStripeMarketplaceSellerRecovery(args);
+    const duplicate = await recordStripeMarketplaceSellerRecovery(args);
+    const finalStatus = await readMarketplaceRefundStatus({
+      orderId,
+      requestId: refundRequestId,
+      authorize: async () => true,
+    });
+    if (
+      recorded.status !== "recorded" ||
+      recorded.duplicate ||
+      duplicate.status !== "recorded" ||
+      !duplicate.duplicate ||
+      finalStatus.sellerRecoveryStatus !== "recorded"
+    ) {
+      throw new Error("Stripe sandbox seller recovery was not recorded idempotently.");
+    }
+    process.stdout.write(
+      "stripe_seller_recovery=recorded,amount=4500,currency=USD,duplicate=verified\n",
+    );
+  }
+
   for (const recipientId of recipientIds.values()) {
     const recipient = acceptanceRecipients.find((candidate) => candidate.id === recipientId);
     if (!recipient) {
@@ -870,7 +965,7 @@ try {
     throw new Error("The local CMS event dispatch did not complete cleanly.");
   }
   process.stdout.write(
-    `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,kind=${refundCase},amount=${expectedRefundAmount},currency=USD,provider_status=succeeded,seller_recovery=manual_review_required,seller_count=${expectedRecoveryCount}\nstripe_local_evidence_dir=${dataDir}\n`,
+    `stripe_sandbox_acceptance=passed\nstripe_payment=paid,amount=10000,currency=USD\nstripe_signed_webhook=delivered,http=${webhookStatus}\nstripe_seller_transfers=2,amount_each=4500,currency=USD\nstripe_marketplace_refund=observed,kind=${refundCase},amount=${expectedRefundAmount},currency=USD,provider_status=succeeded,seller_recovery=${recoveryEnabled ? "recorded" : "manual_review_required"},seller_count=${expectedRecoveryCount}\nstripe_local_evidence_dir=${dataDir}\n`,
   );
 } finally {
   let recipientRestoreFailed = false;

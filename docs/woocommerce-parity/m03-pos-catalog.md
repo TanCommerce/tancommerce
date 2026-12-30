@@ -33,3 +33,5 @@ capabilities, offline operation and payment integration remain unverified.
 The CMS integration test `pos-virtual-products.test.ts` covers virtual and
 physical variations, cash completion, shared stock and exclusion of downloads
 from search, scan and checkout.
+
+[POS variation choices](./m03-pos-variation-choices.md) expose published attribute terms and recheck selected wildcard precedence before sale.

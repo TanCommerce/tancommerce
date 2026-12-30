@@ -1,5 +1,70 @@
 # tancommerce
 
+## 0.16.0
+
+### Minor Changes
+
+- 4dd61b0: Add staff CLI transfers for tax classes, tax-rate CSV and coupon policy with reviewed inputs and guarded apply.
+
+### Patch Changes
+
+- bbab6eb: Reject product CSV weight conversions that would silently round a positive weight to zero.
+- 6ff4b41: Preserve unaffected digital download access after reconciled, attributed partial refunds and deny fully refunded variants.
+- e1a0cf5: Reject ambiguous or unpublished category paths and tags during product CSV import.
+- 2e1215f: Support reviewed public CMS media paths in product CSV imports and exports.
+- 38d8dc7: Allow product CSV imports to require a matching store time zone for sale dates.
+- 3421300: Require a unique published shipping class when importing product CSV rows.
+
+## 0.15.0
+
+### Minor Changes
+
+- 034c69a: Add opt-in bundle cart operations with server-side pricing, whole-bundle
+  quantity changes, private component visibility and checkout validation.
+- ff8e083: Add an atomic cart bundle edit operation with current merchant authorization, and support opt-in Product Bundles editing in the workspace starter.
+- 30fe32c: Add confirmed single and bulk order download permission regeneration. Preserve existing usage, expiry and revocations, and report ineligible orders independently.
+- 5636b0a: Include bounded external-product rows in staff CSV exports, with destination validation and explicit SKU and media omissions.
+- 5636b0a: Export ordered grouped-product child SKUs in staff product CSV downloads, reporting unrepresentable relationships.
+- 7c7b74d: Add staff-authorized private vendor and product notes with red flag resolution and redacted marketplace audit events.
+- 946eff4: Import external and grouped products by stable SKU, including validated destinations and ordered child links.
+- 6318896: Queue staff-requested order details emails for confirmed single-store orders, with recipient validation and request deduplication.
+- 5636b0a: Import and export numeric GTIN values for simple products while preserving leading zeros and validating supported formats.
+- 5636b0a: Warn and preserve a product CSV relationship field when a linked SKU is missing. Show warnings in the starter preview and import results.
+- d17a575: Add staff-managed product customs fields with validated CSV and mapped WooCommerce migration support.
+- 41e567f: Add featured-product filtering and short descriptions to the catalog, product CSV workflows, and WooCommerce migration.
+- f917e3c: Preview and apply SKU-matched MPN updates to existing products and variations from CSV. Preserve MPN text and reject stale or ambiguous matches.
+- 1b4b9d3: Support private product purchase notes in CSV migration, confirmed-order emails and owned account order details.
+- cd38888: Make shopper product lists opt in with `shopperLists: true`. Hosts that use
+  the list operations must enable this option when upgrading. Save for Later
+  remains independently configurable.
+- af161b6: Add a staff-session CLI for exporting, previewing and applying revision-checked store setup bundles and guarded shipping setup transfers.
+- 7f0470b: Round-trip registered quantity metadata for variable products and variations through CSV export and mapped catalog import.
+- 1274fc8: Preserve numeric variation GTINs in variable CSV exports and mapped catalog imports, rejecting duplicate identifiers.
+- c90109d: Support fixed vendor earnings in trusted marketplace policies, checkout allocations and refund recovery.
+- f6abac9: Add staff-authorized, paginated product note summaries for marketplace vendors.
+- 891ff8a: Allow account wishlist selections to move into the cart atomically after validation.
+
+### Patch Changes
+
+- 6b1dd09: Support privately staged Product Add-Ons uploads with owner-scoped checkout validation and authorized order retrieval.
+- 5294c66: Add a staff-authorized bulk order-details email operation with per-order retry IDs.
+- 52876b5: Support trusted configured-line shipping projections for assembled and individually shipped bundle components.
+- 705a84c: Allow bundle integrations to preserve validated wildcard variation attributes in cart and checkout.
+- f51296f: Pass checkout destinations to validation extensions and require server-resolved
+  tax-inclusive merchandise values for Min/Max order-value limits. Hosts using
+  value limits must configure the new resolver.
+- 7e2ef52: Expose the staff order profit report in the starter and preserve independently known costs when sales snapshots are missing.
+- 90b2eec: Support host-verified POS shopper identities for restricted coupons and shared online usage limits.
+- 680cd18: Support authorized POS custom amounts with server-resolved tax, quote verification and cash receipts.
+- e7087f7: Allow verified joint tax allocations for POS custom amounts and host fees.
+- 40df18a: Expose authorized POS variation choices and recheck selected variation precedence before cash sales.
+- 3e3434a: Support non-downloadable virtual products and variations in POS sales, and exclude downloadable products from POS lookup.
+- b2b9507: Return per-review moderation outcomes alongside the existing updated and skipped counts.
+- f7572e9: Add a revisioned store tax switch and honor it in checkout and catalog price presentation. Existing stores retain their enabled behavior until staff change the setting.
+- 2632d3d: Record host-authorized Stripe seller recovery using a verified transfer reversal. The server operation performs read-only provider verification and preserves manual review when evidence is unavailable.
+- c427114: Add staff-only preview and atomic updates for existing variation prices and tracked stock by SKU and parent SKU.
+- 976ef9d: Add an opt-in per-unit download limit for products and variations. Checkout and staff regeneration apply the purchased quantity while retaining existing per-file limits by default.
+
 ## 0.14.0
 
 ### Minor Changes
