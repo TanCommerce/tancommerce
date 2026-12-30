@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore } from "@tanstack/cms-core/server";
+import { closeStore, commitDocument } from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import { expect, it } from "vite-plus/test";
 import { createTancommerceDefinition, tancommerce } from "../src/index.ts";
@@ -99,17 +99,17 @@ it("exports, previews and applies through an authenticated CMS host without leak
       TANCOMMERCE_CMS_ORIGIN: origin,
       TANCOMMERCE_CMS_COOKIE: "staff=yes",
     };
-    const cli = (...args) =>
+    const run = (...args) =>
       execute(
         process.execPath,
         [
           process.env.TANCOMMERCE_TEST_PACKED_CLI ??
             new URL("../scripts/cli.mjs", import.meta.url).pathname,
-          "store-setup",
           ...args,
         ],
         { env },
       );
+    const cli = (...args) => run("store-setup", ...args);
     const exported = await cli("export", bundlePath);
     assert.doesNotMatch(exported.stdout, /staff=yes/);
     assert.equal((await stat(bundlePath)).mode & 0o777, 0o600);
@@ -132,6 +132,59 @@ it("exports, previews and applies through an authenticated CMS host without leak
     const denied = createStoreSetupClient({ origin, cookie: "staff=no" });
     await expect(denied.export()).rejects.toThrow("HTTP 403");
     await expect(cli("export", bundlePath)).rejects.toThrow();
+
+    await commitDocument("shipping_class", "source-class", {
+      name: "Heavy",
+      slug: "heavy",
+      published: false,
+    });
+    await commitDocument("shipping_class", "target-class", {
+      name: "Target heavy",
+      slug: "target-heavy",
+      published: false,
+    });
+    await commitDocument("shipping_zone", "us", {
+      name: "United States",
+      order: 0,
+      locations: [{ type: "country", countryCode: "US" }],
+      postcodes: [],
+      published: false,
+    });
+    await commitDocument("shipping_method", "flat", {
+      zone: "us",
+      enabled: true,
+      published: false,
+      name: "Flat",
+      type: "flat",
+      flatRateAmountMinor: 500,
+      flatRateCurrency: "USD",
+      flatRateClassCosts: [{ shippingClassId: "source-class", amountMinor: 100 }],
+    });
+    const shippingBundle = join(directory, "shipping.json");
+    const mappings = join(directory, "mappings.json");
+    const shippingReceipt = join(directory, "shipping-preview.json");
+    const mapping = [{ sourceId: "source-class", targetId: "target-class" }];
+    await writeFile(mappings, JSON.stringify(mapping));
+    const shipping = (...args) => run("shipping-setup", ...args);
+    await shipping("export", "source-shop", shippingBundle);
+    await shipping("preview", shippingBundle, mappings, shippingReceipt);
+    await expect(shipping("apply", shippingBundle, mappings, shippingReceipt)).rejects.toThrow();
+    await writeFile(mappings, JSON.stringify([]));
+    await expect(
+      shipping("apply", shippingBundle, mappings, shippingReceipt, "--confirm"),
+    ).rejects.toThrow();
+    await writeFile(mappings, JSON.stringify(mapping));
+    assert.match(
+      (await shipping("apply", shippingBundle, mappings, shippingReceipt, "--confirm")).stdout,
+      /Created: 2/,
+    );
+    assert.match(
+      (await shipping("apply", shippingBundle, mappings, shippingReceipt, "--confirm")).stdout,
+      /Created: 0/,
+    );
+    await expect(
+      createStoreSetupClient({ origin, cookie: "staff=no" }).shipping.export("source-shop"),
+    ).rejects.toThrow("HTTP 403");
   } finally {
     await new Promise((resolve) => {
       server.close(resolve);
