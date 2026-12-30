@@ -19,6 +19,7 @@ const taxAddressSchema = z
   })
   .strict();
 const taxSettingsSchema = z.object({
+  enabled: z.boolean(),
   calculationBasedOn: z.enum(["shipping", "billing", "base"]),
   shopTaxAddress: taxAddressSchema.nullable(),
   priceBasis: z.enum(["exclusive", "inclusive"]),
@@ -56,6 +57,7 @@ function TaxSettings() {
   const current = Route.useLoaderData();
   const router = useRouter();
   const { session } = Route.useRouteContext();
+  const [enabled, setEnabled] = useState(current?.enabled ?? true);
   const [calculationBasedOn, setCalculationBasedOn] = useState(
     current?.calculationBasedOn ?? "shipping",
   );
@@ -76,7 +78,7 @@ function TaxSettings() {
   const safeSession = !session.agent && !session.scope?.apiKeyId && !session.scope?.collections;
   const canRead = staffRole && safeSession && hasPermission(session, "content.read");
   const canManage = staffRole && safeSession && hasPermission(session, "content.write");
-  const requiresShopTaxAddress = calculationBasedOn === "base";
+  const requiresShopTaxAddress = enabled && calculationBasedOn === "base";
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -94,6 +96,7 @@ function TaxSettings() {
       const saved = await checkoutCommand(
         "tancommerceSaveTaxSettings",
         {
+          enabled,
           calculationBasedOn,
           shopTaxAddress: normalizedCountry
             ? {
@@ -140,6 +143,15 @@ function TaxSettings() {
             </p>
           )}
           <form onSubmit={(event) => void save(event)}>
+            <label>
+              <input
+                type="checkbox"
+                checked={enabled}
+                disabled={!canManage || busy}
+                onChange={(event) => setEnabled(event.currentTarget.checked)}
+              />
+              Enable tax calculations
+            </label>
             <label htmlFor="tax-calculation-based-on">Calculate tax based on</label>
             <select
               id="tax-calculation-based-on"

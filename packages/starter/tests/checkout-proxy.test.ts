@@ -1502,3 +1502,89 @@ it("uses the CMS checkout tax policy for Min/Max values before coupons and shipp
     }),
   ).toEqual([{ variantId: "sand", amount: 2300, currency: "USD" }]);
 }, 30_000);
+
+it("uses entered prices without tax or location when the store tax switch is off", async () => {
+  await commitDocument("store_settings", "tax-enabled", {
+    key: "tax_enabled",
+    valueJson: "no",
+    published: false,
+  });
+  await commitDocument("store_settings", "prices-include-tax", {
+    key: "prices_include_tax",
+    valueJson: "yes",
+    published: false,
+  });
+  await commitDocument("store_settings", "tax-calculation-based-on", {
+    key: "tax_calculation_based_on",
+    valueJson: "base",
+    published: false,
+  });
+  await commitDocument("store_settings", "price-display-suffix", {
+    key: "price_display_suffix",
+    valueJson: " including tax",
+    published: false,
+  });
+  const resolveDestination = vi.fn(() => null);
+  const resolveTaxExempt = vi.fn(() => false);
+  const resolveShippingAmount = vi.fn(() => 500);
+  const resolvers = createCmsCheckoutTaxResolvers({
+    resolveDestination,
+    resolveTaxExempt,
+    resolveShippingAmount,
+  });
+  const input: CmsCheckoutTaxResolverInput = {
+    request: new Request(origin),
+    items: [
+      {
+        variantId: "sand",
+        productId: "mug",
+        quantity: 1,
+        unitAmount: 2400,
+        currency: "USD",
+        lineSubtotal: 2400,
+        taxStatus: "taxable",
+        taxClass: "",
+        requiresShipping: true,
+      },
+    ],
+    currency: "USD",
+    subtotal: 2400,
+    shippingTaxClass: { mode: "inherit", classOrder: [] },
+  };
+  const pricing = await resolvers.resolveCouponPricing(input);
+  expect(pricing).toMatchObject({ lineSubtotals: [{ variantId: "sand", lineSubtotal: 2400 }] });
+  expect(
+    await resolvers.resolveAdjustments({ ...input, couponPricing: pricing ?? undefined }),
+  ).toMatchObject({
+    shipping: 500,
+    discount: 0,
+    tax: 0,
+  });
+  expect(resolveDestination).not.toHaveBeenCalled();
+  expect(resolveTaxExempt).not.toHaveBeenCalled();
+  expect(resolveShippingAmount).toHaveBeenCalledOnce();
+  await expect(
+    resolvers.resolveAdjustments({
+      ...input,
+      couponPricing: {
+        lineSubtotals: [{ variantId: "sand", lineSubtotal: 2400 }],
+        version: "stale",
+      },
+    }),
+  ).rejects.toMatchObject({ details: { reason: "COUPON_PRICING_CHANGED" } });
+  const display = await loadCheckoutTaxPresentation({
+    total: 0,
+    totalDiscount: 0,
+    items: [{ variantId: "sand", unitAmount: 2400, quantity: 1, discount: 0 }],
+    shippingAmount: 500,
+  });
+  expect(display.priceDisplaySuffix).toBe("");
+  const products = await readCatalog();
+  const catalog = await loadCatalogTaxPricePresentation(
+    new Request(origin + "/products"),
+    products,
+  );
+  expect(catalog.products).toEqual(products);
+  expect(catalog.priceDisplaySuffix).toBe("");
+  expect(catalog.taxDisplayUnavailable).toBe(false);
+});

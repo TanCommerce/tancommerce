@@ -244,3 +244,29 @@ it("rejects shipping tax when no cart item selects an inherited shipping tax cla
     details: { reason: "TAX_BREAKDOWN_INVALID" },
   });
 });
+
+it("binds quotes to the tax switch and rejects tax from a custom resolver when disabled", async () => {
+  await setItem(owner, "sand", 1);
+  const request = new Request(origin);
+  const resolveAdjustments = vi.fn(async () => ({ shipping: 0, discount: 0, tax: 0 }));
+  const before = await getCheckoutQuote("tancommerce", "shopper:first", {
+    request,
+    resolveAdjustments,
+  });
+  await commitDocument("store_settings", "tax-enabled", {
+    key: "tax_enabled",
+    valueJson: "no",
+    published: false,
+  });
+  const after = await getCheckoutQuote("tancommerce", "shopper:first", {
+    request,
+    resolveAdjustments,
+  });
+  expect(after.version).not.toBe(before.version);
+  await expect(
+    getCheckoutQuote("tancommerce", "shopper:first", {
+      request,
+      resolveAdjustments: async () => ({ shipping: 0, discount: 0, tax: 100 }),
+    }),
+  ).rejects.toMatchObject({ code: "CONFLICT", details: { reason: "STORE_TAX_DISABLED" } });
+});

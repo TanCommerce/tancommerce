@@ -34,6 +34,7 @@ it("renders the private tax-policy controls and marks incomplete base settings",
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    enabled: true,
     calculationBasedOn: "base",
     shopTaxAddress: null,
     priceBasis: "exclusive",
@@ -83,6 +84,7 @@ it("submits a revisioned tax settings update through the CMS operation", async (
   });
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
   vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    enabled: true,
     calculationBasedOn: "shipping",
     shopTaxAddress: null,
     priceBasis: "exclusive",
@@ -98,6 +100,7 @@ it("submits a revisioned tax settings update through the CMS operation", async (
     ok: true,
     json: async () => ({
       result: {
+        enabled: true,
         calculationBasedOn: "base",
         shopTaxAddress: { country: "US", city: "Austin" },
         priceBasis: "inclusive",
@@ -145,6 +148,7 @@ it("submits a revisioned tax settings update through the CMS operation", async (
   fireEvent.change(screen.getByLabelText("Price suffix"), {
     target: { value: " tax included" },
   });
+  fireEvent.click(screen.getByLabelText("Enable tax calculations"));
   fireEvent.click(screen.getByRole("button", { name: "Save tax settings" }));
 
   await waitFor(() => expect(screen.getByText("Tax settings saved.")).toBeTruthy());
@@ -153,6 +157,7 @@ it("submits a revisioned tax settings update through the CMS operation", async (
     expect.objectContaining({
       method: "POST",
       body: JSON.stringify({
+        enabled: false,
         calculationBasedOn: "base",
         shopTaxAddress: { country: "US", city: "Austin" },
         priceBasis: "inclusive",

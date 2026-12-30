@@ -177,13 +177,15 @@ export async function loadCatalogTaxPricePresentation(
   const policy = await loadStoreCheckoutTaxPolicy();
   const unchanged = {
     products: [...products],
-    priceDisplaySuffix: hasDynamicPriceDisplaySuffix(policy.priceDisplaySuffix)
-      ? ""
-      : policy.priceDisplaySuffix,
+    priceDisplaySuffix:
+      !policy.enabled || hasDynamicPriceDisplaySuffix(policy.priceDisplaySuffix)
+        ? ""
+        : policy.priceDisplaySuffix,
     taxDisplayUnavailable: false,
     taxDisplayMessage: "",
   };
   if (
+    !policy.enabled ||
     products.length === 0 ||
     (policy.taxDisplayShop === policy.priceBasis &&
       policy.priceBasis !== "inclusive" &&

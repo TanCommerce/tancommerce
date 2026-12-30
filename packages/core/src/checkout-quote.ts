@@ -35,6 +35,7 @@ import { freeShippingMethodRuleSchema, isFreeShippingAvailable } from "./shippin
 import { loadSellingCountries, requireSellingCountry } from "./store-selling-countries.ts";
 import { loadStoreStockAlertSettings } from "./stock-alert-settings.ts";
 import { loadTaxClassRegistry } from "./tax-classes.server.ts";
+import { loadStoreTaxEnabled } from "./store-checkout-tax-policy.server.ts";
 import { resolveCheckoutShippingTaxClass } from "./tax-checkout.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
 import { loadShippingZones, matchingShippingZones, resolveShippingZone } from "./shipping-zones.ts";
@@ -1079,6 +1080,15 @@ export async function priceCheckoutCart(
       },
     );
   }
+  const taxEnabled = await loadStoreTaxEnabled(transaction ?? (await getStorage()));
+  if (
+    !taxEnabled.enabled &&
+    (parsed.data.tax !== 0 || parsed.data.taxBreakdown?.priceBasis === "inclusive")
+  ) {
+    throw new CmsError("Checkout tax is disabled for this store.", "CONFLICT", {
+      reason: "STORE_TAX_DISABLED",
+    });
+  }
   const fees = parsed.data.fees ?? [];
   const feeTax = safeSum(fees.map(({ taxAmount }) => taxAmount));
   const feeAmount = safeSum(fees.map(({ amount }) => amount));
@@ -1510,7 +1520,11 @@ export async function priceCheckoutCart(
     }
   }
   let stripeTaxCalculation: StripeTaxEvidence | undefined;
-  if (stripeTax && subtotal + adjustments.shipping - adjustments.discount > 0) {
+  if (
+    taxEnabled.enabled &&
+    stripeTax &&
+    subtotal + adjustments.shipping - adjustments.discount > 0
+  ) {
     if (
       stripeTax.environment !== "test" ||
       marketplace ||
@@ -1806,6 +1820,7 @@ export async function priceCheckoutCart(
         adjustmentItems,
         adjustments,
         payableAmount,
+        [taxEnabled.enabled, taxEnabled.revision],
         ...(adjustmentVersion ? [adjustmentVersion] : []),
         ...(selectedHostOfferRevision ? [selectedHostOfferRevision] : []),
         ...(freeShippingThreshold ? [freeShippingThreshold] : []),

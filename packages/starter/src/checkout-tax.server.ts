@@ -125,6 +125,17 @@ async function resolveCmsCheckoutCouponPricing(
 ): Promise<CheckoutCouponPricingResolution> {
   const storage = await getStorage();
   const storePolicy = await loadStoreCheckoutTaxPolicy(storage);
+  if (!storePolicy.enabled) {
+    return couponPricingFromTaxContext(input, {
+      storePolicyVersion: storePolicy.version,
+      taxExempt: false,
+      priceBasis: "exclusive",
+      rounding: storePolicy.rounding,
+      rates: [],
+      taxClassSlugs: new Set(),
+      removedTaxClassSlugs: new Set(),
+    });
+  }
   let destination: TaxDestination | null;
   if (options.resolveDestination) {
     destination = await options.resolveDestination(input);
@@ -199,15 +210,48 @@ export function createCmsCheckoutTaxResolver(
   options: CmsCheckoutTaxResolverOptions,
 ): CheckoutAdjustmentResolver {
   return async (input) => {
+    const initialStorage = await getStorage();
+    const initialPolicy = await loadStoreCheckoutTaxPolicy(initialStorage);
+    if (!initialPolicy.enabled) {
+      if (input.couponPricing) {
+        const pricing = couponPricingFromTaxContext(input, {
+          storePolicyVersion: initialPolicy.version,
+          taxExempt: false,
+          priceBasis: "exclusive",
+          rounding: initialPolicy.rounding,
+          rates: [],
+          taxClassSlugs: new Set(),
+          removedTaxClassSlugs: new Set(),
+        });
+        if (pricing.version !== input.couponPricing.version) {
+          throw new CmsError("Checkout pricing changed while applying coupons.", "CONFLICT", {
+            reason: "COUPON_PRICING_CHANGED",
+          });
+        }
+      }
+      const shippable = input.items.filter((item) => item.requiresShipping !== false);
+      const shipping = shippable.length
+        ? await options.resolveShippingAmount({ ...input, items: shippable }, initialStorage)
+        : 0;
+      if (shipping === null) {
+        return null;
+      }
+      return {
+        shipping,
+        discount: 0,
+        tax: 0,
+        adjustmentVersion: initialPolicy.version,
+        ...(input.shippingMethodId ? { shippingMethodId: input.shippingMethodId } : null),
+      };
+    }
     let destination: TaxDestination | null;
-    let storage: CmsCheckoutTaxStorage | undefined;
-    let storePolicy: Awaited<ReturnType<typeof loadStoreCheckoutTaxPolicy>> | undefined;
+    let storage: CmsCheckoutTaxStorage | undefined = initialStorage;
+    let storePolicy: Awaited<ReturnType<typeof loadStoreCheckoutTaxPolicy>> | undefined =
+      initialPolicy;
     if (options.resolveDestination) {
       destination = await options.resolveDestination(input);
     } else {
-      storage = await getStorage();
-      storePolicy = await loadStoreCheckoutTaxPolicy(storage);
-      switch (storePolicy.calculationBasedOn) {
+      switch (initialPolicy.calculationBasedOn) {
         case "shipping":
           destination = input.checkoutDestination ?? null;
           break;

@@ -209,3 +209,19 @@ it("reports private storage failures without exposing backend details", async ()
     details: { reason: "STORE_CHECKOUT_TAX_POLICY_UNAVAILABLE" },
   });
 });
+
+it("versions the tax switch and rejects invalid values", async () => {
+  const enabled = await loadStoreCheckoutTaxPolicy(storageWith([]));
+  const disabled = await loadStoreCheckoutTaxPolicy(
+    storageWith([
+      record("tax-enabled", "tax_enabled", "no", 2),
+      record("tax-calculation-based-on", "tax_calculation_based_on", "base"),
+    ]),
+  );
+  expect(enabled.enabled).toBe(true);
+  expect(disabled.enabled).toBe(false);
+  expect(disabled.version).not.toBe(enabled.version);
+  await expect(
+    loadStoreCheckoutTaxPolicy(storageWith([record("tax-enabled", "tax_enabled", true)])),
+  ).rejects.toMatchObject({ details: { reason: "STORE_CHECKOUT_TAX_POLICY_INVALID" } });
+});

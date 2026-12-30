@@ -13,6 +13,8 @@ import {
   STORE_PRICES_INCLUDE_TAX_SETTING_KEY,
   STORE_SHOP_TAX_ADDRESS_SETTING_ID,
   STORE_SHOP_TAX_ADDRESS_SETTING_KEY,
+  STORE_TAX_ENABLED_SETTING_ID,
+  STORE_TAX_ENABLED_SETTING_KEY,
   STORE_TAX_CALCULATION_BASED_ON_SETTING_ID,
   STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
   STORE_TAX_DISPLAY_CART_SETTING_ID,
@@ -32,6 +34,7 @@ import {
 
 const readInput = z.strictObject({});
 const saveInput = z.strictObject({
+  enabled: z.boolean().optional(),
   calculationBasedOn: z.enum(["shipping", "billing", "base"]),
   shopTaxAddress: checkoutDestinationSchema.nullable(),
   priceBasis: z.enum(["exclusive", "inclusive"]),
@@ -83,6 +86,7 @@ async function requireStaff(context: CmsOpContext, action: "read" | "update") {
 
 function toAdminSettings(policy: Awaited<ReturnType<typeof loadStoreTaxSettingsPolicy>>) {
   return {
+    enabled: policy.enabled,
     calculationBasedOn: policy.calculationBasedOn,
     shopTaxAddress: policy.shopTaxAddress ?? null,
     priceBasis: policy.priceBasis,
@@ -92,7 +96,8 @@ function toAdminSettings(policy: Awaited<ReturnType<typeof loadStoreTaxSettingsP
     taxTotalDisplay: policy.taxTotalDisplay,
     priceDisplaySuffix: policy.priceDisplaySuffix,
     version: policy.settingsVersion,
-    checkoutReady: policy.calculationBasedOn !== "base" || Boolean(policy.shopTaxAddress),
+    checkoutReady:
+      !policy.enabled || policy.calculationBasedOn !== "base" || Boolean(policy.shopTaxAddress),
   };
 }
 
@@ -117,12 +122,6 @@ export function taxSettingsOps() {
       input: saveInput,
       async run(input, context) {
         const actor = await requireStaff(context, "update");
-        if (input.calculationBasedOn === "base" && !input.shopTaxAddress) {
-          throw new CmsError(
-            "Enter the store tax address when tax calculation is based on the store location.",
-            "CONFLICT",
-          );
-        }
         const storage = await getStorage();
         if (
           storage.readOnly ||
@@ -145,7 +144,22 @@ export function taxSettingsOps() {
             throw new CmsError("Store tax settings changed. Reload and try again.", "CONFLICT");
           }
 
+          if (
+            (input.enabled ?? current.enabled) &&
+            input.calculationBasedOn === "base" &&
+            !input.shopTaxAddress
+          ) {
+            throw new CmsError(
+              "Enter the store tax address when tax calculation is based on the store location.",
+              "CONFLICT",
+            );
+          }
           const values = [
+            [
+              STORE_TAX_ENABLED_SETTING_ID,
+              STORE_TAX_ENABLED_SETTING_KEY,
+              (input.enabled ?? current.enabled) ? "yes" : "no",
+            ],
             [
               STORE_TAX_CALCULATION_BASED_ON_SETTING_ID,
               STORE_TAX_CALCULATION_BASED_ON_SETTING_KEY,
@@ -190,6 +204,12 @@ export function taxSettingsOps() {
 
           try {
             for (const [id, key, valueJson] of values) {
+              if (
+                id === STORE_TAX_ENABLED_SETTING_ID &&
+                (input.enabled ?? current.enabled) === current.enabled
+              ) {
+                continue;
+              }
               const existing = await transaction.getDocument(storeSettingsCollection.name, id);
               await commitDocument(
                 storeSettingsCollection.name,
