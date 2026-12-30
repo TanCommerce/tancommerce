@@ -126,7 +126,7 @@ it("rejects duplicate identities, custom slugs, unrepresentable stock and sale s
   assert.ok(report.diagnostics[0].errors.includes("missing_or_duplicate_sku"));
   assert.ok(report.diagnostics[1].errors.includes("invalid_or_duplicate_slug"));
   assert.ok(report.diagnostics[1].errors.includes("unsupported_stock"));
-  assert.ok(report.diagnostics[1].errors.includes("unsupported_field:date_on_sale_from"));
+  assert.ok(report.diagnostics[1].errors.includes("unsupported_sale_schedule"));
 });
 
 it("requires explicit supported currency, precision, price basis and version", () => {
