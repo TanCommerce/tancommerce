@@ -66,3 +66,12 @@ it("allows only granted POS actions without granting CMS administration", async 
       .status,
   ).toBe(200);
 });
+
+it("requires a separate staff grant for custom amounts", async () => {
+  const response = await op("tancommerceQuotePosCart", {
+    token: viewer,
+    method: "POST",
+    input: { locationId: "store-us", items: [], customAmounts: [{ amount: 100 }] },
+  });
+  expect(response.status).toBe(403);
+});

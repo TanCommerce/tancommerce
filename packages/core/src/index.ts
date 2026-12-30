@@ -123,6 +123,8 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         typeof options.pointOfSale.authorizeStaff !== "function") ||
       typeof options.pointOfSale.resolveLocation !== "function" ||
       typeof options.pointOfSale.resolveCashCurrency !== "function" ||
+      (options.pointOfSale.resolveCustomAmounts !== undefined &&
+        typeof options.pointOfSale.resolveCustomAmounts !== "function") ||
       typeof options.pointOfSale.resolveAdjustments !== "function")
   ) {
     throw new Error(

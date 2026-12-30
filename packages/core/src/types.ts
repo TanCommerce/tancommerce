@@ -790,6 +790,7 @@ export type PosStaffAction =
   | "capabilities"
   | "quote"
   | "cash_sale"
+  | "custom_amount"
   | "order_history"
   | "receipt_print"
   | "receipt_email";
@@ -815,6 +816,30 @@ export type PointOfSaleOptions = {
     locationId: string;
     country: string;
   }) => string | null | Promise<string | null>;
+  /** Resolve one-off charges together so subtotal tax rounding can be allocated across fees. */
+  resolveCustomAmounts?: (input: {
+    request: Request;
+    session: CmsSession;
+    locationId: string;
+    destination: Readonly<CheckoutDestination>;
+    currency: string;
+    charges: ReadonlyArray<Readonly<{ amount: number; taxable: boolean }>>;
+  }) =>
+    | {
+        charges: Array<{
+          taxClass: string | null;
+          taxes: Array<{ rateId: string | number; amount: number }>;
+        }>;
+        version: string;
+      }
+    | null
+    | Promise<{
+        charges: Array<{
+          taxClass: string | null;
+          taxes: Array<{ rateId: string | number; amount: number }>;
+        }>;
+        version: string;
+      }>;
   resolveAdjustments: NonNullable<StripeCheckoutOptions["resolveAdjustments"]>;
   resolveCouponPricing?: CheckoutCouponPricingResolver;
 };

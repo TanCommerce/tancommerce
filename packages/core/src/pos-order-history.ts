@@ -36,7 +36,6 @@ const orderIdentity = z.object({
         unitAmount: z.int().nonnegative().safe(),
       }),
     )
-    .min(1)
     .max(100),
 });
 
@@ -74,6 +73,10 @@ async function readPosOrder(
     !["paid", "no_payment_required"].includes(reservation.paymentStatus) ||
     reservation.quote.payableAmount !== amount ||
     reservation.quote.currency !== currency ||
+    (parsed.data.items.length === 0 &&
+      !reservation.quote.adjustments?.fees?.some(
+        ({ id, amount }) => id.startsWith("pos_custom_") && amount > 0,
+      )) ||
     posCash.currency !== currency ||
     posCash.receivedAmount - posCash.changeAmount !== amount ||
     parsed.data.items.length !== reservation.quote.items.length ||
@@ -189,6 +192,9 @@ export async function sendPosOrderReceipt(storeId: string, locationId: string, o
     ...receipt.items.map(
       (line) =>
         `${line.variantId} × ${line.quantity}: ${receiptAmount(line.unitAmount, receipt.currency)} each`,
+    ),
+    ...(receipt.adjustments?.fees ?? []).map(
+      (fee) => `${fee.name}: ${receiptAmount(fee.grossAmount, receipt.currency)}`,
     ),
     `Total: ${receiptAmount(receipt.amount, receipt.currency)}`,
     `Cash received: ${receiptAmount(receipt.cashReceived, receipt.currency)} · Change: ${receiptAmount(receipt.changeAmount, receipt.currency)}`,

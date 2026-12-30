@@ -28,6 +28,7 @@ import { configureProviderWebhooks } from "./provider-webhooks.server.ts";
 import type { StarterProviderWebhooks } from "./provider-webhooks.server.ts";
 
 export {
+  createCmsPosCustomAmountResolver,
   createCmsCheckoutTaxResolver,
   createCmsCheckoutTaxResolvers,
   createCmsMinMaxOrderValueResolver,

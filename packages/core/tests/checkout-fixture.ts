@@ -41,6 +41,8 @@ export const posFixture = {
   enabled: false,
   cashCurrency: "USD" as string | null,
   limitedGrants: false,
+  customAmounts: false,
+  customPolicyVersion: "v1",
 };
 export const guest = randomUUID();
 export const staff = randomUUID();
@@ -1132,6 +1134,17 @@ beforeEach(async () => {
                   ? { country: "US", city: "New York" }
                   : null,
               resolveCashCurrency: () => posFixture.cashCurrency,
+              resolveCustomAmounts: posFixture.customAmounts
+                ? ({ charges }) => ({
+                    charges: charges.map(({ amount, taxable }) => ({
+                      taxClass: taxable ? "" : null,
+                      taxes: taxable
+                        ? [{ rateId: "pos-vat", amount: Math.round(amount / 10) }]
+                        : [],
+                    })),
+                    version: posFixture.customPolicyVersion,
+                  })
+                : undefined,
               resolveAdjustments: (input) => resolveAdjustment(input),
             }
           : undefined,
