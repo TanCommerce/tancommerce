@@ -39,3 +39,42 @@ The [integration test](../../packages/core/tests/store-setup-transfer.test.ts)
 covers staff authorization, unknown fields, invalid tax policy, concurrent
 imports, existing settings readers, stale tax changes, unrelated private data
 and restoration. Independent host and released-artifact verification remain open.
+
+## Staff CLI
+
+The `tancommerce` package exposes a `tancommerce` command for the same
+allowlisted store setup operations. Set `TANCOMMERCE_CMS_ORIGIN` to the
+host's HTTPS origin and supply the authenticated CMS staff session cookie
+through the environment as `TANCOMMERCE_CMS_COOKIE`. Loopback HTTP is
+supported for local development. The command does not follow redirects.
+Use a protected environment and do not put session cookies in command
+arguments, shell history, or source control.
+
+```sh
+tancommerce store-setup export store-setup.json
+tancommerce store-setup preview store-setup.json store-setup-preview.json
+tancommerce store-setup apply store-setup.json store-setup-preview.json --confirm
+```
+
+Export and preview create new files with owner-only permissions. Review the
+bundle and the preview's changed field names before applying. A receipt binds
+the bundle and target origin. The CMS checks staff access and the current
+target revision again on apply. If the target changes, create a new preview
+file and review it before retrying. The files contain merchant configuration
+and should be stored and removed according to the host's data policy.
+
+The CLI covers the settings listed above. It does not transfer credentials,
+products, orders, tax-rate tables, shipping zones, webhook subscriptions or
+host authentication and routes. Configure those through their separate
+authorized workflows.
+
+## Verification
+
+The [CLI integration test](../../packages/core/tests/store-setup-cli.test.mjs)
+runs the command against an authenticated local CMS host. It checks export,
+preview, explicit confirmation, changed-bundle rejection, stale-revision
+rejection, staff denial and file permissions. Set
+`TANCOMMERCE_TEST_PACKED_CLI` to the absolute path of an installed
+`tancommerce` executable to run the same scenarios against a packed consumer.
+The local package candidate passed that test on 2026-12-30. A published
+release and an independently configured host remain separate verification gates.
