@@ -4921,3 +4921,26 @@ export const ucpCheckoutSessionCollection = defineCollection({
     { name: "items", label: "Selected items", type: "json", required: true },
   ],
 });
+
+export const marketplacePrivateNoteCollection = defineCollection({
+  name: "marketplace_private_note",
+  label: "Marketplace Private Notes",
+  titleField: "targetId",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Marketplace private notes must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "marketplaceId", label: "Marketplace", type: "text", required: true, index: true },
+    { name: "targetType", label: "Target type", type: "text", required: true, index: true },
+    { name: "targetId", label: "Target", type: "text", required: true, index: true },
+    { name: "state", label: "State", type: "text", required: true, index: true },
+    { name: "at", label: "Created", type: "number", required: true, index: true },
+    { name: "note", label: "Private note", type: "json", required: true },
+  ],
+});

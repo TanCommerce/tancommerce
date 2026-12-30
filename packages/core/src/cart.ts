@@ -28,6 +28,7 @@ import { stripeOrderRefundOps } from "./order-stripe-refund-ops.ts";
 import { providerConnectionOps } from "./provider-connection-ops.ts";
 import { marketplacePolicyOps } from "./marketplace-policy-ops.ts";
 import { marketplaceAuditOps } from "./marketplace-audit.ts";
+import { marketplacePrivateNoteOps } from "./marketplace-private-notes.ts";
 import { offlinePaymentOps } from "./offline-payment-ops.ts";
 import { orderWithdrawalOps } from "./order-withdrawal.ts";
 import { shopperOrderHistoryOps } from "./shopper-order-history-ops.ts";
@@ -62,6 +63,7 @@ export function createCartOps(
     | "itemPricingExtensions"
     | "marketplace"
     | "marketplaceAudit"
+    | "marketplacePrivateNotes"
     | "marketplaceFulfillment"
     | "marketplaceRefund"
     | "paymentException"
@@ -590,6 +592,9 @@ export function createCartOps(
             ? marketplacePolicyOps(options.marketplace.policyManagement)
             : []),
           ...(options.marketplaceAudit ? marketplaceAuditOps(options.marketplaceAudit) : []),
+          ...(options.marketplacePrivateNotes
+            ? marketplacePrivateNoteOps(options.marketplacePrivateNotes)
+            : []),
           ...(options.providerCheckout
             ? providerCheckoutOps(
                 name,

@@ -36,6 +36,7 @@ import {
   marketplacePolicyCollection,
   marketplaceSellerCollection,
   marketplaceAuditCollection,
+  marketplacePrivateNoteCollection,
   marketplaceAuditHoldCollection,
   productStockNotificationCollection,
   orderCollection,
@@ -226,6 +227,13 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
     );
   }
   if (
+    options.marketplacePrivateNotes &&
+    (!marketplacePolicyCollections.has(marketplacePrivateNoteCollection.name) ||
+      !marketplacePolicyCollections.has(marketplaceAuditCollection.name))
+  ) {
+    throw new Error("Marketplace private notes require their private note and audit collections.");
+  }
+  if (
     options.marketplaceAudit &&
     (!marketplacePolicyCollections.has(marketplaceAuditCollection.name) ||
       !marketplacePolicyCollections.has(marketplaceAuditHoldCollection.name))
@@ -280,6 +288,7 @@ export function tancommerce(inputOptions: TanCommerceOptions = {}) {
         itemPricingExtensions: options.itemPricingExtensions,
         marketplace: options.marketplace,
         marketplaceAudit: options.marketplaceAudit,
+        marketplacePrivateNotes: options.marketplacePrivateNotes,
         marketplaceFulfillment: options.marketplaceFulfillment,
         marketplaceRefund: options.marketplaceRefund,
         paymentException: options.paymentException,
@@ -800,6 +809,7 @@ export type {
   OrderWithdrawalConfig,
   MarketplaceCheckoutConfig,
   MarketplaceAuditConfig,
+  MarketplacePrivateNotesConfig,
   MarketplacePolicy,
   MarketplacePolicyManagementConfig,
   MarketplacePolicyValues,
