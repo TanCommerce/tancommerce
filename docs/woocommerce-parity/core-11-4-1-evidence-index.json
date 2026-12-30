@@ -2075,7 +2075,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m03-pos-catalog.md", "m03-pos-quote-cash.md"],
-      "remainingGaps": "Staff catalog search, numeric GTIN lookup and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
+      "remainingGaps": "Staff catalog search, numeric GTIN lookup, virtual non-downloadable product checkout and sale-time visibility checks are locally tested. Device scanning, granular cashier grants, other product types and released-host evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

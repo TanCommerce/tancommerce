@@ -27,8 +27,9 @@ movement are committed with the checkout attempt. A matching retry returns the
 same order; changed input or cash with the same request ID is rejected.
 
 The operations require a CMS staff session with catalog read access and host
-location authorization. Unpublished, hidden, virtual, downloadable and
-unsupported product types are rejected. Shopper-specific coupons require a
+location authorization. Unpublished, hidden, downloadable and
+unsupported product types are rejected. Simple virtual products and virtual
+variations without download files are supported. Shopper-specific coupons require a
 [host-verified shopper identity](./m03-pos-coupon-identity.md). Coupon usage is checked
 under a shared checkout lock. No backordered POS sale is accepted.
 

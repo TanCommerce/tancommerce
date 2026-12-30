@@ -15,7 +15,11 @@ Authorized CMS staff can call the GET operations
 `tancommerceScanPosBarcode` with `barcode`. Search returns bounded results
 and a `hasMore` flag. Scan returns `matched`, `not_found` or `ambiguous`.
 Only published simple and variable products and their published, valid active
-variants are returned. Prices and stock availability are derived on the server.
+variants without effective download files are returned. Virtual products and
+virtual variations are supported. The
+[POS configuration guide](https://woocommerce.com/document/woocommerce-pos-configuration-troubleshooting/)
+lists virtual products as supported and downloadable products as excluded.
+The guide was checked on 2026-12-30. Prices and stock availability are derived on the server.
 The lookup fails if either published collection exceeds 5,000 records.
 
 Run `vp test --maxWorkers=2 packages/core/tests/pos-catalog.test.ts` and the
@@ -26,3 +30,6 @@ This is a catalog lookup only. A lookup result is not permission to sell.
 POS checkout must revalidate visibility, price and stock at the time of sale.
 Device scanning, barcode checksum validation, custom product types, cashier
 capabilities, offline operation and payment integration remain unverified.
+The CMS integration test `pos-virtual-products.test.ts` covers virtual and
+physical variations, cash completion, shared stock and exclusion of downloads
+from search, scan and checkout.
