@@ -185,6 +185,76 @@ it("exports, previews and applies through an authenticated CMS host without leak
     await expect(
       createStoreSetupClient({ origin, cookie: "staff=no" }).shipping.export("source-shop"),
     ).rejects.toThrow("HTTP 403");
+
+    const taxClasses = join(directory, "tax-classes.json");
+    const taxClassReceipt = join(directory, "tax-classes-preview.json");
+    await writeFile(
+      taxClasses,
+      JSON.stringify({
+        formatVersion: 1,
+        classes: [{ name: "Reduced", slug: "reduced", order: 2 }],
+      }),
+    );
+    await run("tax-classes", "preview", taxClasses, taxClassReceipt);
+    await expect(run("tax-classes", "apply", taxClasses, taxClassReceipt)).rejects.toThrow();
+    assert.match(
+      (await run("tax-classes", "apply", taxClasses, taxClassReceipt, "--confirm")).stdout,
+      /Created: 1/,
+    );
+    assert.match(
+      (await run("tax-classes", "apply", taxClasses, taxClassReceipt, "--confirm")).stdout,
+      /Created: 0/,
+    );
+    await run("tax-classes", "export", join(directory, "tax-classes-export.json"));
+
+    const coupon = join(directory, "coupon.json");
+    const couponReceipt = join(directory, "coupon-preview.json");
+    await run("coupon-setup", "export", coupon);
+    const policy = JSON.parse(await readFile(coupon, "utf8"));
+    policy.couponEnabled = false;
+    policy.couponCalculation = "sequential";
+    await writeFile(coupon, JSON.stringify(policy));
+    await run("coupon-setup", "preview", coupon, couponReceipt);
+    const changedPolicy = { ...policy, couponCalculation: "independent" };
+    await writeFile(coupon, JSON.stringify(changedPolicy));
+    await expect(
+      run("coupon-setup", "apply", coupon, couponReceipt, "--confirm"),
+    ).rejects.toThrow();
+    await writeFile(coupon, JSON.stringify(policy));
+    const noStaff = createStoreSetupClient({ origin, cookie: "staff=no" });
+    await expect(noStaff.requestOperation("tancommerceGetCouponSetupBlueprint")).rejects.toThrow(
+      "HTTP 403",
+    );
+    await expect(noStaff.requestOperation("tancommerceExportTaxClasses")).rejects.toThrow(
+      "HTTP 403",
+    );
+    await expect(noStaff.requestOperation("tancommerceExportTaxRates")).rejects.toThrow("HTTP 401");
+    await run("coupon-setup", "apply", coupon, couponReceipt, "--confirm");
+    await expect(
+      run("coupon-setup", "apply", coupon, couponReceipt, "--confirm"),
+    ).rejects.toThrow();
+
+    const rates = join(directory, "rates.csv");
+    const ratesReceipt = join(directory, "rates-preview.json");
+    await writeFile(
+      rates,
+      "Country code,State code,Postcode / ZIP,City,Rate %,Tax name,Priority,Compound,Shipping,Tax class\nUS,CA,*,*,8.25,Reduced,1,0,1,reduced\n",
+    );
+    await run("tax-rates", "preview", rates, ratesReceipt);
+    assert.match(
+      (await run("tax-rates", "apply", rates, ratesReceipt, "--confirm")).stdout,
+      /Created: 1/,
+    );
+    assert.match(
+      (await run("tax-rates", "apply", rates, ratesReceipt, "--confirm")).stdout,
+      /Created: 0/,
+    );
+    await run("tax-rates", "export", join(directory, "rates-export.csv"));
+    await writeFile(rates, "invalid");
+    await expect(
+      run("tax-rates", "preview", rates, join(directory, "invalid-preview.json")),
+    ).rejects.toThrow();
+    await expect(run("tax-rates", "apply", rates, ratesReceipt, "--confirm")).rejects.toThrow();
   } finally {
     await new Promise((resolve) => {
       server.close(resolve);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { z } from "zod";
+import { runSetupPolicyCli } from "./setup-policy-cli.mjs";
 
 const limit = 1_048_576;
 const hash = z.hash("sha256");
@@ -100,7 +101,7 @@ async function readLimited(stream) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-async function readFileJson(path) {
+async function readFileText(path) {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
   try {
     const stat = await file.stat();
@@ -111,7 +112,20 @@ async function readFileJson(path) {
     if (bytes.length > limit) {
       throw new Error("Input exceeds the size limit.");
     }
-    return JSON.parse(bytes.toString("utf8"));
+    return bytes.toString("utf8");
+  } finally {
+    await file.close();
+  }
+}
+
+async function readFileJson(path) {
+  return JSON.parse(await readFileText(path));
+}
+
+async function writeNewText(path, value) {
+  const file = await open(path, "wx", 0o600);
+  try {
+    await file.writeFile(value, "utf8");
   } finally {
     await file.close();
   }
@@ -157,6 +171,7 @@ export function createStoreSetupClient({ origin, cookie, request = fetch }) {
   }
   return {
     origin: base,
+    requestOperation: operation,
     async export() {
       const result = z
         .object({ bundle: bundleSchema, targetRevision: hash })
@@ -239,7 +254,26 @@ export async function runStoreSetupCli(args, env = process.env, output = process
   ) {
     output.write(
       usage +
-        "\nAlso: tancommerce shipping-setup export <namespace> <bundle.json> | preview <bundle.json> <mappings.json> <receipt.json> | apply <bundle.json> <mappings.json> <receipt.json> --confirm.\nSet TANCOMMERCE_CMS_ORIGIN and TANCOMMERCE_CMS_COOKIE for a CMS staff session.\n",
+        "\nAlso: tancommerce shipping-setup export <namespace> <bundle.json> | preview <bundle.json> <mappings.json> <receipt.json> | apply <bundle.json> <mappings.json> <receipt.json> --confirm.\nAlso: tancommerce tax-classes|coupon-setup|tax-rates export|preview|apply (see store setup guide).\nSet TANCOMMERCE_CMS_ORIGIN and TANCOMMERCE_CMS_COOKIE for a CMS staff session.\n",
+    );
+    return;
+  }
+  if (["tax-classes", "coupon-setup", "tax-rates"].includes(args[0])) {
+    const client = createStoreSetupClient({
+      origin: env.TANCOMMERCE_CMS_ORIGIN,
+      cookie: env.TANCOMMERCE_CMS_COOKIE,
+    });
+    await runSetupPolicyCli(
+      args,
+      client,
+      {
+        readFileJson,
+        readFileText,
+        writeNewJson,
+        writeNewText,
+        digest,
+      },
+      output,
     );
     return;
   }
