@@ -9,7 +9,11 @@ import { z } from "zod";
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
 import { loadStorefrontBundle } from "../src/bundle-storefront.server.ts";
-import { bundleCartLine, parseBundleForm } from "../src/bundle-storefront.ts";
+import {
+  bundleCartLine,
+  editableBundleSelection,
+  parseBundleForm,
+} from "../src/bundle-storefront.ts";
 import { ProductBundleAction } from "../src/product-bundle-action.tsx";
 
 const origin = "https://bundle-store.example.test";
@@ -83,6 +87,7 @@ it("renders, adds, resizes and removes a bundle through the storefront", async (
     title: "Gift",
     productId: "gift",
     layout: "tabular",
+    cartEditing: true,
     currency: "USD",
     baseAmount: 0,
     components: [
@@ -132,6 +137,24 @@ it("renders, adds, resizes and removes a bundle through the storefront", async (
     throw new Error("Shopper cookie missing");
   }
   const request = () => new Request(origin, { headers: { cookie } });
+  const cartResponse = await cmsCheckoutRequest(request(), "tancommerceGetCart", {});
+  const cartBody: unknown = await cartResponse.json();
+  const edit = editableBundleSelection(cartBody, "gift", "gift-v");
+  expect(edit?.quantity).toBe(2);
+  expect(editableBundleSelection(cartBody, "other", "gift-v")).toBeNull();
+  if (!edit) {
+    throw new Error("Editable bundle missing");
+  }
+  const editMarkup = renderToStaticMarkup(<ProductBundleAction bundle={bundle} edit={edit} />);
+  expect(editMarkup).toContain("Update bundle in cart");
+  expect(editMarkup).toContain('name="bundleMode" value="edit"');
+  form.set("bundleMode", "edit");
+  form.set("variantId", "gift-v");
+  form.set("quantity", "1");
+  expect((await submit(form, cookie)).status).toBe(303);
+  form.set("quantity", "2");
+  expect((await submit(form, cookie)).status).toBe(303);
+  form.set("bundleMode", "add");
   const quote = async () => {
     const response = await cmsCheckoutRequest(request(), "tancommerceGetCheckoutQuote", {});
     return z

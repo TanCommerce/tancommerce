@@ -39,7 +39,7 @@ export async function loadStorefrontBundle(productId: string): Promise<Storefron
         ...(attributes.length ? { variable: { productId: product.id, attributes } } : null),
       });
     }
-    return { productId, layout: bundle.layout, components };
+    return { productId, layout: bundle.layout, cartEditing: bundle.cartEditing, components };
   } catch {
     return null;
   }
