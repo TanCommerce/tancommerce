@@ -9,6 +9,7 @@ import {
   tagMappings,
 } from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
+import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 import { linkedProductSkus } from "./migration-product-links.mjs";
 import { productSaleSchedule, saleScheduleFields } from "./migration-sale-schedule.mjs";
 import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
@@ -182,6 +183,8 @@ export function planWooProductCsv(snapshot, options = {}) {
     Object.hasOwn(product ?? {}, "cross_sell_ids"),
   );
   const measurements = measurementColumns(snapshot);
+  const includeImages = products.some((product) => Object.hasOwn(product ?? {}, "images"));
+  const mediaMappings = productMediaMappings(snapshot);
   const includeShipping = products.some(
     (product) =>
       Object.hasOwn(product ?? {}, "shipping_class") ||
@@ -197,6 +200,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     ...(includeCategories ? ["Categories"] : []),
     ...(includeTags ? ["Tags"] : []),
     ...(includeShipping ? ["Shipping class"] : []),
+    ...(includeImages ? ["Images"] : []),
     ...(includeUpsells ? ["Upsells"] : []),
     ...(includeCrossSells ? ["Cross-sells"] : []),
     ...(includeSchedule
@@ -388,6 +392,10 @@ export function planWooProductCsv(snapshot, options = {}) {
     ) {
       errors.push("unsupported_text");
     }
+    const images = includeImages ? productMediaCells(product?.images, mediaMappings) : undefined;
+    if (images === null) {
+      errors.push("invalid_or_unmapped_product_media");
+    }
     const upsells = includeUpsells
       ? linkedProductSkus(product?.upsell_ids, product, productsById, idCounts, skuCounts)
       : undefined;
@@ -423,6 +431,7 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
+        (includeImages && key === "images") ||
         (includeUpsells && key === "upsell_ids") ||
         (includeCrossSells && key === "cross_sell_ids") ||
         saleScheduleFields.includes(key) ||
@@ -491,6 +500,9 @@ export function planWooProductCsv(snapshot, options = {}) {
     }
     if (includeShipping) {
       cells.push(shippingClass ?? "");
+    }
+    if (includeImages) {
+      cells.push((images ?? []).join(", "));
     }
     if (includeUpsells) {
       cells.push((upsells ?? []).join(", "));

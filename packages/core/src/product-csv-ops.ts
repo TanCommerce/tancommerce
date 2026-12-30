@@ -1,3 +1,4 @@
+import { productMediaPaths } from "./product-media.ts";
 import { normalizeProductCustoms } from "./product-customs.ts";
 import { loadStoreDimensionUnit, resolveProductDimensions } from "./shipping-dimensions.ts";
 import { CmsError, defineOp } from "@tanstack/cms-core";
@@ -71,6 +72,7 @@ const productSchema = z
     upsells: z.array(z.string()).default([]),
     crossSells: z.array(z.string()).default([]),
     image: z.unknown().optional(),
+    galleryImages: z.array(z.object({ image: z.unknown() })).default([]),
     reviewsEnabled: z.boolean().default(true),
     soldIndividually: z.boolean().default(false),
     costCents: z.number().int().nonnegative().default(0),
@@ -317,12 +319,13 @@ function nonVariantProductRow(input: {
       reason: "No stable product SKU is configured.",
     });
   }
-  if (doc.image) {
+  const images = productMediaPaths(doc.image, doc.galleryImages);
+  if (images === null) {
     omissions.push({
       productId: product.id,
       title: doc.title,
       field: "Images",
-      reason: "Image references require a host media adapter.",
+      reason: "Product media must use distinct public CMS media paths with a primary image.",
     });
   }
   if (doc.brands.length) {
@@ -363,6 +366,7 @@ function nonVariantProductRow(input: {
     ...(isExternal ? { "In stock?": "1", "Backorders allowed?": "0" } : null),
     "Sold individually?": doc.soldIndividually ? "1" : "0",
     "Allow customer reviews?": doc.reviewsEnabled ? "1" : "0",
+    Images: images?.join(", ") ?? "",
     Categories: valuesFor(
       doc.categories,
       new Map([...categories].map(([id]) => [id, taxonomyPath(id, categories)])),
@@ -493,13 +497,17 @@ function productRow(input: {
     throw new TypeError("Variant sale price is not valid for export.");
   }
   const omissions: Array<CsvOmission> = [];
-  if (doc.image) {
+  const images =
+    doc.productType === "simple" ? productMediaPaths(doc.image, doc.galleryImages) : [];
+  if (
+    images === null ||
+    (doc.productType !== "simple" && (doc.image || doc.galleryImages.length))
+  ) {
     omissions.push({
       productId: product.id,
       title: doc.title,
       field: "Images",
-      reason:
-        "Image references are resolved by the host media adapter, so no public image URL was inferred.",
+      reason: "Product media must use distinct public CMS media paths on a simple product.",
     });
   }
   if (doc.brands.length > 0) {
@@ -560,6 +568,7 @@ function productRow(input: {
       "Sale price":
         salePrice === undefined ? "" : formatProductCsvPrice(salePrice, variantDoc.currency),
       "Regular price": formatProductCsvPrice(variantDoc.priceCents, variantDoc.currency),
+      Images: images?.join(", ") ?? "",
       Categories: categoryNames.join(", "),
       Tags: tagNames.join(", "),
       Upsells: upsells,
