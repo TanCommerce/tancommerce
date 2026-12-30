@@ -75,3 +75,17 @@ export function productCategoryCell(categories, mappings) {
   }
   return paths.join(", ");
 }
+
+/** Tags use the same reviewed source identities with a single target name. */
+export function tagMappings(snapshot) {
+  const mappings = snapshot.tagMappings ?? [];
+  if (!Array.isArray(mappings) || mappings.length > 5000) throw new Error("Invalid tag mappings.");
+  return categoryMappings({
+    categoryMappings: mappings.map(({ sourceId, sourceName, sourceSlug, targetName }) => ({
+      sourceId,
+      sourceName,
+      sourceSlug,
+      path: [targetName],
+    })),
+  });
+}

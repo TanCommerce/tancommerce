@@ -70,6 +70,21 @@ missing segments. Ambiguous or unpublished existing paths block preview and
 import. Review the target hierarchy before importing. The product CSV
 reconciliation compares the resulting paths, including names with commas.
 
+Tags use the same source identity check with a single target name. When the
+Woo `tags` field is present, supply an array for every product and add
+`tagMappings` to the snapshot.
+
+```json
+{
+  "tagMappings": [
+    { "sourceId": 21, "sourceName": "Gift", "sourceSlug": "gift", "targetName": "Gift, wrap" }
+  ]
+}
+```
+
+Ambiguous or unpublished existing tags block preview and import. Missing tags
+are created by the CSV importer.
+
 ## Import and evidence
 
 Use the existing authenticated staff product CSV preview in the target store.

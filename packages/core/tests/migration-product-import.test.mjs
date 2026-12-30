@@ -109,6 +109,7 @@ it("imports and reconciles reviewed category paths through CMS staff operations"
     categoryMappings: [
       { sourceId: 17, sourceName: "Mugs", sourceSlug: "mugs", path: ["Home", "Cups, mugs"] },
     ],
+    tagMappings: [{ sourceId: 21, sourceName: "Gift", sourceSlug: "gift", targetName: "Gift, wrap" }],
     products: [
       {
         id: 735,
@@ -133,6 +134,7 @@ it("imports and reconciles reviewed category paths through CMS staff operations"
         reviews_allowed: true,
         menu_order: 0,
         categories: [{ id: 17, name: "Mugs", slug: "mugs" }],
+        tags: [{ id: 21, name: "Gift", slug: "gift" }],
       },
     ],
   };
@@ -199,4 +201,19 @@ it("blocks ambiguous and unpublished target category paths before any write", as
   const storage = await getStorage();
   const products = await storage.queryDocuments({ collections: ["product"], publishedOnly: false });
   expect(products.items.some((item) => item.doc.title === "Safe")).toBe(false);
+});
+
+it("blocks ambiguous and unpublished target tags", async () => {
+  await commitDocument("product_tag", "gift-a", { name: "Gift", slug: "gift-a", published: true });
+  await commitDocument("product_tag", "gift-b", { name: "Gift", slug: "gift-b", published: true });
+  await commitDocument("product_tag", "draft-tag", { name: "Draft tag", slug: "draft-tag", published: false });
+  for (const tag of ["Gift", "Draft tag"]) {
+    const csv = "Type,SKU,Name,Published,Regular price,TanCommerce currency,Tags\nsimple,SAFE-TAG,Safe,1,10.00,USD," + tag;
+    for (const name of ["tancommercePreviewProductsCsvImport", "tancommerceImportProductsCsv"]) {
+      const response = await op(name, { token: staff, method: "POST", input: { csv } });
+      expect(await response.json()).toMatchObject({
+        result: { status: "invalid", errors: [{ field: "Tags" }] },
+      });
+    }
+  }
 });

@@ -208,6 +208,14 @@ async function checkImport(
     const key = categoryKey(parent, termName(category));
     categoriesByKey.set(key, [...(categoriesByKey.get(key) ?? []), category]);
   }
+  const tagRows = parsed.rows.some((row) => row.tags?.length)
+    ? await readAll(storage, productTagCollection.name)
+    : [];
+  const tagsByName = new Map<string, Array<Document>>();
+  for (const tag of tagRows) {
+    const key = termName(tag).toLocaleLowerCase();
+    tagsByName.set(key, [...(tagsByName.get(key) ?? []), tag]);
+  }
   const products = new Map(productRows.map((row) => [row.id, row]));
   const productIdsBySlug = new Map<string, Set<string>>();
   for (const product of productRows) {
@@ -243,6 +251,12 @@ async function checkImport(
   const nonVariantMatches = new Map<string, Document>();
 
   for (const row of parsed.rows) {
+    for (const name of row.tags ?? []) {
+      const matches = tagsByName.get(name.toLocaleLowerCase()) ?? [];
+      if (matches.length > 1 || (matches[0] && !matches[0].published)) {
+        errors.push(issue(row.row, "Tags", "A tag is ambiguous or unpublished."));
+      }
+    }
     for (const path of row.categories ?? []) {
       let parent: string | undefined;
       for (const name of path) {

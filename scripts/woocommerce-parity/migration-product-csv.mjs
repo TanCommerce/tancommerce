@@ -2,7 +2,7 @@ import { safeExternalUrl } from "../../packages/core/src/external-product.ts";
 import { wooProductCustoms } from "../../packages/core/src/product-customs.ts";
 import { encodeWooCsvDescription } from "../../packages/core/src/product-csv.ts";
 import { readFile } from "node:fs/promises";
-import { categoryMappings, productCategoryCell } from "./migration-category-mapping.mjs";
+import { categoryMappings, productCategoryCell, tagMappings } from "./migration-taxonomy-mapping.mjs";
 import { pathToFileURL } from "node:url";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
@@ -165,8 +165,14 @@ export function planWooProductCsv(snapshot, options = {}) {
     };
   }
   const includeCategories = products.some((product) => Object.hasOwn(product ?? {}, "categories"));
+  const includeTags = products.some((product) => Object.hasOwn(product ?? {}, "tags"));
   const mappings = categoryMappings(snapshot);
-  const outputHeaders = includeCategories ? [...headers, "Categories"] : headers;
+  const tags = tagMappings(snapshot);
+  const outputHeaders = [
+    ...headers,
+    ...(includeCategories ? ["Categories"] : []),
+    ...(includeTags ? ["Tags"] : []),
+  ];
   const idCounts = new Map();
   const skuCounts = new Map();
   const slugCounts = new Map();
@@ -355,9 +361,12 @@ export function planWooProductCsv(snapshot, options = {}) {
     if (includeCategories && categoryCell === null) {
       errors.push("unmapped_or_invalid_categories");
     }
+    const tagCell = includeTags ? productCategoryCell(product?.tags, tags) : undefined;
+    if (includeTags && tagCell === null) errors.push("unmapped_or_invalid_tags");
     for (const [key, value] of Object.entries(product ?? {})) {
       if (
         (key === "categories" && includeCategories) ||
+        (key === "tags" && includeTags) ||
         mapped.has(key) ||
         readOnly.has(key) ||
         /^date_(created|modified)(?:_gmt)?$/.test(key)
