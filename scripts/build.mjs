@@ -44,6 +44,7 @@ if (process.argv[2] === "--ready") {
       "scripts/woocommerce-parity/reconcile-historical-payments.test.mjs",
       "scripts/woocommerce-parity/migration-variable-catalog.test.mjs",
       "scripts/woocommerce-parity/migration-variable-csv.test.mjs",
+      "scripts/woocommerce-parity/migration-addon-csv.test.mjs",
       "scripts/woocommerce-parity/reconcile-variable-catalog.test.mjs",
       "scripts/woocommerce-parity/migration-tax-csv.test.mjs",
       "scripts/woocommerce-parity/migration-tax-classes.test.mjs",
