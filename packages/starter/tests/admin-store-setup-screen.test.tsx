@@ -51,7 +51,7 @@ it("exposes supported settings, records host-owned gaps, and lets an agent open 
     ["Manage tax rates", "/admin/tax-rates"],
     ["Configure offline payments", "/admin/offline-payments"],
     ["Check payment provider connections", "/admin/payment-providers"],
-    ["Configure checkout privacy notice", "/admin/checkout-privacy"],
+    ["Configure privacy notices", "/admin/checkout-privacy"],
     ["Configure guest checkout", "/admin/guest-checkout"],
     ["Configure email identity", "/admin/mail-identity"],
     ["Configure selling countries", "/admin/selling-countries"],

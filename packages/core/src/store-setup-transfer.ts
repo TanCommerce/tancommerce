@@ -30,6 +30,11 @@ import { z } from "zod";
 import type { StorageAdapter } from "@tanstack/cms-core/server";
 import { putTransactionalDocument } from "./transactional-document.ts";
 import {
+  registrationPrivacyNoticeFromRecord,
+  registrationPrivacyNoticeSchema,
+  REGISTRATION_PRIVACY_NOTICE_ID,
+} from "./registration-privacy-notice.ts";
+import {
   checkoutPrivacyNoticeFromRecord,
   checkoutPrivacyNoticeSchema,
   CHECKOUT_PRIVACY_NOTICE_ID,
@@ -97,6 +102,7 @@ export const storeSetupSettingsSchema = z.strictObject({
   guestCheckoutEnabled: z.boolean(),
   requirePaymentSelection: z.boolean(),
   checkoutPrivacyNotice: checkoutPrivacyNoticeSchema,
+  registrationPrivacyNotice: registrationPrivacyNoticeSchema.default(""),
   weekStartsOn: storeWeekStartsOnSchema,
   timeZone: storeTimeZoneSchema,
   weightUnit: storeWeightUnitSchema,
@@ -167,6 +173,13 @@ const descriptors: ReadonlyArray<Descriptor> = [
     key: "checkout_privacy_notice",
     read: (r) => checkoutPrivacyNoticeFromRecord(r).notice,
     encode: (s) => s.checkoutPrivacyNotice,
+  },
+  {
+    field: "registrationPrivacyNotice",
+    id: REGISTRATION_PRIVACY_NOTICE_ID,
+    key: "registration_privacy_notice",
+    read: (r) => registrationPrivacyNoticeFromRecord(r).notice,
+    encode: (s) => s.registrationPrivacyNotice,
   },
   {
     field: "weekStartsOn",
