@@ -47,6 +47,11 @@ export function planHistoricalTaxedFeeRefundedOrders(input) {
   return planRefundedOrders(input, "taxed_fees");
 }
 
+/** Plan one amount-only refund with positive untaxed historical fees. */
+export function planHistoricalUntaxedFeeRefundedOrders(input) {
+  return planRefundedOrders(input, "untaxed_fees");
+}
+
 function planRefundedOrders(input, adjustment) {
   const { source, refundObservations } = input ?? {};
   if (
@@ -136,16 +141,16 @@ function planRefundedOrders(input, adjustment) {
       !Number.isSafeInteger(total) ||
       observation.amount > total ||
       order.status !== (observation.amount === total ? "refunded" : "processing") ||
-      (adjustment === "taxed_fees"
+      (["taxed_fees", "untaxed_fees"].includes(adjustment)
         ? !Array.isArray(order.fee_lines) || !order.fee_lines.length
         : false) ||
-      (adjustment === "taxed_fees"
+      (["taxed_fees", "untaxed_fees"].includes(adjustment)
         ? false
         : ["shipping", "shipping_adjusted"].includes(adjustment)
           ? !Number.isSafeInteger(minorUnits(order.shipping_total, 2)) ||
             minorUnits(order.shipping_total, 2) <= 0
           : minorUnits(order.shipping_total, 2) !== 0) ||
-      (adjustment === "taxed_fees"
+      (["taxed_fees", "untaxed_fees"].includes(adjustment)
         ? false
         : ["adjusted", "shipping_adjusted"].includes(adjustment)
           ? !["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) > 0)
@@ -165,7 +170,8 @@ function planRefundedOrders(input, adjustment) {
   const paid = planHistoricalPaidOrders({ ...input, source: { ...source, orders } });
   if (
     !paid.request ||
-    (adjustment === "taxed_fees" && paid.request.orders.some((order) => !order.taxedFees))
+    (adjustment === "taxed_fees" && paid.request.orders.some((order) => !order.taxedFees)) ||
+    (adjustment === "untaxed_fees" && paid.request.orders.some((order) => !order.fees))
   ) {
     throw new Error("Unsupported historical paid order.");
   }
