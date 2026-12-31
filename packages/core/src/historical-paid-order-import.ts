@@ -16,7 +16,12 @@ import {
   buildHistoricalTaxBreakdown,
   historicalShippingTaxSchema,
 } from "./historical-order-tax.ts";
-import { historicalFeesSchema, historicalFeeSnapshot } from "./historical-order-fees.ts";
+import {
+  historicalFeesSchema,
+  historicalFeeSnapshot,
+  historicalTaxedFeesSchema,
+  historicalTaxedFeeSnapshot,
+} from "./historical-order-fees.ts";
 import { buildHistoricalDiscount } from "./historical-order-discount.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 
@@ -118,16 +123,24 @@ const orderSchema = z.strictObject({
   discount: discountSchema.optional(),
   refund: historicalRefundSchema.optional(),
   fees: historicalFeesSchema.optional(),
+  taxedFees: historicalTaxedFeesSchema.optional(),
 });
 const inputSchema = z
   .strictObject({
     sourceKey: key,
     orders: z
       .array(
-        orderSchema.refine(
-          (order) => !order.fees || !(order.tax || order.discount || order.refund),
-          "Historical fees cannot be combined with tax, discounts or refunds.",
-        ),
+        orderSchema
+          .refine(
+            (order) => !order.fees || !(order.tax || order.discount || order.refund),
+            "Historical fees cannot be combined with tax, discounts or refunds.",
+          )
+          .refine(
+            (order) =>
+              !order.taxedFees ||
+              !(order.fees || order.shipping || order.tax || order.discount || order.refund),
+            "Taxed fees cannot be combined with other adjustments or refunds.",
+          ),
       )
       .min(1)
       .max(100),
@@ -159,6 +172,7 @@ function historicalRefundRequestId(value: unknown) {
 /** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   if (
+    !config.authorizePaidTaxedFeesMigration &&
     !config.authorizePaidShippingFeesMigration &&
     !config.authorizePaidFeesMigration &&
     !config.authorizePaidMigration &&
@@ -256,59 +270,64 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             ) {
               throw new CmsError("Historical refund is inconsistent or adjusted.", "CONFLICT");
             }
-            const allowed = order.fees
-              ? order.shipping
-                ? await config.authorizePaidShippingFeesMigration?.({
-                    ...grant,
-                    fees: order.fees,
-                    shipping: order.shipping,
-                  })
-                : await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
-              : order.shipping && (order.tax || order.discount)
-                ? await config.authorizePaidShippingAdjustedMigration?.({
-                    ...grant,
-                    shipping: order.shipping,
-                    ...(order.tax ? { tax: order.tax } : null),
-                    ...(order.discount ? { discount: order.discount } : null),
-                    ...(order.refund ? { refund: order.refund } : null),
-                  })
-                : order.refund
-                  ? order.tax || order.discount
-                    ? await config.authorizePaidAdjustedRefundMigration?.({
-                        ...grant,
-                        refund: order.refund,
-                        ...(order.tax ? { tax: order.tax } : null),
-                        ...(order.discount ? { discount: order.discount } : null),
-                      })
-                    : order.shipping
-                      ? await config.authorizePaidShippingRefundMigration?.({
+            const allowed = order.taxedFees
+              ? await config.authorizePaidTaxedFeesMigration?.({
+                  ...grant,
+                  taxedFees: order.taxedFees,
+                })
+              : order.fees
+                ? order.shipping
+                  ? await config.authorizePaidShippingFeesMigration?.({
+                      ...grant,
+                      fees: order.fees,
+                      shipping: order.shipping,
+                    })
+                  : await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
+                : order.shipping && (order.tax || order.discount)
+                  ? await config.authorizePaidShippingAdjustedMigration?.({
+                      ...grant,
+                      shipping: order.shipping,
+                      ...(order.tax ? { tax: order.tax } : null),
+                      ...(order.discount ? { discount: order.discount } : null),
+                      ...(order.refund ? { refund: order.refund } : null),
+                    })
+                  : order.refund
+                    ? order.tax || order.discount
+                      ? await config.authorizePaidAdjustedRefundMigration?.({
                           ...grant,
                           refund: order.refund,
-                          shipping: order.shipping,
+                          ...(order.tax ? { tax: order.tax } : null),
+                          ...(order.discount ? { discount: order.discount } : null),
                         })
-                      : await config.authorizePaidRefundMigration?.({
-                          ...grant,
-                          refund: order.refund,
-                        })
-                  : order.discount && order.tax
-                    ? await config.authorizePaidDiscountTaxMigration?.({
-                        ...grant,
-                        discount: order.discount,
-                        tax: order.tax,
-                      })
-                    : order.discount
-                      ? await config.authorizePaidDiscountMigration?.({
+                      : order.shipping
+                        ? await config.authorizePaidShippingRefundMigration?.({
+                            ...grant,
+                            refund: order.refund,
+                            shipping: order.shipping,
+                          })
+                        : await config.authorizePaidRefundMigration?.({
+                            ...grant,
+                            refund: order.refund,
+                          })
+                    : order.discount && order.tax
+                      ? await config.authorizePaidDiscountTaxMigration?.({
                           ...grant,
                           discount: order.discount,
+                          tax: order.tax,
                         })
-                      : order.tax
-                        ? await config.authorizePaidTaxMigration?.({ ...grant, tax: order.tax })
-                        : order.shipping
-                          ? await config.authorizePaidShippingMigration?.({
-                              ...grant,
-                              shipping: order.shipping,
-                            })
-                          : await config.authorizePaidMigration?.(grant);
+                      : order.discount
+                        ? await config.authorizePaidDiscountMigration?.({
+                            ...grant,
+                            discount: order.discount,
+                          })
+                        : order.tax
+                          ? await config.authorizePaidTaxMigration?.({ ...grant, tax: order.tax })
+                          : order.shipping
+                            ? await config.authorizePaidShippingMigration?.({
+                                ...grant,
+                                shipping: order.shipping,
+                              })
+                            : await config.authorizePaidMigration?.(grant);
             if (allowed !== true) {
               throw new CmsError("Historical paid order is not authorized.", "FORBIDDEN");
             }
@@ -379,8 +398,13 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                 )
               : undefined;
             const feeSnapshot = order.fees ? historicalFeeSnapshot(order.fees) : undefined;
+            const taxedFeeSnapshot = order.taxedFees
+              ? historicalTaxedFeeSnapshot(items, order.taxedFees)
+              : undefined;
             total +=
               (feeSnapshot?.total ?? 0n) +
+              (taxedFeeSnapshot?.net ?? 0n) +
+              (taxedFeeSnapshot?.tax ?? 0n) +
               BigInt(order.shipping?.amount ?? 0) +
               BigInt(taxBreakdown?.taxAmount ?? 0) -
               discountAmount;
@@ -430,8 +454,11 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                 adjustments: {
                   shipping: order.shipping?.amount ?? 0,
                   discount: Number(discountAmount),
-                  tax: taxBreakdown?.taxAmount ?? 0,
+                  tax: Number(taxedFeeSnapshot?.tax ?? BigInt(taxBreakdown?.taxAmount ?? 0)),
                   ...(feeSnapshot ? { fees: feeSnapshot.fees } : null),
+                  ...(taxedFeeSnapshot
+                    ? { fees: taxedFeeSnapshot.fees, taxBreakdown: taxedFeeSnapshot.taxBreakdown }
+                    : null),
                   ...(taxBreakdown ? { taxBreakdown } : null),
                 },
                 payableAmount: Number(total),

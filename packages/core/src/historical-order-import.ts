@@ -18,7 +18,12 @@ import {
   historicalShippingTaxSchema,
 } from "./historical-order-tax.ts";
 import { buildHistoricalDiscount } from "./historical-order-discount.ts";
-import { historicalFeesSchema, historicalFeeSnapshot } from "./historical-order-fees.ts";
+import {
+  historicalFeesSchema,
+  historicalFeeSnapshot,
+  historicalTaxedFeesSchema,
+  historicalTaxedFeeSnapshot,
+} from "./historical-order-fees.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 
 const key = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/);
@@ -99,6 +104,12 @@ const accountInput = batch(orderSchema.extend({ account: accountSchema })).refin
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const taxedFeesInput = batch(
+  orderSchema.extend({ account: accountSchema.nullable(), taxedFees: historicalTaxedFeesSchema }),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 const feesInput = batch(
   orderSchema.extend({
     account: accountSchema.nullable(),
@@ -155,6 +166,7 @@ const shippingAdjustedInput = batch(
 );
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
+  taxedFees?: z.infer<typeof historicalTaxedFeesSchema>;
   fees?: z.infer<typeof historicalFeesSchema>;
   shipping?: z.infer<typeof shippingSchema>;
   tax?: z.infer<typeof shippingTaxSchema>;
@@ -174,6 +186,7 @@ async function importOrders(
       shipping: z.infer<typeof shippingSchema> | null;
       tax: z.infer<typeof shippingTaxSchema> | null;
       discount: z.infer<typeof discountSchema> | null;
+      taxedFees: z.infer<typeof historicalTaxedFeesSchema> | null;
       fees: z.infer<typeof historicalFeesSchema> | null;
       placedAt: string;
       currency: string;
@@ -232,6 +245,7 @@ async function importOrders(
           shipping: order.shipping ?? null,
           tax: order.tax ?? null,
           discount: order.discount ?? null,
+          taxedFees: order.taxedFees ?? null,
           fees: order.fees ?? null,
           placedAt: order.placedAt,
           currency: order.currency,
@@ -269,13 +283,17 @@ async function importOrders(
             order.tax.shipping ? order.shipping?.amount : 0,
           )
         : undefined;
-      const taxAmount = BigInt(taxBreakdown?.taxAmount ?? 0);
+      const taxedFeeSnapshot = order.taxedFees
+        ? historicalTaxedFeeSnapshot(items, order.taxedFees)
+        : undefined;
+      const taxAmount = BigInt(taxBreakdown?.taxAmount ?? 0) + (taxedFeeSnapshot?.tax ?? 0n);
       const feeSnapshot = order.fees ? historicalFeeSnapshot(order.fees) : undefined;
       total +=
         BigInt(order.shipping?.amount ?? 0) +
         taxAmount -
         discountAmount +
-        (feeSnapshot?.total ?? 0n);
+        (feeSnapshot?.total ?? 0n) +
+        (taxedFeeSnapshot?.net ?? 0n);
       if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
         throw new CmsError("Historical order total exceeds supported bounds.", "CONFLICT");
       }
@@ -312,6 +330,9 @@ async function importOrders(
             discount: Number(discountAmount),
             tax: Number(taxAmount),
             ...(feeSnapshot ? { fees: feeSnapshot.fees } : null),
+            ...(taxedFeeSnapshot
+              ? { fees: taxedFeeSnapshot.fees, taxBreakdown: taxedFeeSnapshot.taxBreakdown }
+              : null),
             ...(taxBreakdown ? { taxBreakdown } : null),
           },
           payableAmount: Number(total),
@@ -379,6 +400,7 @@ async function importOrders(
 
 /** Import unpaid orders only after the host grants source, catalog and account access. */
 export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  const taxedFeesAuthorize = config.authorizeTaxedFeesMigration;
   const shippingFeesAuthorize = config.authorizeShippingFeesMigration;
   const feesAuthorize = config.authorizeFeesMigration;
   const guestAuthorize = config.authorizeMigration;
@@ -389,6 +411,28 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
   const shippingAdjustedAuthorize = config.authorizeShippingAdjustedMigration;
   return [
+    ...(taxedFeesAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalTaxedFeeOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Import authorized unpaid orders with exclusive historical fee tax allocations.",
+            input: taxedFeesInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) =>
+                  grant.taxedFees
+                    ? taxedFeesAuthorize({ ...grant, taxedFees: grant.taxedFees })
+                    : false,
+                storeId,
+              ),
+          }),
+        ]
+      : []),
     ...(feesAuthorize || shippingFeesAuthorize
       ? [
           defineOp({
