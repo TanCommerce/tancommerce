@@ -125,6 +125,19 @@ const discountTaxInput = batch(
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const shippingAdjustedInput = batch(
+  orderSchema
+    .extend({
+      account: accountSchema.nullable(),
+      shipping: shippingSchema,
+      discount: discountSchema.optional(),
+      tax: taxSchema.optional(),
+    })
+    .refine((order) => Boolean(order.discount || order.tax), "A coupon or tax is required."),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
   shipping?: z.infer<typeof shippingSchema>;
@@ -335,7 +348,38 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const taxAuthorize = config.authorizeTaxMigration;
   const discountAuthorize = config.authorizeDiscountMigration;
   const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
+  const shippingAdjustedAuthorize = config.authorizeShippingAdjustedMigration;
   return [
+    ...(shippingAdjustedAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalShippingAdjustedOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Import authorized unpaid orders with untaxed shipping and a coupon or line tax.",
+            input: shippingAdjustedInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.shipping || (!grant.discount && !grant.tax)) {
+                    return false;
+                  }
+                  const { shipping, discount, tax, ...base } = grant;
+                  return shippingAdjustedAuthorize({
+                    ...base,
+                    shipping,
+                    ...(discount ? { discount } : null),
+                    ...(tax ? { tax } : null),
+                  });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
     ...(guestAuthorize
       ? [
           defineOp({

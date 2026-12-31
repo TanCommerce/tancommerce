@@ -404,6 +404,105 @@ it("paginates checkout and migrated account orders without omissions", async () 
 
 const run = (body: object, token = staff) =>
   op("tancommerceImportHistoricalShippingOrders", { token, method: "POST", input: body });
+const invokeAdjusted = (body: object, token = staff) =>
+  op("tancommerceImportHistoricalShippingAdjustedOrders", { token, method: "POST", input: body });
+
+it.each(["tax", "discount", "discountTax"] as const)(
+  "imports unpaid shipping with separately authorized %s",
+  async (kind) => {
+    const shipping = {
+      methodId: "flat_rate",
+      methodTitle: "Standard",
+      instanceId: "3",
+      amount: 500,
+    };
+    const discount =
+      kind === "tax"
+        ? undefined
+        : {
+            code: "SAVE10",
+            discountType: "percent",
+            ruleRevision: 3,
+            lineDiscounts: [{ variantId: "sand", amount: 240 }],
+          };
+    const tax =
+      kind === "discount"
+        ? undefined
+        : {
+            lines: [
+              {
+                variantId: "sand",
+                taxClass: "",
+                taxes: [{ rateId: "rate-1", amount: discount ? 216 : 240 }],
+              },
+            ],
+          };
+    const account = {
+      sourceCustomerId: 7,
+      targetCustomerId: "customer-7",
+      shopperOwner: "shopper:first",
+    };
+    const input = {
+      ...fixture(),
+      orders: [
+        {
+          ...fixture().orders[0],
+          account,
+          shipping,
+          ...(discount ? { discount } : null),
+          ...(tax ? { tax } : null),
+        },
+      ],
+    };
+    expect((await invokeAdjusted(input, viewer)).status).toBe(403);
+    expect(
+      (
+        await invokeAdjusted({
+          ...input,
+          orders: [{ ...input.orders[0], shipping: { ...shipping, amount: 501 } }],
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (await invokeAdjusted({ ...input, orders: [{ ...fixture().orders[0], shipping }] })).status,
+    ).toBe(400);
+    const preview = await invokeAdjusted(input);
+    expect(preview.status, await preview.clone().text()).toBe(200);
+    const id = resultSchema.parse(await preview.json()).result.mappings[0].orderId;
+    const storage = await getStorage();
+    const stock = await storage.getDocument("product_variant", "sand");
+    expect(await storage.getDocument("order", id)).toBeNull();
+    const applied = await invokeAdjusted({ ...input, apply: true });
+    expect(applied.status, await applied.clone().text()).toBe(200);
+    const total = 2900 - (discount ? 240 : 0) + (tax ? (discount ? 216 : 240) : 0);
+    expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+      amount: total,
+      historicalShipping: shipping,
+      status: "pending",
+      paymentStatus: "unpaid",
+      fulfillmentStatus: "exception",
+      pricingSnapshot: {
+        payableAmount: total,
+        adjustments: {
+          shipping: 500,
+          discount: discount ? 240 : 0,
+          tax: tax ? (discount ? 216 : 240) : 0,
+        },
+      },
+    });
+    expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+    expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
+    expect((await invokeAdjusted({ ...input, apply: true })).status).toBe(200);
+    expect(
+      (
+        await op("tancommerceGetMyOrder", {
+          token: (await import("./checkout-fixture.ts")).owner,
+          input: { orderId: id },
+        })
+      ).status,
+    ).toBe(200);
+  },
+);
 
 it("imports only explicitly authorized untaxed historical shipping and verifies its financial evidence", async () => {
   const shipping = { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 };
