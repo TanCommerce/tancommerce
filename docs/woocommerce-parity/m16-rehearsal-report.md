@@ -57,7 +57,7 @@ independently reviewed mapping and source export. Supply the following fields.
   `targets.payments` contains [payment observations](./m16-order-payment-reconciliation.md).
 - For adjusted orders, supply `orderFinancialEvidence` as the array of
   authorized [financial evidence](./m16-order-financial-reconciliation.md)
-  responses. The coordinator verifies all source orders against it before
+  responses. The coordinator verifies ordinary source orders against it before
   planning adjusted orders. Payment and ownership checks remain required.
 - For supported historical refunded orders,
   supply `historicalRefunds` with the `sourceKey`, payment observations,
@@ -72,6 +72,9 @@ independently reviewed mapping and source export. Supply the following fields.
   to ordinary orders only. The coordinator compares line items,
   capture evidence, refund evidence, ledger method, amount and timestamp,
   and the independently observed ownership binding.
+  Different supported historical adjustment shapes can share one rehearsal.
+  Their evidence is grouped and checked for duplicate payment and refund
+  references across groups.
 - Refund mappings must identify the same target order as `mappings.orders` for
   each source order. Duplicate order identities and mismatched bindings block
   the refund check even if amounts happen to match.
