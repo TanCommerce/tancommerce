@@ -14,7 +14,9 @@ with the [tax](./m16-historical-tax-orders.md) and/or
 [coupon](./m16-historical-discount-orders.md) mappings. The
 [combined tax and coupon](./m16-historical-discount-tax-orders.md) rules also
 apply. Shipping, fees, inclusive or compound tax, itemized refunds and multiple
-refunds remain unsupported.
+refunds remain unsupported by this planner. See
+[shipping adjustments](./m16-historical-shipping-adjustments.md) for the
+separately authorized untaxed shipping combination.
 
 Configure `orderAdministration.authorizePaidAdjustedRefundMigration`. The host
 must independently verify the source, catalog, account binding, capture,

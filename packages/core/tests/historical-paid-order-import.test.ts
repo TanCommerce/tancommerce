@@ -500,6 +500,33 @@ it("imports captured shipping and line tax only after combined authorization", a
       historicalShipping: { amount: 500 },
       pricingSnapshot: { adjustments: { shipping: 500, tax: 240 }, payableAmount: 3140 },
     });
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    const comparison = join(directory, "comparison.json");
+    writeFileSync(
+      comparison,
+      JSON.stringify({
+        manifest,
+        mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+        targets: [target],
+      }),
+    );
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-historical-payments.mjs",
+        import.meta.url,
+      ),
+    );
+    const report = z
+      .object({ matches: z.boolean(), matched: z.number() })
+      .parse(
+        JSON.parse(execFileSync(process.execPath, [reconcile, comparison], { encoding: "utf8" })),
+      );
+    expect(report).toMatchObject({ matches: true, matched: 1 });
     const altered = z
       .object({
         orders: z.array(z.object({ shipping: z.object({ amount: z.number() }).loose() }).loose()),
