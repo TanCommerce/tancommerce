@@ -716,6 +716,42 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeShippingAdjustedMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            account,
+            shipping,
+            discount,
+            tax,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            (!account ||
+              (account.sourceCustomerId === 7 &&
+                account.targetCustomerId === "customer-7" &&
+                account.shopperOwner === "shopper:first")) &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            shipping.methodId === "flat_rate" &&
+            shipping.methodTitle === "Standard" &&
+            shipping.instanceId === "3" &&
+            shipping.amount === 500 &&
+            Boolean(discount || tax) &&
+            (!discount ||
+              (discount.code === "SAVE10" &&
+                discount.discountType === "percent" &&
+                discount.ruleRevision === 3 &&
+                discount.lineDiscounts.length === 1 &&
+                discount.lineDiscounts[0].variantId === "sand" &&
+                discount.lineDiscounts[0].amount === 240)) &&
+            (!tax ||
+              (tax.lines.length === 1 &&
+                tax.lines[0].variantId === "sand" &&
+                tax.lines[0].taxClass === "" &&
+                tax.lines[0].taxes.length === 1 &&
+                tax.lines[0].taxes[0].rateId === "rate-1" &&
+                tax.lines[0].taxes[0].amount === (discount ? 216 : 240))),
           authorizeShippingMigration: async ({
             session,
             sourceKey,

@@ -31,3 +31,21 @@ Fulfillment remains blocked. Taxed shipping, multiple shipping charges, inclusiv
 or compound tax, itemized refunds and multiple refunds remain unsupported.
 These comparisons do not authorize cutover. Protect manifests and outputs as
 private merchant data.
+
+## Unpaid orders
+
+The same planner supports pending unpaid orders when the source has no payment
+or refund evidence. Run the shipping adjustment planner directly against that
+manifest.
+
+```sh
+node scripts/woocommerce-parity/migration-historical-shipping-adjusted-orders.mjs /protected/manifest.json
+```
+
+Configure `orderAdministration.authorizeShippingAdjustedMigration` and submit
+the preview to `tancommerceImportHistoricalShippingAdjustedOrders`. The host
+must verify shipping, the coupon rule and tax allocations, and any account
+binding in the supplied transaction. The operation requires its own grant and
+leaves orders unpaid and fulfillment blocked. Use authorized migration evidence
+and the [financial comparison](./m16-order-financial-reconciliation.md) to
+verify the result. No checkout or inventory reservation is created.

@@ -1202,6 +1202,26 @@ export type OrderAdministrationConfig = {
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
     shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
   }) => boolean | Promise<boolean>;
+  /** Verify untaxed shipping and the historical coupon or exclusive line tax together. */
+  authorizeShippingAdjustedMigration?: (input: {
+    session: CmsSession;
+    request: Request;
+    transaction: StorageOps;
+    sourceKey: string;
+    sourceOrderId: number;
+    orderId: string;
+    variantIds: Array<string>;
+    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+    shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    discount?: HistoricalPaidDiscount;
+    tax?: {
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+    };
+  }) => boolean | Promise<boolean>;
   /** Verify source tax allocations and target rate identities before historical import. */
   authorizeTaxMigration?: (input: {
     session: CmsSession;
