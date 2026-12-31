@@ -45,6 +45,7 @@
     "woo-addon-import:verify-host": "node scripts/verify-woo-addon-import-host.mjs",
     "review-moderation:verify-host": "node scripts/verify-review-moderation-host.mjs",
     "bulk-order-details:verify-host": "node scripts/verify-bulk-order-details-host.mjs",
+    "privacy-retention:verify-host": "node scripts/verify-privacy-retention-host.mjs",
     "order-retention:verify-host": "node scripts/verify-order-retention-host.mjs",
     "checkout-privacy:verify-host": "node scripts/verify-checkout-privacy-notice-host.mjs",
     "product-tax:verify-host": "node scripts/verify-product-tax-assignment-host.mjs",
