@@ -30,7 +30,9 @@ independently reviewed mapping and source export. Supply the following fields.
   [order](./m16-order-reconciliation.md) and
   [refund](./m16-refund-reconciliation.md) mapping formats.
 - `targets.products` is an array of complete authenticated simple-product
-  export responses with non-overlapping selections. `targets.taxRates` is the
+  export responses with non-overlapping selections. Use the staff export's
+  `skus` selection for source products, excluding unrelated host products
+  and variable parents. Keep the full response for each selection. `targets.taxRates` is the
   authenticated tax export response, or null when the source has no rates.
 - `targets.catalogBindings` records independently observed `productId`,
   `targetVariantId`, `sku`, `observedAt` and `evidenceRef` for each
@@ -70,6 +72,10 @@ identify separately retained evidence and must contain no credentials.
 The [executable fixture](../../scripts/woocommerce-parity/migration-rehearsal.test.mjs)
 shows the full shape. The [CMS restore test](../../packages/core/tests/migration-catalog-tax-restore.test.ts)
 runs the coordinator against actual restored product and tax exports.
+The [mixed catalog test](../../packages/core/tests/variable-catalog-import.test.ts)
+imports both product types, exports the selected simple product through the
+staff operation, and reads CMS documents to verify links in both directions.
+It also checks that duplicate export bindings block the rehearsal.
 
 ## Limits
 
