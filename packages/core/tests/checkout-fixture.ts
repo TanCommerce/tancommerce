@@ -716,6 +716,52 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeFeesMigration: async ({
+            session,
+            sourceKey,
+            variantIds,
+            account,
+            fees,
+            items,
+            placedAt,
+            currency,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            variantIds.length === 1 &&
+            variantIds[0] === "sand" &&
+            items.length === 1 &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            fees.length === 1 &&
+            fees[0].id === "42" &&
+            fees[0].name === "Handling" &&
+            fees[0].amount === 300,
+          authorizePaidFeesMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            payment,
+            fees,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            fees.length === 1 &&
+            fees[0].id === "42" &&
+            fees[0].name === "Handling" &&
+            fees[0].amount === 300,
           authorizeShippingAdjustedMigration: async ({
             session,
             sourceKey,

@@ -1385,3 +1385,44 @@ it.each(["tax", "discount", "discountTax"] as const)(
   "imports and reconciles a full historical shipping refund with %s",
   (adjustment) => verifyHistoricalRefund(true, true, adjustment),
 );
+
+it("imports independently authorized captured untaxed fees and rejects mixed adjustments", async () => {
+  const body = input();
+  const order = {
+    ...body.orders[0],
+    fees: [{ id: "42", name: "Handling", amount: 300 }],
+    payment: { ...body.orders[0].payment, capturedAmount: 2700 },
+  };
+  const request = { ...body, orders: [order], apply: true };
+  expect((await invoke(request, viewer)).status).toBe(403);
+  expect(
+    (
+      await invoke({
+        ...request,
+        orders: [{ ...order, fees: [{ id: "42", name: "Handling", amount: 301 }] }],
+      })
+    ).status,
+  ).toBe(403);
+  expect((await invoke({ ...request, orders: [{ ...order, refund: {} }] })).status).toBe(400);
+  const mismatch = { ...order, payment: { ...order.payment, capturedAmount: 2699 } };
+  expect((await invoke({ ...request, orders: [mismatch] })).status).toBe(409);
+  const response = await invoke(request);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = result.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 2700,
+    paymentStatus: "paid",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: {
+      adjustments: {
+        fees: [{ id: "42", name: "Handling", amount: 300, taxAmount: 0, grossAmount: 300 }],
+      },
+    },
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect(result.parse(await (await invoke(request)).json()).result).toMatchObject({
+    created: 0,
+    unchanged: 1,
+  });
+});

@@ -1225,3 +1225,131 @@ it("reconciles combined historical coupon and tax on discounted line amounts", a
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+function invokeFees(body: object, token = staff) {
+  return op("tancommerceImportHistoricalFeeOrders", { token, method: "POST", input: body });
+}
+
+it("imports only authorized untaxed historical fees without changing stock", async () => {
+  const input = {
+    sourceKey: "woo-test",
+    orders: [
+      {
+        ...fixture().orders[0],
+        account: null,
+        fees: [{ id: "42", name: "Handling", amount: 300 }],
+      },
+    ],
+  };
+  expect((await invokeFees(input, viewer)).status).toBe(403);
+  expect(
+    (
+      await invokeFees({
+        ...input,
+        orders: [{ ...input.orders[0], fees: [{ id: "42", name: "Handling", amount: 301 }] }],
+      })
+    ).status,
+  ).toBe(403);
+  const preview = await invokeFees(input);
+  expect(preview.status, await preview.clone().text()).toBe(200);
+  const id = resultSchema.parse(await preview.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  const stock = await storage.getDocument("product_variant", "sand");
+  expect(await storage.getDocument("order", id)).toBeNull();
+  const applied = await invokeFees({ ...input, apply: true });
+  expect(applied.status, await applied.clone().text()).toBe(200);
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 2700,
+    paymentStatus: "unpaid",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: {
+      adjustments: {
+        fees: [
+          {
+            id: "42",
+            name: "Handling",
+            amount: 300,
+            taxAmount: 0,
+            grossAmount: 300,
+            taxable: false,
+            taxClass: null,
+            taxes: [],
+          },
+        ],
+      },
+    },
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
+  const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+    token: staff,
+    input: { orderId: id },
+  });
+  expect(evidence.status).toBe(200);
+  const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-fees-evidence-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        source: {
+          woocommerceVersion: "11.4.1",
+          currencyDecimals: { USD: 2 },
+          orders: [
+            {
+              id: 10,
+              status: "pending",
+              currency: "USD",
+              prices_include_tax: false,
+              total: "27.00",
+              discount_total: "0",
+              discount_tax: "0",
+              shipping_total: "0",
+              shipping_tax: "0",
+              total_tax: "0",
+              refunds: [],
+              shipping_lines: [],
+              coupon_lines: [],
+              fee_lines: [{ id: 42, name: "Handling", total: "3.00", total_tax: "0" }],
+              line_items: [
+                {
+                  product_id: 2,
+                  variation_id: 0,
+                  quantity: 2,
+                  subtotal: "24.00",
+                  total: "24.00",
+                  subtotal_tax: "0",
+                  total_tax: "0",
+                },
+              ],
+            },
+          ],
+        },
+        mappings: {
+          variants: [{ productId: 2, variationId: 0, targetVariantId: "sand" }],
+          orders: [
+            {
+              sourceOrderId: 10,
+              sourceStatus: "pending",
+              targetOrderId: id,
+              expectedStatus: "pending",
+            },
+          ],
+        },
+        targets: [target],
+      }),
+    );
+    const report = JSON.parse(
+      execFileSync(process.execPath, [scriptPath("reconcile-order-financials.mjs"), path], {
+        encoding: "utf8",
+      }),
+    );
+    expect(z.object({ matches: z.boolean() }).parse(report).matches).toBe(true);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+  expect(
+    resultSchema.parse(await (await invokeFees({ ...input, apply: true })).json()).result,
+  ).toMatchObject({ created: 0, unchanged: 1 });
+});
