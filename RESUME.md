@@ -9,9 +9,9 @@ selected extension targets in the parity roadmap. Preserve existing checkout
 and provider work. A capability is complete only when its applicable acceptance,
 security, host or provider, and release evidence is recorded.
 
-Work in `.worktrees` based on `origin/main`. Prefer multiple focused, verified
-commits per pull request. Group related changes into substantial reviewable
-batches and continue independent work locally while a batch waits in the merge
+Work in `.worktrees` based on `origin/main`. Deliver more focused, verified
+commits than pull requests by grouping related changes into substantial reviewable
+batches. Continue independent work locally while a batch waits in the merge
 queue. Avoid opening a new PR for each small change. Merge each ready batch
 through the required gates, then reconcile remaining work with `origin/main`.
 Keep at most one parity PR pending. Check the open PR backlog before opening
@@ -48,8 +48,8 @@ for remaining core gaps.
 
 Finish the approved WooCommerce core baseline and selected extension targets with
 traceable acceptance evidence. Use worktrees under `.worktrees` based on
-`origin/main`. Prefer several focused, verified commits per coherent PR. Keep at
-most one parity PR awaiting merge, and continue independent work
+`origin/main`. Deliver more focused, verified commits than PRs by batching related
+work. Keep at most one parity PR awaiting merge, and continue independent work
 locally while it runs. Merge ready batches into `origin/main` through required
 checks and reviews. Record implementation, local verification, provider or host
 verification, merge and release separately. Keep unsupported configurations and
