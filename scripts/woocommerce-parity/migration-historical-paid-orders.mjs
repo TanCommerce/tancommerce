@@ -10,6 +10,7 @@ import { planHistoricalTaxOrders } from "./migration-historical-tax-orders.mjs";
 import { planHistoricalDiscountOrders } from "./migration-historical-discount-orders.mjs";
 import { planHistoricalDiscountTaxOrders } from "./migration-historical-discount-tax-orders.mjs";
 import { planHistoricalShippingAdjustedOrders } from "./migration-historical-shipping-adjusted-orders.mjs";
+import { planHistoricalTaxedShippingOrders } from "./migration-historical-taxed-shipping-orders.mjs";
 
 const opaque = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
@@ -110,18 +111,21 @@ export function planHistoricalPaidOrders(input) {
       const shipping = minorUnits(order.shipping_total, 2);
       const tax = minorUnits(order.total_tax, 2);
       const discount = minorUnits(order.discount_total, 2);
+      const shippingTax = minorUnits(order.shipping_tax, 2);
       const plan =
-        shipping > 0 && (discount > 0 || tax > 0)
-          ? planHistoricalShippingAdjustedOrders(projectedInput)
-          : discount > 0 && tax > 0
-            ? planHistoricalDiscountTaxOrders(projectedInput)
-            : discount > 0
-              ? planHistoricalDiscountOrders(projectedInput)
-              : tax > 0
-                ? planHistoricalTaxOrders(projectedInput)
-                : shipping > 0
-                  ? planHistoricalShippingOrders(projectedInput)
-                  : planner(projectedInput);
+        shippingTax > 0
+          ? planHistoricalTaxedShippingOrders(projectedInput)
+          : shipping > 0 && (discount > 0 || tax > 0)
+            ? planHistoricalShippingAdjustedOrders(projectedInput)
+            : discount > 0 && tax > 0
+              ? planHistoricalDiscountTaxOrders(projectedInput)
+              : discount > 0
+                ? planHistoricalDiscountOrders(projectedInput)
+                : tax > 0
+                  ? planHistoricalTaxOrders(projectedInput)
+                  : shipping > 0
+                    ? planHistoricalShippingOrders(projectedInput)
+                    : planner(projectedInput);
       if (!plan.request || paidAt < plan.request.orders[0].placedAt) {
         throw new Error("Unsupported order.");
       }

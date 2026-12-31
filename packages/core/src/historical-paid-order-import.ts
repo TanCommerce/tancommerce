@@ -12,7 +12,10 @@ import {
 } from "./collections/index.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
-import { buildHistoricalTaxBreakdown } from "./historical-order-tax.ts";
+import {
+  buildHistoricalTaxBreakdown,
+  historicalShippingTaxSchema,
+} from "./historical-order-tax.ts";
 import { buildHistoricalDiscount } from "./historical-order-discount.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 
@@ -69,6 +72,7 @@ const discountSchema = z.strictObject({
     .max(500),
 });
 const taxSchema = z.strictObject({
+  shipping: historicalShippingTaxSchema.optional(),
   lines: z
     .array(
       z.strictObject({
@@ -200,6 +204,9 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
           const plans = [];
           for (const order of input.orders) {
             const { payment } = order;
+            if (order.tax?.shipping && !order.shipping) {
+              throw new CmsError("Historical shipping tax requires shipping.", "CONFLICT");
+            }
             const paymentKey = digest([storeId, payment.provider, payment.reference]);
             if (
               seen.has(order.sourceId) ||
@@ -345,7 +352,12 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             }
             const { discounts, discountAmount } = buildHistoricalDiscount(items, order.discount);
             const taxBreakdown = order.tax
-              ? buildHistoricalTaxBreakdown(items, order.tax, discounts)
+              ? buildHistoricalTaxBreakdown(
+                  items,
+                  order.tax,
+                  discounts,
+                  order.tax.shipping ? order.shipping?.amount : 0,
+                )
               : undefined;
             total +=
               BigInt(order.shipping?.amount ?? 0) +

@@ -97,6 +97,17 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
         if (!isDeepStrictEqual(lines, order.tax.lines)) {
           differences.push("tax_evidence");
         }
+        if (order.tax.shipping) {
+          const shipping = target.pricing?.adjustments?.taxBreakdown?.shipping;
+          if (
+            !isDeepStrictEqual(
+              { taxClass: shipping?.taxClass, taxes: shipping?.taxes },
+              order.tax.shipping,
+            )
+          ) {
+            differences.push("shipping_tax_evidence");
+          }
+        }
       }
       if (order.discount) {
         const coupon = target.pricing?.coupon;

@@ -611,7 +611,16 @@ export async function readAuthorizedStoreOrderMigrationEvidence(
           .object({
             priceBasis: z.enum(["exclusive", "inclusive"]).default("exclusive"),
             lines: z.array(taxPart).max(500),
-            shipping: z.object({ taxAmount: amount }),
+            shipping: z.object({
+              taxAmount: amount,
+              taxClass: z.string().nullable().optional(),
+              netAmount: amount.optional(),
+              grossAmount: amount.optional(),
+              taxes: z
+                .array(z.object({ rateId: z.string().min(1), amount }))
+                .max(100)
+                .optional(),
+            }),
             taxAmount: amount,
           })
           .optional(),
