@@ -716,6 +716,60 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeShippingFeesMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            placedAt,
+            currency,
+            fees,
+            shipping,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            fees.length === 1 &&
+            fees[0].id === "42" &&
+            fees[0].name === "Handling" &&
+            fees[0].amount === 300 &&
+            shipping.methodId === "flat_rate" &&
+            shipping.methodTitle === "Standard" &&
+            shipping.instanceId === "3" &&
+            shipping.amount === 500,
+          authorizePaidShippingFeesMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            payment,
+            fees,
+            shipping,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            fees.length === 1 &&
+            fees[0].id === "42" &&
+            fees[0].name === "Handling" &&
+            fees[0].amount === 300 &&
+            shipping.methodId === "flat_rate" &&
+            shipping.methodTitle === "Standard" &&
+            shipping.instanceId === "3" &&
+            shipping.amount === 500,
           authorizeFeesMigration: async ({
             session,
             sourceKey,

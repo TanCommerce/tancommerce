@@ -125,9 +125,8 @@ const inputSchema = z
     orders: z
       .array(
         orderSchema.refine(
-          (order) =>
-            !order.fees || !(order.shipping || order.tax || order.discount || order.refund),
-          "Historical fees cannot be combined with other adjustments or refunds.",
+          (order) => !order.fees || !(order.tax || order.discount || order.refund),
+          "Historical fees cannot be combined with tax, discounts or refunds.",
         ),
       )
       .min(1)
@@ -160,6 +159,7 @@ function historicalRefundRequestId(value: unknown) {
 /** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   if (
+    !config.authorizePaidShippingFeesMigration &&
     !config.authorizePaidFeesMigration &&
     !config.authorizePaidMigration &&
     !config.authorizePaidShippingMigration &&
@@ -257,7 +257,13 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
               throw new CmsError("Historical refund is inconsistent or adjusted.", "CONFLICT");
             }
             const allowed = order.fees
-              ? await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
+              ? order.shipping
+                ? await config.authorizePaidShippingFeesMigration?.({
+                    ...grant,
+                    fees: order.fees,
+                    shipping: order.shipping,
+                  })
+                : await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
               : order.shipping && (order.tax || order.discount)
                 ? await config.authorizePaidShippingAdjustedMigration?.({
                     ...grant,
