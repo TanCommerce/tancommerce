@@ -493,6 +493,76 @@ it.each(["tax", "discount", "discountTax"] as const)(
     expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
     expect((await storage.getDocument("product_variant", "sand"))?.doc).toEqual(stock?.doc);
     expect((await invokeAdjusted({ ...input, apply: true })).status).toBe(200);
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    const directory = mkdtempSync(join(tmpdir(), "tancommerce-shipping-adjusted-evidence-"));
+    try {
+      const path = join(directory, "manifest.json");
+      const taxAmount = tax ? (discount ? "2.16" : "2.40") : "0";
+      const discountTax = tax && discount ? "0.24" : "0";
+      writeFileSync(
+        path,
+        JSON.stringify({
+          source: {
+            woocommerceVersion: "11.4.1",
+            currencyDecimals: { USD: 2 },
+            orders: [
+              {
+                id: 10,
+                status: "pending",
+                currency: "USD",
+                prices_include_tax: false,
+                total: (total / 100).toFixed(2),
+                discount_total: discount ? "2.40" : "0",
+                discount_tax: discountTax,
+                shipping_total: "5.00",
+                shipping_tax: "0",
+                total_tax: taxAmount,
+                refunds: [],
+                fee_lines: [],
+                shipping_lines: [{ total: "5.00", total_tax: "0" }],
+                coupon_lines: discount ? [{ discount: "2.40", discount_tax: discountTax }] : [],
+                line_items: [
+                  {
+                    product_id: 2,
+                    variation_id: 0,
+                    quantity: 2,
+                    subtotal: "24.00",
+                    total: discount ? "21.60" : "24.00",
+                    subtotal_tax: tax ? "2.40" : "0",
+                    total_tax: taxAmount,
+                  },
+                ],
+              },
+            ],
+          },
+          mappings: {
+            variants: [{ productId: 2, variationId: 0, targetVariantId: "sand" }],
+            orders: [
+              {
+                sourceOrderId: 10,
+                sourceStatus: "pending",
+                targetOrderId: id,
+                expectedStatus: "pending",
+              },
+            ],
+          },
+          targets: [target],
+        }),
+      );
+      const report: unknown = JSON.parse(
+        execFileSync(process.execPath, [scriptPath("reconcile-order-financials.mjs"), path], {
+          encoding: "utf8",
+        }),
+      );
+      expect(z.object({ matches: z.boolean() }).parse(report).matches).toBe(true);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
     expect(
       (
         await op("tancommerceGetMyOrder", {
