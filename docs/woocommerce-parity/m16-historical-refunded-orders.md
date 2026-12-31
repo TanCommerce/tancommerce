@@ -37,6 +37,20 @@ Woo refund snapshot using the [refund reconciliation guide](./m16-refund-reconci
 Both comparisons require independently reviewed mappings and return no cutover
 authorization.
 
+For a batch containing different supported adjustment shapes, preview each
+group with
+
+```sh
+node scripts/woocommerce-parity/migration-historical-refund-groups.mjs /protected/manifest.json
+```
+
+The manifest uses the same fields and supports up to 100 refunded orders.
+The planner groups unadjusted, untaxed shipping, and exclusive tax or coupon
+orders. It checks payment and refund identity uniqueness across the batch.
+Each returned request has `apply: false`. Review each group and use the
+corresponding host authorization grant before submitting it to the staff
+operation. Shipping combined with tax or coupons remains unsupported.
+
 For a combined comparison, run
 
 ```sh
