@@ -4,7 +4,7 @@ import {
   planHistoricalAccountOrders,
   planHistoricalGuestOrders,
 } from "./migration-historical-guest-orders.mjs";
-import { planHistoricalTaxedFeeOrders } from "./migration-historical-taxed-fee-orders.mjs";
+import { planHistoricalAdjustedTaxedFeeOrders } from "./migration-historical-adjusted-taxed-fee-orders.mjs";
 import { planHistoricalFeeOrders } from "./migration-historical-fee-orders.mjs";
 import { minorUnits } from "./migration-preview.mjs";
 import { planHistoricalShippingOrders } from "./migration-historical-shipping-orders.mjs";
@@ -116,7 +116,7 @@ export function planHistoricalPaidOrders(input) {
       const shippingTax = minorUnits(order.shipping_tax, 2);
       const plan =
         order.fee_lines?.length && tax > 0
-          ? planHistoricalTaxedFeeOrders(projectedInput)
+          ? planHistoricalAdjustedTaxedFeeOrders(projectedInput)
           : order.fee_lines?.length
             ? planHistoricalFeeOrders(projectedInput)
             : shippingTax > 0
