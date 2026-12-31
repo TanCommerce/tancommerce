@@ -80,6 +80,7 @@ case "${1:-all}" in
     vp run --filter @tancommerce/starter test
     pnpm --dir packages/starter run operator-status:verify-host
     pnpm --dir packages/starter run product-tax:verify-host
+    pnpm --dir packages/starter run privacy-retention:verify-host
     ;;
   smoke)
     vp run --cache --filter tancommerce build
