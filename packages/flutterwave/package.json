@@ -1,6 +1,6 @@
 {
   "name": "@tancommerce/flutterwave",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Flutterwave payment provider for tancommerce.",
   "keywords": [
     "flutterwave",

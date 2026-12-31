@@ -1,6 +1,6 @@
 {
   "name": "tancommerce",
-  "version": "0.16.3",
+  "version": "0.17.0",
   "description": "Commerce APIs for TanStack CMS, including products, carts, inventory, orders, and server-side checkout.",
   "keywords": [
     "commerce",

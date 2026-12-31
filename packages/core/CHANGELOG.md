@@ -1,5 +1,20 @@
 # tancommerce
 
+## 0.17.0
+
+### Minor Changes
+
+- c9e69b1: Support independently authorized historical orders with exclusive fee taxes and shipping, product taxes or coupon adjustments. Preserve each tax allocation and require a separate combined authorization for captured and unpaid imports.
+
+### Patch Changes
+
+- 626f92e: Support independently authorized positive untaxed fees in historical paid and unpaid order imports.
+- 809086e: Allow hosts to authorize captured historical orders with untaxed shipping and verified coupon or exclusive line-tax allocations, including independently verified amount-only refunds.
+- e06a415: Support separately authorized untaxed fees and shipping together in historical paid and unpaid order imports.
+- af6a6fc: Preserve independently authorized exclusive historical fee taxes in paid and unpaid order imports and tax reports.
+- cac502d: Preserve independently authorized historical shipping tax allocations in paid and unpaid imports and expose them in staff migration evidence.
+- f215c79: Add a separately authorized import operation for unpaid historical orders with untaxed shipping and verified coupon or exclusive line-tax allocations.
+
 ## 0.16.3
 
 ### Patch Changes
