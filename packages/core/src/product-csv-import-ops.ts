@@ -240,6 +240,7 @@ async function checkImport(
     variantsByProduct.set(productId, variants);
   }
   const skuIndex = bySku(variantRows);
+  const parentSkuIndex = bySku(productRows);
   const parentSkus = new Set(
     productRows.flatMap((row) =>
       typeof row.doc.sku === "string" && row.doc.sku.trim() ? [row.doc.sku.trim()] : [],
@@ -443,12 +444,22 @@ async function checkImport(
           errors.push(issue(row.row, field, `Linked SKU "${sku}" must identify a simple product.`));
           continue;
         }
+        const parents = parentSkuIndex.get(sku) ?? [];
+        if (
+          candidates.length === 0 &&
+          parents.length === 1 &&
+          parents[0].doc.productType === "variable" &&
+          parents[0].doc.published === true
+        ) {
+          continue;
+        }
         if (candidates.length === 0 && !parentSkus.has(sku)) {
           missing ??= sku;
           continue;
         }
         if (
           candidates.length !== 1 ||
+          parents.length > 0 ||
           !product ||
           (product.doc.productType !== undefined && product.doc.productType !== "simple") ||
           (variantsByProduct.get(product.id)?.length ?? 0) !== 1
@@ -457,7 +468,7 @@ async function checkImport(
             issue(
               row.row,
               field,
-              `Linked SKU "${sku}" must identify one simple product in the store or import file.`,
+              `Linked SKU "${sku}" must identify one simple product or published variable parent in the store or import file.`,
             ),
           );
         }
@@ -1152,11 +1163,23 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
             ]);
             const currentById = new Map(currentProducts.map((product) => [product.id, product]));
             const currentBySku = bySku(currentVariants);
-            function resolveLinks(skus: ReadonlyArray<string>) {
+            const currentParentSkus = bySku(currentProducts);
+            function resolveLinks(skus: ReadonlyArray<string>, allowVariable = false) {
               return skus.map((sku) => {
                 const candidates = currentBySku.get(sku) ?? [];
+                const parents = currentParentSkus.get(sku) ?? [];
+                if (
+                  allowVariable &&
+                  candidates.length === 0 &&
+                  parents.length === 1 &&
+                  parents[0].doc.productType === "variable" &&
+                  parents[0].doc.published === true
+                ) {
+                  return parents[0].id;
+                }
                 const id = candidates[0]?.doc.product;
                 if (
+                  parents.length > 0 ||
                   candidates.length !== 1 ||
                   typeof id !== "string" ||
                   currentById.get(id)?.doc.productType !== "simple"
@@ -1180,9 +1203,11 @@ export function productCsvImportOps(extensions: ReadonlyArray<CommerceProductCsv
                   ...(row.groupedProducts !== undefined
                     ? { groupedProducts: resolveLinks(row.groupedProducts) }
                     : null),
-                  ...(row.upsells !== undefined ? { upsells: resolveLinks(row.upsells) } : null),
+                  ...(row.upsells !== undefined
+                    ? { upsells: resolveLinks(row.upsells, true) }
+                    : null),
                   ...(row.crossSells !== undefined
-                    ? { crossSells: resolveLinks(row.crossSells) }
+                    ? { crossSells: resolveLinks(row.crossSells, true) }
                     : null),
                 },
                 {

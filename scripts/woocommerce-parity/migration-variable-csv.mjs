@@ -255,6 +255,7 @@ export function planWooVariableCsv({
   mappings,
   options,
   sourceProducts,
+  linkedProducts,
   imageMappings,
   categoryMappings,
   tagMappings,
@@ -415,10 +416,13 @@ export function planWooVariableCsv({
       const matches = idReference
         ? rows.filter((row) => row.id === Number(idReference[1]))
         : rows.filter((row) => row.data.get("sku") === reference);
-      if (matches.length !== 1 || !byId.has(matches[0].id)) {
+      const external = (linkedProducts ?? []).filter((row) =>
+        idReference ? row.id === Number(idReference[1]) : row.sku === reference,
+      );
+      if (matches.length + external.length !== 1 || (matches.length && !byId.has(matches[0].id))) {
         reject("product_links");
       }
-      return matches[0].id;
+      return matches[0]?.id ?? external[0].id;
     });
   }
   const bySku = new Map();
@@ -662,6 +666,7 @@ export function planWooVariableCsv({
       ...(measurements.has("weight") ? { weightUnit: measurements.get("weight").unit } : null),
       ...(dimensionUnits.size ? { dimensionUnit: [...dimensionUnits][0] } : null),
       imageMappings,
+      linkedProducts,
       categoryMappings,
       tagMappings,
       shippingClassMappings,

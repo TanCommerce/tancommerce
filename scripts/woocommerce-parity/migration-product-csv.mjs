@@ -234,6 +234,33 @@ export function planWooProductCsv(snapshot, options = {}) {
       slugCounts.set(slug, (slugCounts.get(slug) ?? 0) + 1);
     }
   }
+  const linkedProducts = snapshot.linkedProducts ?? [];
+  if (
+    !Array.isArray(linkedProducts) ||
+    linkedProducts.length > 1000 ||
+    linkedProducts.some(
+      (row) =>
+        !Number.isSafeInteger(row?.id) ||
+        row.id <= 0 ||
+        row.type !== "variable" ||
+        row.status !== "publish" ||
+        typeof row.sku !== "string" ||
+        !row.sku ||
+        row.sku !== row.sku.trim() ||
+        row.sku.length > 200 ||
+        idCounts.has(row.id) ||
+        skuCounts.has(row.sku),
+    ) ||
+    new Set(linkedProducts.map((row) => row.id)).size !== linkedProducts.length ||
+    new Set(linkedProducts.map((row) => row.sku)).size !== linkedProducts.length
+  ) {
+    throw new Error("Invalid reviewed variable product mappings.");
+  }
+  for (const row of linkedProducts) {
+    productsById.set(row.id, row);
+    idCounts.set(row.id, 1);
+    skuCounts.set(row.sku, 1);
+  }
   const rows = [];
   const diagnostics = [];
   const records = [];

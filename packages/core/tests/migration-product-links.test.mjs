@@ -85,3 +85,14 @@ it("rejects missing, duplicate, self, unsupported and unrepresentable links", ()
     assert.equal(planWooProductCsv(input, options).csv, null);
   }
 });
+
+it("maps reviewed published variable parent references for simple products", () => {
+  const source = snapshot();
+  source.linkedProducts = [{ id: 30, type: "variable", status: "publish", sku: "VARIABLE" }];
+  source.products[0].upsell_ids = [30];
+  const plan = planWooProductCsv(source, options);
+  assert.ok(plan.csv);
+  assert.match(plan.csv, /VARIABLE/);
+  source.linkedProducts[0].status = "draft";
+  assert.throws(() => planWooProductCsv(source, options));
+});

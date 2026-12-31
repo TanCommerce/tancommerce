@@ -185,6 +185,16 @@ const productInput = z
 const inputSchema = z
   .strictObject({
     sourceKey: id,
+    linkedProducts: z
+      .array(
+        z.strictObject({
+          sourceId: z.int().positive().safe(),
+          productId: id,
+          sku: z.string().trim().min(1).max(200),
+        }),
+      )
+      .max(1000)
+      .optional(),
     saleTimeZone: storeTimeZoneSchema.optional(),
     measurementUnits: measurementUnits.optional(),
     products: z.array(productInput).min(1).max(100),
@@ -196,6 +206,21 @@ const inputSchema = z
   )
   .refine((input) => {
     const ids = new Set(input.products.map((product) => product.sourceId));
+    const external = input.linkedProducts ?? [];
+    const variantIds = new Set(
+      input.products.flatMap((product) => product.variants.map((variant) => variant.sourceId)),
+    );
+    if (
+      new Set(external.map((row) => row.sourceId)).size !== external.length ||
+      new Set(external.map((row) => row.productId)).size !== external.length ||
+      new Set(external.map((row) => row.sku)).size !== external.length ||
+      external.some((row) => ids.has(row.sourceId) || variantIds.has(row.sourceId))
+    ) {
+      return false;
+    }
+    for (const row of external) {
+      ids.add(row.sourceId);
+    }
     return input.products.every((product) =>
       [product.upsellSourceIds, product.crossSellSourceIds].every(
         (links) =>
@@ -204,7 +229,7 @@ const inputSchema = z
             links.every((id) => id !== product.sourceId && ids.has(id))),
       ),
     );
-  }, "Recommendations must reference distinct other variable products in this batch.")
+  }, "Recommendations must reference distinct mapped products.")
   .refine(
     (input) =>
       Boolean(input.saleTimeZone) ||
@@ -290,12 +315,20 @@ function mediaDocument(images: Array<string> | undefined) {
     : {};
 }
 
-export function variableCatalogProductDocument(product: ProductInput, sourceKey?: string) {
+export function variableCatalogProductDocument(
+  product: ProductInput,
+  sourceKey?: string,
+  linkedProducts: ReadonlyArray<{ sourceId: number; productId: string }> = [],
+) {
   const links = (ids: Array<number>) => {
     if (!sourceKey) {
       throw new Error("A source key is required to resolve recommendations.");
     }
-    return ids.map((id) => variableCatalogImportedId(sourceKey, "product", id));
+    return ids.map(
+      (id) =>
+        linkedProducts.find((row) => row.sourceId === id)?.productId ??
+        variableCatalogImportedId(sourceKey, "product", id),
+    );
   };
   return {
     ...normalizeProductCustoms(product),
@@ -661,6 +694,21 @@ export function variableCatalogImportOps(
           };
           const products = await readCollection(tx, productCollection.name);
           const variants = await readCollection(tx, productVariantCollection.name);
+          for (const link of input.linkedProducts ?? []) {
+            const target = products.find((row) => row.id === link.productId);
+            const candidates = variants.filter((row) => row.doc.sku === link.sku);
+            if (
+              target?.doc.productType !== "simple" ||
+              target.doc.published !== true ||
+              candidates.length !== 1 ||
+              candidates[0].doc.product !== link.productId ||
+              candidates[0].doc.published !== true ||
+              variants.filter((row) => row.doc.product === link.productId).length !== 1 ||
+              products.some((row) => row.doc.sku === link.sku)
+            ) {
+              throw new CmsError("A reviewed simple recommendation target changed.", "CONFLICT");
+            }
+          }
           const attributeRows = await readCollection(tx, productAttributeCollection.name);
           const termRows = await readCollection(tx, productAttributeTermCollection.name);
           const categoryRows = input.products.some((product) => product.categories !== undefined)
@@ -760,7 +808,11 @@ export function variableCatalogImportOps(
               "product",
               product.sourceId,
             );
-            const document = variableCatalogProductDocument(product, input.sourceKey);
+            const document = variableCatalogProductDocument(
+              product,
+              input.sourceKey,
+              input.linkedProducts,
+            );
             const existing = await tx.getDocument(productCollection.name, productId);
             if (
               (product.sku &&
@@ -832,7 +884,7 @@ export function variableCatalogImportOps(
             if (
               planned[index].existing &&
               [...(product.upsellSourceIds ?? []), ...(product.crossSellSourceIds ?? [])].some(
-                (id) => !plannedBySource.get(id)?.existing,
+                (id) => plannedBySource.has(id) && !plannedBySource.get(id)?.existing,
               )
             ) {
               throw new CmsError(
