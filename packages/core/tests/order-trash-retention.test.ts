@@ -144,7 +144,7 @@ it("serializes competing trash requests", async () => {
   expect(results.filter(({ status }) => status === "rejected")).toHaveLength(1);
 });
 
-it("rejects linked checkout attempts and changed policies", async () => {
+it("rejects active checkout attempts and changed policies", async () => {
   const subject = await setupOrder();
   const preview = await previewOrderTrashRetention(subject, authorize);
   const policy = await op("tancommerceSaveOrderRetentionSettings", {
@@ -172,6 +172,80 @@ it("rejects linked checkout attempts and changed policies", async () => {
       published: false,
     },
     { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  await expect(previewOrderTrashRetention(subject, authorize)).rejects.toThrow("unsupported");
+});
+
+it("retains released checkout records and binds their revision to the trash preview", async () => {
+  const subject = await setupOrder();
+  await commitDocument(
+    "checkout_attempt",
+    subject.orderId,
+    {
+      storeId: subject.store,
+      cartKey: subject.orderId,
+      expiresAt: Date.now() - 1000,
+      variantIds: [],
+      quote: {},
+      paymentStatus: "expired",
+      reservationState: "released",
+      customerNote: "Original",
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  const preview = await previewOrderTrashRetention(subject, authorize);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: subject.orderId });
+  if (!attempt) {
+    throw new Error("Missing checkout attempt.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    subject.orderId,
+    { ...attempt.doc, customerNote: "Updated" },
+    { ctx: context, expectedRevision: Number(attempt.doc._revision), expectedPendingVersion: 0 },
+  );
+  await expect(
+    trashOrderForRetention({ ...subject, previewToken: preview.previewToken }, authorize),
+  ).rejects.toThrow("changed");
+  const fresh = await previewOrderTrashRetention(subject, authorize);
+  await trashOrderForRetention({ ...subject, previewToken: fresh.previewToken }, authorize);
+  expect(
+    (await getAs(context, { collection: "checkout_attempt", id: subject.orderId }))?.doc,
+  ).toMatchObject({
+    reservationState: "released",
+    paymentStatus: "expired",
+    customerNote: "Updated",
+  });
+});
+
+it("rejects released attempts from another store or with provider evidence", async () => {
+  const subject = await setupOrder();
+  await commitDocument(
+    "checkout_attempt",
+    subject.orderId,
+    {
+      storeId: "other",
+      cartKey: subject.orderId,
+      expiresAt: Date.now() - 1000,
+      variantIds: [],
+      quote: {},
+      paymentStatus: "failed",
+      reservationState: "released",
+      published: false,
+    },
+    { ctx: context, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  await expect(previewOrderTrashRetention(subject, authorize)).rejects.toThrow("unsupported");
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: subject.orderId });
+  if (!attempt) {
+    throw new Error("Missing checkout attempt.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    subject.orderId,
+    { ...attempt.doc, storeId: subject.store, providerReferenceKey: "provider-reference" },
+    { ctx: context, expectedRevision: Number(attempt.doc._revision), expectedPendingVersion: 0 },
   );
   await expect(previewOrderTrashRetention(subject, authorize)).rejects.toThrow("unsupported");
 });
