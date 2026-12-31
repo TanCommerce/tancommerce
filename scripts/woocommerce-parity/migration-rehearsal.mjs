@@ -2,6 +2,8 @@ import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { planWooOrders } from "./migration-order-plan.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
+import { planHistoricalOrderEvidence } from "./reconcile-historical-payments.mjs";
+import { reconcileHistoricalRefunds } from "./reconcile-historical-refunds.mjs";
 import { previewWooMigration } from "./migration-preview.mjs";
 import { reconcileCustomers } from "./reconcile-customers.mjs";
 import { reconcileOrderPayments } from "./reconcile-order-payments.mjs";
@@ -278,13 +280,88 @@ export function rehearseWooMigration(input) {
   });
 
   let orderPlan;
+  let historicalReport;
+  let historicalOrders = [];
+  let regularSource = source;
+  let regularMappings = mappings;
+  let regularTargets = targets.orders;
+  if (input.historicalRefunds !== undefined) {
+    run("historicalRefunds", () => {
+      const refundedIds = new Set(
+        source.orders
+          .filter((order) => Array.isArray(order.refunds) && order.refunds.length)
+          .map((order) => order.id),
+      );
+      const orderIds = new Set(source.orders.map((order) => order.id));
+      const mappedIds = new Set(mappings.orders.map((order) => order.sourceOrderId));
+      const targetIds = new Set(mappings.orders.map((order) => order.targetOrderId));
+      if (
+        !refundedIds.size ||
+        orderIds.size !== source.orders.length ||
+        mappedIds.size !== mappings.orders.length ||
+        targetIds.size !== mappings.orders.length ||
+        mappings.orders.some((order) => !orderIds.has(order.sourceOrderId)) ||
+        refundedIds.size !== mappings.refunds.length ||
+        mappings.refunds.some(
+          (order) =>
+            !refundedIds.has(order.sourceOrderId) ||
+            !mappings.orders.some(
+              (mapping) =>
+                mapping.sourceOrderId === order.sourceOrderId &&
+                mapping.targetOrderId === order.targetOrderId,
+            ),
+        )
+      ) {
+        return { status: "blocked", reason: "historical_refund_scope_mismatch" };
+      }
+      const historicalTargetIds = new Set(mappings.refunds.map((order) => order.targetOrderId));
+      regularSource = {
+        ...source,
+        orders: source.orders.filter((order) => !refundedIds.has(order.id)),
+        refunds: [],
+      };
+      regularMappings = {
+        ...mappings,
+        orders: mappings.orders.filter((order) => !refundedIds.has(order.sourceOrderId)),
+        refunds: [],
+      };
+      regularTargets = targets.orders.filter((order) => !historicalTargetIds.has(order.orderId));
+      const historicalSource = {
+        ...source,
+        orders: source.orders.filter((order) => refundedIds.has(order.id)),
+      };
+      const manifest = { ...input.historicalRefunds, source: historicalSource, mappings };
+      const plan = planHistoricalOrderEvidence(manifest);
+      if (!plan.request) {
+        return { status: "blocked", reason: "historical_refund_plan_unavailable" };
+      }
+      historicalReport = reconcileHistoricalRefunds({
+        manifest,
+        mappings: mappings.refunds,
+        targets: {
+          orders: targets.orders.filter((order) => historicalTargetIds.has(order.orderId)),
+          migrationEvidence: targets.historicalOrderEvidence,
+        },
+      });
+      if (historicalReport.matches) {
+        historicalOrders = plan.request.orders.map((order) => ({
+          sourceOrderId: order.sourceId,
+          customerId: order.account?.targetCustomerId ?? null,
+        }));
+      }
+      return result(historicalReport.matches, {
+        source: refundedIds.size,
+        matched: historicalReport.matched,
+      });
+    });
+  }
   run("orderFinancials", () => {
     if (input.orderFinancialEvidence === undefined) {
       return { status: "not_requested" };
     }
     const report = reconcileOrderFinancials({
-      source,
-      mappings,
+      source: regularSource,
+      mappings: regularMappings,
       targets: input.orderFinancialEvidence,
     });
     return result(report.matches, {
@@ -293,20 +370,33 @@ export function rehearseWooMigration(input) {
     });
   });
   run("orders", () => {
-    if (!source.orders.length) {
-      return empty([mappings.orders, targets.orders]);
+    if (input.historicalRefunds !== undefined && !historicalReport?.matches) {
+      return result(false);
     }
-    orderPlan = planWooOrders(source, mappings, {
+    if (!regularSource.orders.length) {
+      const valid = empty([regularMappings.orders, regularTargets]);
+      if (input.historicalRefunds !== undefined && valid.status === "passed") {
+        orderPlan = { orders: [] };
+      }
+      return valid;
+    }
+    orderPlan = planWooOrders(regularSource, regularMappings, {
       financialEvidence: input.orderFinancialEvidence,
     });
     if (!orderPlan.orders) {
       return { status: "blocked", reason: "unmapped_orders" };
     }
-    const report = reconcileOrders(orderPlan, mappings.orders, targets.orders);
-    return result(report.matches, { matched: report.matched, source: source.orders.length });
+    const report = reconcileOrders(orderPlan, regularMappings.orders, regularTargets);
+    return result(report.matches, {
+      matched: report.matched + historicalOrders.length,
+      source: source.orders.length,
+    });
   });
   run("payments", () => {
-    if (!source.orders.length) {
+    if (input.historicalRefunds !== undefined && !historicalReport?.matches) {
+      return result(false);
+    }
+    if (!regularSource.orders.length) {
       return empty([targets.payments]);
     }
     if (!orderPlan?.orders) {
@@ -314,11 +404,11 @@ export function rehearseWooMigration(input) {
     }
     const report = reconcileOrderPayments(
       orderPlan,
-      mappings.orders,
-      targets.orders,
+      regularMappings.orders,
+      regularTargets,
       targets.payments,
     );
-    return result(report.matches, { matched: report.matched, source: source.orders.length });
+    return result(report.matches, { matched: report.matched, source: regularSource.orders.length });
   });
   run("orderOwnership", () => {
     if (!source.orders.length) {
@@ -327,7 +417,9 @@ export function rehearseWooMigration(input) {
     if (!orderPlan?.orders) {
       return { status: "blocked", reason: "order_plan_unavailable" };
     }
-    const expected = new Map(orderPlan.orders.map((order) => [order.sourceOrderId, order]));
+    const expected = new Map(
+      [...orderPlan.orders, ...historicalOrders].map((order) => [order.sourceOrderId, order]),
+    );
     const orderMappings = new Map(mappings.orders.map((row) => [row.sourceOrderId, row]));
     const observed = new Set();
     for (const binding of targets.orderBindings) {
@@ -350,6 +442,9 @@ export function rehearseWooMigration(input) {
     });
   });
   run("refunds", () => {
+    if (input.historicalRefunds !== undefined) {
+      return result(historicalReport?.matches === true);
+    }
     if (!source.refunds.length) {
       return empty([mappings.refunds]);
     }
