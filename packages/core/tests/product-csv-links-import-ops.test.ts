@@ -32,6 +32,18 @@ it("imports ordered linked SKUs atomically, including forward references and exp
   const first = rows.find((row) => row.doc.title === "First");
   const second = rows.find((row) => row.doc.title === "Second");
   expect(source?.doc).toMatchObject({ upsells: [second?.id, first?.id], crossSells: [first?.id] });
+  const variants = (
+    await storage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+  ).items;
+  const sourceVariant = variants.find((row) => row.doc.product === source?.id);
+  const exported = await op("tancommerceExportProductsCsv", { token: staff });
+  expect(await exported.json()).toMatchObject({
+    result: {
+      bindings: expect.arrayContaining([
+        { productId: source?.id, variantId: sourceVariant?.id, sku: "LINK-SOURCE" },
+      ]),
+    },
+  });
 
   const warningCsv =
     headers + 'simple,LINK-SOURCE,Source updated,1,10,USD,"LINK-A, MISSING",LINK-B\n';
