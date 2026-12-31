@@ -34,6 +34,17 @@ const referencedProducts = (products) =>
     ),
   );
 
+const groupRows = (rows, key) => {
+  const groups = new Map();
+  for (const row of rows) {
+    const value = key(row);
+    const group = groups.get(value) ?? [];
+    group.push(row);
+    groups.set(value, group);
+  }
+  return groups;
+};
+
 /**
  * Run the existing bounded comparisons against one supplied snapshot.
  * A passing local report never authorizes cutover or authenticates evidence.
@@ -104,18 +115,21 @@ export function rehearseWooMigration(input) {
   const simpleLinkedProducts = variableProducts
     .filter((product) => simpleReferences.has(product.id))
     .map(({ id, type, status, sku }) => ({ id, type, status, sku }));
-  const reviewedSimpleLinks = () =>
-    simpleProducts
+  const reviewedSimpleLinks = () => {
+    const bindingsByProduct = groupRows(
+      targets.catalogBindings.filter((binding) => (binding?.variationId ?? 0) === 0),
+      (binding) => binding?.productId,
+    );
+    const exportsByProduct = groupRows(
+      targets.products.flatMap((response) => (response?.result ?? response).bindings ?? []),
+      (row) => row?.productId,
+    );
+    return simpleProducts
       .filter((product) => variableReferences.has(product.id))
       .map(({ id, type, status, sku }) => {
-        const bindings = targets.catalogBindings.filter(
-          (binding) => binding.productId === id && (binding.variationId ?? 0) === 0,
-        );
+        const bindings = bindingsByProduct.get(id) ?? [];
         const binding = bindings[0];
-        const exports = targets.products.flatMap(
-          (response) => (response?.result ?? response).bindings ?? [],
-        );
-        const matches = exports.filter((row) => row.productId === binding?.targetProductId);
+        const matches = exportsByProduct.get(binding?.targetProductId) ?? [];
         if (
           type !== "simple" ||
           status !== "publish" ||
@@ -130,6 +144,7 @@ export function rehearseWooMigration(input) {
         }
         return { id, type, status, sku, targetProductId: binding.targetProductId };
       });
+  };
   let variableReport;
   run("products", () => {
     if (!simpleProducts.length) {

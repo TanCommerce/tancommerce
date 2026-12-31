@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1063,3 +1063,262 @@ it("links to a reviewed published simple product only when its SKU and identity 
   });
   expect((await importCatalog(request)).status).toBe(409);
 });
+
+function parityScript(name: string) {
+  return fileURLToPath(new URL(`../../../scripts/woocommerce-parity/${name}`, import.meta.url));
+}
+
+function importProductCsv(csv: string, updateExisting = false) {
+  return op("tancommerceImportProductsCsv", {
+    token: staff,
+    method: "POST",
+    input: { csv, updateExisting },
+  });
+}
+
+function runParityScript(name: string, args: Array<string>) {
+  return execFileSync(process.execPath, [parityScript(name), ...args], { encoding: "utf8" });
+}
+
+it("rehearses mixed catalog links using actual staff exports and CMS observations", async () => {
+  await attributes();
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-mixed-rehearsal-"));
+  const manifestPath = join(directory, "manifest.json");
+  const save = (value: object) => writeFileSync(manifestPath, JSON.stringify(value));
+  try {
+    const variable = JSON.parse(
+      readFileSync(
+        fileURLToPath(
+          new URL(
+            "../../../scripts/woocommerce-parity/fixtures/variable-catalog.json",
+            import.meta.url,
+          ),
+        ),
+        "utf8",
+      ),
+    );
+    variable.source.products[0].sku = "SHIRT-PARENT";
+    variable.source.products[0].cross_sell_ids = [1];
+    const simple = {
+      id: 1,
+      type: "simple",
+      sku: "MUG",
+      name: "Mug",
+      slug: "ceramic-mug",
+      status: "publish",
+      regular_price: "12.00",
+      sale_price: "",
+      mpn: "",
+      catalog_visibility: "visible",
+      description: "Ceramic",
+      tax_status: "taxable",
+      tax_class: "",
+      manage_stock: true,
+      stock_quantity: 3,
+      stock_status: "instock",
+      backorders: "no",
+      low_stock_amount: null,
+      virtual: false,
+      sold_individually: false,
+      reviews_allowed: true,
+      menu_order: 0,
+    };
+    const csv = (source: object) => {
+      save(source);
+      return runParityScript("migration-product-csv.mjs", [
+        "--currency",
+        "USD",
+        "--prices-exclude-tax",
+        "--csv",
+        manifestPath,
+      ]);
+    };
+    const simpleSource = {
+      ...variable.source,
+      products: [simple],
+      variations: [],
+    };
+    const created = await importProductCsv(csv(simpleSource));
+    expect(created.status, await created.clone().text()).toBe(200);
+    const createdResult = await created.json();
+    expect(createdResult, JSON.stringify(createdResult)).toMatchObject({
+      result: { status: "imported", imported: 1 },
+    });
+    const storage = await getStorage();
+    const simpleProducts = (
+      await storage.queryDocuments({
+        collections: ["product"],
+        publishedOnly: false,
+      })
+    ).items;
+    const mugVariants = (
+      await storage.queryDocuments({ collections: ["product_variant"], publishedOnly: false })
+    ).items;
+    const importedMugVariant = mugVariants.find((row) => row.doc.sku === "MUG");
+    const mug = simpleProducts.find((row) => row.id === importedMugVariant?.doc.product);
+    expect(mug?.doc).toMatchObject({ productType: "simple", published: true });
+    variable.source.linkedProducts = [
+      {
+        id: 1,
+        type: "simple",
+        status: "publish",
+        sku: "MUG",
+        targetProductId: mug?.id,
+      },
+    ];
+    save(variable);
+    const plan = z
+      .object({
+        request: z
+          .object({ sourceKey: z.string(), products: z.array(z.unknown()), apply: z.boolean() })
+          .passthrough(),
+      })
+      .parse(JSON.parse(runParityScript("migration-variable-catalog.mjs", [manifestPath])));
+    const imported = await importCatalog({ ...plan.request, apply: true });
+    expect(imported.status, await imported.clone().text()).toBe(200);
+    const result = responseSchema.parse(await imported.json()).result;
+    const shirt = result.mappings[0];
+    const linkedSimple = { ...simple, upsell_ids: [10], cross_sell_ids: [] };
+    const linkedSource = {
+      ...simpleSource,
+      products: [linkedSimple],
+      linkedProducts: [{ id: 10, type: "variable", status: "publish", sku: "SHIRT-PARENT" }],
+    };
+    const updated = await importProductCsv(csv(linkedSource), true);
+    expect(updated.status, await updated.clone().text()).toBe(200);
+    expect(await updated.json()).toMatchObject({ result: { status: "imported", updated: 1 } });
+    const exported = await op("tancommerceExportProductsCsv", {
+      token: staff,
+      input: { skus: ["MUG"] },
+    });
+    expect(exported.status, await exported.clone().text()).toBe(200);
+    const productExport = z
+      .object({
+        result: z
+          .object({
+            bindings: z.array(
+              z.object({ productId: z.string(), variantId: z.string(), sku: z.string() }),
+            ),
+          })
+          .passthrough(),
+      })
+      .parse(await exported.json());
+    const mugVariant = z
+      .object({ productId: z.string(), variantId: z.string(), sku: z.string() })
+      .parse(productExport.result.bindings.find((row) => row.sku === "MUG"));
+    const observedAt = "2026-12-31T00:00:00.000Z";
+    const document = async (collection: string, id: string) =>
+      (await storage.getDocument(collection, id))?.doc;
+    const variableTargets = {
+      observedAt,
+      evidenceRef: "local-cms",
+      attributes: await Promise.all(
+        ["color", "size"].map(async (id) => ({
+          id,
+          ...(await document("product_attribute", id)),
+        })),
+      ),
+      terms: await Promise.all(
+        ["red", "blue", "large"].map(async (id) => ({
+          id,
+          ...(await document("product_attribute_term", id)),
+        })),
+      ),
+      products: [
+        {
+          sourceId: 10,
+          productId: shirt.productId,
+          document: await document("product", shirt.productId),
+          variants: await Promise.all(
+            shirt.variants.map(async (variant, index) => ({
+              sourceId: index + 11,
+              variantId: variant.variantId,
+              document: await document("product_variant", variant.variantId),
+            })),
+          ),
+        },
+      ],
+      linkedProducts: [
+        {
+          sourceId: 1,
+          productId: mugVariant.productId,
+          document: await document("product", mugVariant.productId),
+          variants: [{ document: await document("product_variant", mugVariant.variantId) }],
+        },
+      ],
+    };
+    const variants = [
+      { productId: 1, variationId: 0, targetVariantId: mugVariant.variantId },
+      ...shirt.variants.map((variant, index) => ({
+        productId: 10,
+        variationId: index + 11,
+        targetVariantId: variant.variantId,
+      })),
+    ];
+    const bindings = variants.map((variant, index) => ({
+      ...variant,
+      sku: ["MUG", "SHIRT-RED", "SHIRT-ANY"][index],
+      ...(index === 0 ? { targetProductId: mugVariant.productId } : null),
+      observedAt,
+      evidenceRef: "local-cms",
+    }));
+    save({
+      mappingVersion: "v1",
+      sourceSnapshotRef: "local",
+      source: {
+        ...variable.source,
+        products: [linkedSimple, ...variable.source.products],
+        customers: [],
+        orders: [],
+        refunds: [],
+        taxRates: [],
+      },
+      productOptions: { currency: "USD", priceBasis: "exclusive" },
+      knownTaxClasses: [],
+      mappings: { variants, customers: [], orders: [], refunds: [] },
+      targets: {
+        products: [productExport],
+        catalogBindings: bindings,
+        taxRates: null,
+        customers: [],
+        orders: [],
+        orderBindings: [],
+        payments: [],
+      },
+      variableCatalog: {
+        mappings: variable.mappings,
+        options: variable.options,
+        targets: variableTargets,
+      },
+    });
+    const execution = spawnSync(
+      process.execPath,
+      [parityScript("migration-rehearsal.mjs"), manifestPath],
+      { encoding: "utf8" },
+    );
+    const report = JSON.parse(execution.stdout);
+    expect(report, JSON.stringify(report.checks)).toMatchObject({
+      localChecksPassed: true,
+      canCutOver: false,
+    });
+    expect(execution.status).toBe(0);
+    productExport.result.bindings.push({ ...mugVariant });
+    const tampered = JSON.parse(readFileSync(manifestPath, "utf8"));
+    tampered.targets.products = [productExport];
+    save(tampered);
+    const rejected = spawnSync(
+      process.execPath,
+      [parityScript("migration-rehearsal.mjs"), manifestPath],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(rejected.status).toBe(1);
+    expect(JSON.parse(rejected.stdout)).toMatchObject({
+      localChecksPassed: false,
+      checks: { variations: { status: "blocked" } },
+    });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}, 30_000);
