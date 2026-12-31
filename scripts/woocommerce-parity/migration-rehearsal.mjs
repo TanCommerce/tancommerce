@@ -25,6 +25,15 @@ const result = (matches, counts) => ({
 });
 const empty = (values) => result(values.every((value) => Array.isArray(value) && !value.length));
 
+const referencedProducts = (products) =>
+  new Set(
+    products.flatMap((product) =>
+      [product.upsell_ids, product.cross_sell_ids].flatMap((ids) =>
+        Array.isArray(ids) ? ids : [],
+      ),
+    ),
+  );
+
 /**
  * Run the existing bounded comparisons against one supplied snapshot.
  * A passing local report never authorizes cutover or authenticates evidence.
@@ -90,12 +99,50 @@ export function rehearseWooMigration(input) {
 
   const simpleProducts = source.products.filter((product) => product?.type === "simple");
   const variableProducts = source.products.filter((product) => product?.type === "variable");
+  const simpleReferences = referencedProducts(simpleProducts);
+  const variableReferences = referencedProducts(variableProducts);
+  const simpleLinkedProducts = variableProducts
+    .filter((product) => simpleReferences.has(product.id))
+    .map(({ id, type, status, sku }) => ({ id, type, status, sku }));
+  const reviewedSimpleLinks = () =>
+    simpleProducts
+      .filter((product) => variableReferences.has(product.id))
+      .map(({ id, type, status, sku }) => {
+        const bindings = targets.catalogBindings.filter(
+          (binding) => binding.productId === id && (binding.variationId ?? 0) === 0,
+        );
+        const binding = bindings[0];
+        const exports = targets.products.flatMap(
+          (response) => (response?.result ?? response).bindings ?? [],
+        );
+        const matches = exports.filter((row) => row.productId === binding?.targetProductId);
+        if (
+          type !== "simple" ||
+          status !== "publish" ||
+          bindings.length !== 1 ||
+          !opaqueRef(binding?.targetProductId) ||
+          binding.sku !== sku ||
+          matches.length !== 1 ||
+          matches[0].variantId !== binding.targetVariantId ||
+          matches[0].sku !== sku
+        ) {
+          throw new Error("Unverified linked simple product.");
+        }
+        return { id, type, status, sku, targetProductId: binding.targetProductId };
+      });
   let variableReport;
   run("products", () => {
     if (!simpleProducts.length) {
       return empty([targets.products]);
     }
-    const plan = planWooProductCsv({ ...source, products: simpleProducts }, productOptions);
+    const plan = planWooProductCsv(
+      {
+        ...source,
+        products: simpleProducts,
+        linkedProducts: simpleLinkedProducts,
+      },
+      productOptions,
+    );
     if (!plan.csv) {
       return { status: "blocked", reason: "unmapped_products" };
     }
@@ -115,7 +162,7 @@ export function rehearseWooMigration(input) {
       return { status: "blocked", reason: "variable_catalog_evidence_required" };
     }
     variableReport = reconcileVariableCatalog({
-      source: { ...source, products: variableProducts },
+      source: { ...source, products: variableProducts, linkedProducts: reviewedSimpleLinks() },
       mappings: bundle.mappings,
       options: bundle.options,
       targets: bundle.targets,
