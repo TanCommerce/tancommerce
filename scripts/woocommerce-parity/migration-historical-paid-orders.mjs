@@ -4,6 +4,7 @@ import {
   planHistoricalAccountOrders,
   planHistoricalGuestOrders,
 } from "./migration-historical-guest-orders.mjs";
+import { planHistoricalTaxedFeeOrders } from "./migration-historical-taxed-fee-orders.mjs";
 import { planHistoricalFeeOrders } from "./migration-historical-fee-orders.mjs";
 import { minorUnits } from "./migration-preview.mjs";
 import { planHistoricalShippingOrders } from "./migration-historical-shipping-orders.mjs";
@@ -113,21 +114,24 @@ export function planHistoricalPaidOrders(input) {
       const tax = minorUnits(order.total_tax, 2);
       const discount = minorUnits(order.discount_total, 2);
       const shippingTax = minorUnits(order.shipping_tax, 2);
-      const plan = order.fee_lines?.length
-        ? planHistoricalFeeOrders(projectedInput)
-        : shippingTax > 0
-          ? planHistoricalTaxedShippingOrders(projectedInput)
-          : shipping > 0 && (discount > 0 || tax > 0)
-            ? planHistoricalShippingAdjustedOrders(projectedInput)
-            : discount > 0 && tax > 0
-              ? planHistoricalDiscountTaxOrders(projectedInput)
-              : discount > 0
-                ? planHistoricalDiscountOrders(projectedInput)
-                : tax > 0
-                  ? planHistoricalTaxOrders(projectedInput)
-                  : shipping > 0
-                    ? planHistoricalShippingOrders(projectedInput)
-                    : planner(projectedInput);
+      const plan =
+        order.fee_lines?.length && tax > 0
+          ? planHistoricalTaxedFeeOrders(projectedInput)
+          : order.fee_lines?.length
+            ? planHistoricalFeeOrders(projectedInput)
+            : shippingTax > 0
+              ? planHistoricalTaxedShippingOrders(projectedInput)
+              : shipping > 0 && (discount > 0 || tax > 0)
+                ? planHistoricalShippingAdjustedOrders(projectedInput)
+                : discount > 0 && tax > 0
+                  ? planHistoricalDiscountTaxOrders(projectedInput)
+                  : discount > 0
+                    ? planHistoricalDiscountOrders(projectedInput)
+                    : tax > 0
+                      ? planHistoricalTaxOrders(projectedInput)
+                      : shipping > 0
+                        ? planHistoricalShippingOrders(projectedInput)
+                        : planner(projectedInput);
       if (!plan.request || paidAt < plan.request.orders[0].placedAt) {
         throw new Error("Unsupported order.");
       }
