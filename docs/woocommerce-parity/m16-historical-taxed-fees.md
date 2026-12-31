@@ -10,7 +10,7 @@ Supply explicit `taxRates`, `taxClasses` for product variants, and
 `feeTaxClasses` mapping source class names to target classes in the protected
 manifest. Each fee's rate amounts must reconcile with the order tax lines and
 total. The planner rejects compound taxes, unmapped classes and rates, metadata,
-and other adjustments.
+and unsupported adjustments in the fee-only planner.
 
 ```sh
 node scripts/woocommerce-parity/migration-historical-taxed-fee-orders.mjs /protected/manifest.json
@@ -28,5 +28,18 @@ The stored snapshot retains the fee taxes and product classes for tax reporting.
 Verify the [financial comparison](./m16-order-financial-reconciliation.md) and
 [historical payment observations](./m16-order-payment-reconciliation.md) before
 cutover. Imports do not move money, reserve stock or authorize fulfillment.
-Mixed product or shipping tax, coupons, refunds, compound taxes and production
-cutover remain open. Keep manifests and outputs private.
+For orders with shipping, coupons or product tax, use the combined planner.
+
+```sh
+node scripts/woocommerce-parity/migration-historical-adjusted-taxed-fee-orders.mjs /protected/manifest.json
+```
+
+It separates fee tax from order rate totals and validates the remaining order
+with the existing shipping, coupon and tax planners. Pending orders with
+additional adjustments use `tancommerceImportHistoricalAdjustedTaxedFeeOrders`
+and `authorizeAdjustedTaxedFeesMigration`. Captured orders require
+`authorizePaidAdjustedTaxedFeesMigration`. These grants must verify every
+adjustment and the capture together. A fee-only grant cannot authorize them.
+
+Compound taxes, refunds combined with taxed fees, inclusive pricing and
+production cutover remain open. Keep manifests and outputs private.
