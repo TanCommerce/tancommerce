@@ -59,6 +59,19 @@ independently reviewed mapping and source export. Supply the following fields.
   authorized [financial evidence](./m16-order-financial-reconciliation.md)
   responses. The coordinator verifies all source orders against it before
   planning adjusted orders. Payment and ownership checks remain required.
+- For supported historical refunded orders,
+  supply `historicalRefunds` with the `sourceKey`, payment observations,
+  refund observations and any applicable shipping, tax and coupon mappings
+  described in the [historical refund guide](./m16-historical-refunded-orders.md).
+  Supply `targets.historicalOrderEvidence` from authorized
+  `tancommerceGetAdminOrderMigrationEvidence` reads. Keep the complete
+  `tancommerceGetAdminOrder` results in `targets.orders`, and provide the
+  same source and target order IDs in both order and refund mappings.
+  Keep `targets.payments` for ordinary orders only because historical capture
+  observations are checked separately. Any `orderFinancialEvidence` applies
+  to ordinary orders only. The coordinator compares line items,
+  capture evidence, refund evidence, ledger method, amount and timestamp,
+  and the independently observed ownership binding.
 - Refund mappings must identify the same target order as `mappings.orders` for
   each source order. Duplicate order identities and mismatched bindings block
   the refund check even if amounts happen to match.
@@ -82,9 +95,11 @@ It also checks that duplicate export bindings block the rehearsal.
 The coordinator does not authenticate supplied files, confirm source export
 completeness, or establish provider settlement. Variable products require
 the separate bounded mapping and host observations. Adjusted orders require
-the separate financial evidence. Refunded orders remain blocked even when an
-individual refund comparison succeeds. Use the individual [refund comparison](./m16-refund-reconciliation.md)
-to investigate historical refunds separately. Empty snapshots cannot pass.
+the separate financial evidence. The historical refund path supports one
+amount-only refund per order within the documented planner boundaries.
+Itemized or multiple refunds remain unsupported. Use the individual
+[refund comparison](./m16-refund-reconciliation.md) to investigate other
+historical refunds. Empty snapshots cannot pass.
 
 `canCutOver` is always false. A passing local report still requires independent
 source and identity review, host authorization tests, backup and rollback

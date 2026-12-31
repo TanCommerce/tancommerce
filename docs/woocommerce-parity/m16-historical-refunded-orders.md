@@ -37,5 +37,18 @@ Woo refund snapshot using the [refund reconciliation guide](./m16-refund-reconci
 Both comparisons require independently reviewed mappings and return no cutover
 authorization.
 
+For a combined comparison, run
+
+```sh
+node scripts/woocommerce-parity/reconcile-historical-refunds.mjs /protected/comparison.json
+```
+
+Supply `manifest`, `mappings` in the refund guide's order-mapping format,
+and `targets` with `orders` and `migrationEvidence` arrays containing the
+complete authorized staff operation results. The comparison checks both reads
+against the planned line items, capture, refund and ledger timestamp.
+Exit 0 indicates a match, 1 a mismatch and 2 invalid input. It cannot
+authenticate the files or independently verify provider records.
+
 Multiple refunds, itemized refunds, reasons, adjusted orders, restocking and
 unverified provider outcomes require separate mapping and verification.

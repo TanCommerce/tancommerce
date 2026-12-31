@@ -797,7 +797,12 @@ async function verifyHistoricalRefund(
         result: z
           .object({
             refundHistory: z.array(
-              z.object({ requestId: z.string(), method: z.string(), amount: z.number() }),
+              z.object({
+                requestId: z.string(),
+                method: z.string(),
+                amount: z.number(),
+                refundedAt: z.number(),
+              }),
             ),
           })
           .loose(),
@@ -834,6 +839,42 @@ async function verifyHistoricalRefund(
         ),
       ).matches,
     ).toBe(true);
+    const refundComparison = join(directory, "refund-comparison.json");
+    const refundReconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-historical-refunds.mjs",
+        import.meta.url,
+      ),
+    );
+    const refundInputs = {
+      manifest,
+      mappings: [
+        {
+          sourceOrderId: 10,
+          targetOrderId: id,
+          refunds: [{ sourceRefundId: 11, targetRequestId: target.refundHistory[0].requestId }],
+        },
+      ],
+      targets: { orders: [target], migrationEvidence: [financialTarget] },
+    };
+    writeFileSync(refundComparison, JSON.stringify(refundInputs));
+    expect(
+      z.object({ matches: z.boolean(), canCutOver: z.boolean() }).parse(
+        JSON.parse(
+          execFileSync(process.execPath, [refundReconcile, refundComparison], {
+            encoding: "utf8",
+          }),
+        ),
+      ),
+    ).toMatchObject({ matches: true, canCutOver: false });
+    const altered = structuredClone(refundInputs);
+    altered.targets.orders[0].refundHistory[0].method = "manual";
+    writeFileSync(refundComparison, JSON.stringify(altered));
+    const rejected = spawnSync(process.execPath, [refundReconcile, refundComparison], {
+      encoding: "utf8",
+    });
+    expect(rejected.status).toBe(1);
+    expect(rejected.stdout).toContain("refund_ledger");
     if (adjustment) {
       const alteredEvidence = z
         .object({
