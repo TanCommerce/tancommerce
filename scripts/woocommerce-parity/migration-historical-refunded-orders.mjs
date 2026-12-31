@@ -42,6 +42,11 @@ export function planHistoricalShippingAdjustedRefundedOrders(input) {
   return planRefundedOrders(input, "shipping_adjusted");
 }
 
+/** Plan one amount-only refund with exclusive historical fee taxes. */
+export function planHistoricalTaxedFeeRefundedOrders(input) {
+  return planRefundedOrders(input, "taxed_fees");
+}
+
 function planRefundedOrders(input, adjustment) {
   const { source, refundObservations } = input ?? {};
   if (
@@ -131,13 +136,20 @@ function planRefundedOrders(input, adjustment) {
       !Number.isSafeInteger(total) ||
       observation.amount > total ||
       order.status !== (observation.amount === total ? "refunded" : "processing") ||
-      (["shipping", "shipping_adjusted"].includes(adjustment)
-        ? !Number.isSafeInteger(minorUnits(order.shipping_total, 2)) ||
-          minorUnits(order.shipping_total, 2) <= 0
-        : minorUnits(order.shipping_total, 2) !== 0) ||
-      (["adjusted", "shipping_adjusted"].includes(adjustment)
-        ? !["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) > 0)
-        : ["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) !== 0))
+      (adjustment === "taxed_fees"
+        ? !Array.isArray(order.fee_lines) || !order.fee_lines.length
+        : false) ||
+      (adjustment === "taxed_fees"
+        ? false
+        : ["shipping", "shipping_adjusted"].includes(adjustment)
+          ? !Number.isSafeInteger(minorUnits(order.shipping_total, 2)) ||
+            minorUnits(order.shipping_total, 2) <= 0
+          : minorUnits(order.shipping_total, 2) !== 0) ||
+      (adjustment === "taxed_fees"
+        ? false
+        : ["adjusted", "shipping_adjusted"].includes(adjustment)
+          ? !["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) > 0)
+          : ["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) !== 0))
     ) {
       throw new Error("Unsupported or unverified historical refund.");
     }
@@ -151,7 +163,10 @@ function planRefundedOrders(input, adjustment) {
     });
   }
   const paid = planHistoricalPaidOrders({ ...input, source: { ...source, orders } });
-  if (!paid.request) {
+  if (
+    !paid.request ||
+    (adjustment === "taxed_fees" && paid.request.orders.some((order) => !order.taxedFees))
+  ) {
     throw new Error("Unsupported historical paid order.");
   }
   const byOrder = new Map(refunds.map((row) => [row.sourceOrderId, row.refund]));
