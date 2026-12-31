@@ -89,7 +89,8 @@ try {
   const savedId = "saved-cart-" + digest;
   const bookId = "cart-" + digest;
   const otherId = "shopper-lists-" + hashSubject(subject.store, "shopper-b");
-  const list = { id: randomUUID(), name: "Private list", productIds: [] };
+  const list = { id: randomUUID(), name: "Shopper A list", productIds: [] };
+  const otherList = { id: randomUUID(), name: "Shopper B list", productIds: [] };
   await commitDocument(
     "shopper_product_lists",
     listId,
@@ -99,7 +100,7 @@ try {
   await commitDocument(
     "shopper_product_lists",
     otherId,
-    { ownerKey: otherId, lists: [list], published: false },
+    { ownerKey: otherId, lists: [otherList], published: false },
     { ctx },
   );
   await commitDocument(
@@ -153,7 +154,7 @@ try {
   assert.equal(exportedData.savedCartItems.length, 1);
   assert.equal(exportedData.addresses.savedShipping.addresses.length, 1);
   const otherExport = (await (await exportFor("shopper=shopper-b")).json()).result;
-  assert.deepEqual(otherExport.productLists, [list]);
+  assert.deepEqual(otherExport.productLists, [otherList]);
   assert.deepEqual(otherExport.savedCartItems, []);
   assert.equal(otherExport.addresses.savedShipping.addresses.length, 0);
   const authorizeClear = async ({ store, owner }) =>
@@ -174,6 +175,9 @@ try {
   await clearShopperSavedData(clearInput, authorizeClear);
   const storage = await getStorage();
   assert.deepEqual((await storage.getDocument("shopper_product_lists", listId)).doc.lists, []);
+  assert.deepEqual((await storage.getDocument("shopper_product_lists", otherId)).doc.lists, [
+    otherList,
+  ]);
   assert.deepEqual((await storage.getDocument("saved_cart_items", savedId)).doc.saved, {
     entries: [],
   });
@@ -181,7 +185,6 @@ try {
     addresses: [],
     defaultId: null,
   });
-  assert.deepEqual((await storage.getDocument("shopper_product_lists", otherId)).doc.lists, [list]);
 
   assert.equal((await savePolicy()).status, 200);
   const orderId = "checkout-" + createHash("sha256").update(randomUUID()).digest("hex");
