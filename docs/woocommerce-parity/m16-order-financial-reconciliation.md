@@ -37,3 +37,5 @@ separate evidence. The comparison does not import orders, authenticate files
 or authorize cutover. The combined rehearsal accepts these observations as
 `orderFinancialEvidence` and checks order, payment and ownership evidence
 separately.
+
+The [historical fee importer](./m16-historical-fees.md) uses this comparison for positive untaxed fee lines.
