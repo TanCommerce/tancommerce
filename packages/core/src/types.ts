@@ -1114,6 +1114,19 @@ type HistoricalTaxedFees = {
   lines: Array<{ variantId: string; taxClass: string }>;
 };
 
+type HistoricalFeeAdjustments = {
+  shipping?: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+  discount?: HistoricalPaidDiscount;
+  tax?: {
+    shipping?: { taxClass: string; taxes: Array<{ rateId: string; amount: number }> };
+    lines: Array<{
+      variantId: string;
+      taxClass: string;
+      taxes: Array<{ rateId: string; amount: number }>;
+    }>;
+  };
+};
+
 type HistoricalFeesMigrationGrant = {
   session: CmsSession;
   request: Request;
@@ -1217,6 +1230,16 @@ export type OrderAdministrationConfig = {
     variantIds: Array<string>;
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
   }) => boolean | Promise<boolean>;
+  /** Verify fee taxes together with every historical adjustment. */
+  authorizeAdjustedTaxedFeesMigration?: (
+    input: Omit<HistoricalFeesMigrationGrant, "fees"> &
+      HistoricalFeeAdjustments & { taxedFees: HistoricalTaxedFees },
+  ) => boolean | Promise<boolean>;
+  /** Verify capture, fee taxes and every historical adjustment together. */
+  authorizePaidAdjustedTaxedFeesMigration?: (
+    input: HistoricalPaidMigrationGrant &
+      HistoricalFeeAdjustments & { taxedFees: HistoricalTaxedFees },
+  ) => boolean | Promise<boolean>;
   /** Verify exclusive fee tax allocations and product tax classes independently. */
   authorizeTaxedFeesMigration?: (
     input: Omit<HistoricalFeesMigrationGrant, "fees"> & { taxedFees: HistoricalTaxedFees },

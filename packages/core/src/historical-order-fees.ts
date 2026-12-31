@@ -68,6 +68,31 @@ export const historicalTaxedFeesSchema = z.strictObject({
 export function historicalTaxedFeeSnapshot(
   items: Array<{ variantId: string; quantity: number; unitAmount: number }>,
   input: z.infer<typeof historicalTaxedFeesSchema>,
+  adjustments: {
+    discounts?: ReadonlyMap<string, number>;
+    shippingAmount?: number;
+    taxBreakdown?: {
+      priceBasis: "exclusive";
+      lines: Array<{
+        variantId: string;
+        taxClass: string;
+        amount: number;
+        netAmount: number;
+        taxAmount: number;
+        grossAmount: number;
+        taxes: Array<{ rateId: string; amount: number }>;
+      }>;
+      shipping: {
+        taxClass: string | null;
+        amount: number;
+        netAmount: number;
+        taxAmount: number;
+        grossAmount: number;
+        taxes: Array<{ rateId: string; amount: number }>;
+      };
+      taxAmount: number;
+    };
+  } = {},
 ) {
   const byVariant = new Map(input.lines.map((line) => [line.variantId, line]));
   if (
@@ -97,8 +122,10 @@ export function historicalTaxedFeeSnapshot(
   }
   const lines = items.map((item) => {
     const line = byVariant.get(item.variantId);
-    const amount = BigInt(item.quantity) * BigInt(item.unitAmount);
-    if (!line || amount > BigInt(Number.MAX_SAFE_INTEGER)) {
+    const amount =
+      BigInt(item.quantity) * BigInt(item.unitAmount) -
+      BigInt(adjustments.discounts?.get(item.variantId) ?? 0);
+    if (!line || amount < 0n || amount > BigInt(Number.MAX_SAFE_INTEGER)) {
       throw new CmsError("Historical fee product allocation is invalid.", "CONFLICT");
     }
     return {
@@ -110,22 +137,37 @@ export function historicalTaxedFeeSnapshot(
       taxes: [],
     };
   });
+  const base = adjustments.taxBreakdown;
+  if (
+    base &&
+    (base.lines.length !== lines.length ||
+      base.lines.some((line) => byVariant.get(line.variantId)?.taxClass !== line.taxClass))
+  ) {
+    throw new CmsError("Historical fee and product tax classes disagree.", "CONFLICT");
+  }
+  const totalTax = tax + BigInt(base?.taxAmount ?? 0);
+  if (totalTax > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CmsError("Historical tax exceeds supported bounds.", "CONFLICT");
+  }
+  const shipping = adjustments.shippingAmount ?? 0;
   return {
     net,
     tax,
     fees,
     taxBreakdown: {
       priceBasis: "exclusive" as const,
-      lines,
-      shipping: {
-        taxClass: null,
-        amount: 0,
-        netAmount: 0,
-        taxAmount: 0,
-        grossAmount: 0,
-        taxes: [],
-      },
-      taxAmount: Number(tax),
+      lines: base?.lines ?? lines,
+      shipping: base?.shipping.taxAmount
+        ? base.shipping
+        : {
+            taxClass: null,
+            amount: shipping,
+            netAmount: shipping,
+            taxAmount: 0,
+            grossAmount: shipping,
+            taxes: [],
+          },
+      taxAmount: Number(totalTax),
     },
   };
 }

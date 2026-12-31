@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import type { OrderAdministrationConfig } from "../src/types.ts";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,6 +31,49 @@ import type {
 } from "../src/index.ts";
 import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
 import type { HostedCheckoutInput } from "../src/payment-provider/types.ts";
+
+type AdjustedFeeGrant = Parameters<
+  NonNullable<OrderAdministrationConfig["authorizeAdjustedTaxedFeesMigration"]>
+>[0];
+
+function verifyAdjustedFeeGrant(grant: AdjustedFeeGrant) {
+  return (
+    grant.session.user?.id === "staff" &&
+    grant.sourceKey === "woo-test" &&
+    grant.account === null &&
+    grant.placedAt === "2026-12-01T12:00:00.000Z" &&
+    grant.currency === "USD" &&
+    isDeepStrictEqual(grant.items, [{ variantId: "sand", quantity: 2, unitAmount: 1200 }]) &&
+    isDeepStrictEqual(grant.shipping, {
+      methodId: "flat_rate",
+      methodTitle: "Standard",
+      instanceId: "3",
+      amount: 500,
+    }) &&
+    isDeepStrictEqual(grant.discount, {
+      code: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      lineDiscounts: [{ variantId: "sand", amount: 240 }],
+    }) &&
+    isDeepStrictEqual(grant.tax, {
+      lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 216 }] }],
+      shipping: { taxClass: "", taxes: [{ rateId: "rate-1", amount: 50 }] },
+    }) &&
+    isDeepStrictEqual(grant.taxedFees, {
+      fees: [
+        {
+          id: "42",
+          name: "Handling",
+          amount: 300,
+          taxClass: "fee",
+          taxes: [{ rateId: "rate-1", amount: 33 }],
+        },
+      ],
+      lines: [{ variantId: "sand", taxClass: "" }],
+    })
+  );
+}
 
 /** Opt into the single-store withdrawal fixture before the test suite starts. */
 export const withdrawalFixture = { enabled: false };
@@ -716,6 +761,12 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeAdjustedTaxedFeesMigration: verifyAdjustedFeeGrant,
+          authorizePaidAdjustedTaxedFeesMigration: async (grant) =>
+            verifyAdjustedFeeGrant(grant) &&
+            grant.payment.reference === "pi_test_1" &&
+            grant.payment.sourceTransactionId === "ch_test_1" &&
+            grant.payment.evidenceRef === "verified-1",
           authorizeTaxedFeesMigration: async ({
             session,
             sourceKey,

@@ -104,6 +104,23 @@ const accountInput = batch(orderSchema.extend({ account: accountSchema })).refin
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
 );
+const adjustedTaxedFeesInput = batch(
+  orderSchema
+    .extend({
+      account: accountSchema.nullable(),
+      taxedFees: historicalTaxedFeesSchema,
+      shipping: shippingSchema.optional(),
+      tax: shippingTaxSchema.optional(),
+      discount: discountSchema.optional(),
+    })
+    .refine(
+      (order) => Boolean(order.shipping || order.tax || order.discount),
+      "An additional adjustment is required.",
+    ),
+).refine(
+  (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
+  "Import at most 500 order lines per batch.",
+);
 const taxedFeesInput = batch(
   orderSchema.extend({ account: accountSchema.nullable(), taxedFees: historicalTaxedFeesSchema }),
 ).refine(
@@ -284,7 +301,11 @@ async function importOrders(
           )
         : undefined;
       const taxedFeeSnapshot = order.taxedFees
-        ? historicalTaxedFeeSnapshot(items, order.taxedFees)
+        ? historicalTaxedFeeSnapshot(items, order.taxedFees, {
+            discounts,
+            shippingAmount: order.shipping?.amount,
+            taxBreakdown,
+          })
         : undefined;
       const taxAmount = BigInt(taxBreakdown?.taxAmount ?? 0) + (taxedFeeSnapshot?.tax ?? 0n);
       const feeSnapshot = order.fees ? historicalFeeSnapshot(order.fees) : undefined;
@@ -333,7 +354,7 @@ async function importOrders(
             ...(taxedFeeSnapshot
               ? { fees: taxedFeeSnapshot.fees, taxBreakdown: taxedFeeSnapshot.taxBreakdown }
               : null),
-            ...(taxBreakdown ? { taxBreakdown } : null),
+            ...(taxBreakdown && !taxedFeeSnapshot ? { taxBreakdown } : null),
           },
           payableAmount: Number(total),
           ...(order.discount
@@ -400,6 +421,7 @@ async function importOrders(
 
 /** Import unpaid orders only after the host grants source, catalog and account access. */
 export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  const adjustedTaxedFeesAuthorize = config.authorizeAdjustedTaxedFeesMigration;
   const taxedFeesAuthorize = config.authorizeTaxedFeesMigration;
   const shippingFeesAuthorize = config.authorizeShippingFeesMigration;
   const feesAuthorize = config.authorizeFeesMigration;
@@ -411,6 +433,37 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
   const shippingAdjustedAuthorize = config.authorizeShippingAdjustedMigration;
   return [
+    ...(adjustedTaxedFeesAuthorize
+      ? [
+          defineOp({
+            name: "tancommerceImportHistoricalAdjustedTaxedFeeOrders",
+            method: "POST",
+            access: "public",
+            description:
+              "Import verified historical fee taxes with shipping, coupons or other exclusive taxes.",
+            input: adjustedTaxedFeesInput,
+            run: (input, context) =>
+              importOrders(
+                input,
+                context,
+                (grant) => {
+                  if (!grant.taxedFees || !(grant.shipping || grant.tax || grant.discount)) {
+                    return false;
+                  }
+                  const { shipping, tax, discount, ...base } = grant;
+                  return adjustedTaxedFeesAuthorize({
+                    ...base,
+                    taxedFees: grant.taxedFees,
+                    ...(shipping ? { shipping } : null),
+                    ...(tax ? { tax } : null),
+                    ...(discount ? { discount } : null),
+                  });
+                },
+                storeId,
+              ),
+          }),
+        ]
+      : []),
     ...(taxedFeesAuthorize
       ? [
           defineOp({
