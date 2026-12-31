@@ -5,9 +5,11 @@ was reviewed on 2026-12-29. It describes global groups with optional category
 targeting, product groups, global exclusion, multiple choice, checkboxes, text,
 uploads, customer-defined prices, quantities, headings and date fields. It also
 describes flat, quantity and percentage prices, including discounts. The
-[marketplace listing](https://woocommerce.com/products/product-add-ons/) previously
-identified 8.8.1 as a candidate. A licensed artifact and independent inventory
-approval remain outstanding.
+[marketplace listing](https://woocommerce.com/products/product-add-ons/)
+reported 8.8.1 on the earlier snapshot. The current listing snapshot reports
+8.8.2 as of 2026-12-31. A licensed 8.8.2 artifact and independent inventory
+approval remain outstanding, so this evidence does not claim compatibility with
+8.8.2.
 
 The `@tancommerce/product-add-ons` extension owns its private CMS
 configuration, public field projection and server-side selection and price
