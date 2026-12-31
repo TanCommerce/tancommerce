@@ -8,18 +8,22 @@ import {
   planHistoricalShippingRefundedOrders,
 } from "./migration-historical-refunded-orders.mjs";
 
+/** Select the bounded historical planner for the supplied evidence. */
+export function planHistoricalOrderEvidence(manifest) {
+  return manifest?.refundObservations !== undefined
+    ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
+      ? planHistoricalShippingRefundedOrders(manifest)
+      : manifest?.source?.orders?.some(
+            (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
+          )
+        ? planHistoricalAdjustedRefundedOrders(manifest)
+        : planHistoricalRefundedOrders(manifest)
+    : planHistoricalPaidOrders(manifest);
+}
+
 /** Compare independently reviewed capture observations with authorized target evidence. */
 export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
-  const plan =
-    manifest?.refundObservations !== undefined
-      ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
-        ? planHistoricalShippingRefundedOrders(manifest)
-        : manifest?.source?.orders?.some(
-              (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
-            )
-          ? planHistoricalAdjustedRefundedOrders(manifest)
-          : planHistoricalRefundedOrders(manifest)
-      : planHistoricalPaidOrders(manifest);
+  const plan = planHistoricalOrderEvidence(manifest);
   if (
     !plan.request ||
     !Array.isArray(mappings) ||
