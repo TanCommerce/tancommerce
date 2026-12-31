@@ -1013,6 +1013,13 @@ export function productCsvOps(extensions: ReadonlyArray<CommerceProductCsvExtens
               dimensionUnit,
             ),
             count: rows.length,
+            bindings: rows.flatMap(({ productId }) => {
+              const sku = linkSkus.get(productId);
+              const variants = variantsByProduct.get(productId) ?? [];
+              return sku && variants.length === 1
+                ? [{ productId, variantId: variants[0].id, sku }]
+                : [];
+            }),
             unsupported,
             omissions,
             limitations: [

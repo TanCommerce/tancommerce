@@ -292,6 +292,7 @@ void test("reconciles mixed simple and variable catalogs against the same order 
   const variable = JSON.parse(
     await readFile(new URL("./fixtures/variable-catalog.json", import.meta.url), "utf8"),
   );
+  variable.source.products[0].sku = "SHIRT-PARENT";
   input.source.products.push(...variable.source.products);
   input.source.variations.push(...variable.source.variations);
   const planned = planWooVariableCatalog(variable.source, variable.mappings, variable.options)
@@ -357,6 +358,40 @@ void test("reconciles mixed simple and variable catalogs against the same order 
   variants[0].document.priceCents++;
   assert.equal(rehearseWooMigration(input).checks.variations.status, "blocked");
   assert.equal(rehearseWooMigration(input).checks.catalogBindings.status, "blocked");
+  variants[0].document.priceCents--;
+  Object.assign(input.source.products[0], { upsell_ids: [10], cross_sell_ids: [] });
+  Object.assign(input.source.products[1], { upsell_ids: [], cross_sell_ids: [1] });
+  input.targets.catalogBindings[0].targetProductId = "simple-target";
+  input.targets.products[0].bindings = [
+    { productId: "simple-target", variantId: "v1", sku: "MUG" },
+  ];
+  const simplePlan = planWooProductCsv(
+    {
+      ...input.source,
+      products: [input.source.products[0]],
+      linkedProducts: [
+        { id: 10, type: "variable", status: "publish", sku: input.source.products[1].sku },
+      ],
+    },
+    input.productOptions,
+  );
+  input.targets.products[0].csv = simplePlan.csv;
+  input.variableCatalog.targets.products[0].document.crossSells = ["simple-target"];
+  input.variableCatalog.targets.linkedProducts = [
+    {
+      sourceId: 1,
+      productId: "simple-target",
+      document: { productType: "simple", published: true },
+      variants: [{ document: { product: "simple-target", sku: "MUG", published: true } }],
+    },
+  ];
+  const linked = rehearseWooMigration(input);
+  assert.equal(linked.localChecksPassed, true, JSON.stringify(linked.checks));
+  input.targets.products[0].bindings[0].productId = "wrong";
+  assert.equal(rehearseWooMigration(input).checks.variations.status, "blocked");
+  input.targets.products[0].bindings[0].productId = "simple-target";
+  input.variableCatalog.targets.products[0].document.crossSells = ["wrong"];
+  assert.equal(rehearseWooMigration(input).checks.variations.status, "blocked");
 });
 
 void test("requires financial evidence for adjusted orders and still checks payment and ownership", () => {

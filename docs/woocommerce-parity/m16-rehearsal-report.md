@@ -40,6 +40,16 @@ independently reviewed mapping and source export. Supply the following fields.
   and `targets` as described in the [variable catalog guide](./m16-variable-catalog-migration.md).
   Its currency and price basis must match `productOptions`. Include each
   variation in `mappings.variants` and `targets.catalogBindings`.
+- For recommendations crossing between simple and variable products, include
+  the source link arrays for every product of the corresponding type. A linked
+  simple product's catalog binding must also contain its observed
+  `targetProductId`. The complete staff product export must include the
+  matching `bindings` entry with `productId`, `variantId` and `sku`.
+  The coordinator uses those identities to verify the variable catalog's
+  reviewed simple targets. Supply `variableCatalog.targets.linkedProducts`
+  as described in the [variable catalog guide](./m16-variable-catalog-migration.md).
+  Variable parent links in the simple export require a unique published
+  parent SKU. Missing or inconsistent cross-type bindings block rehearsal.
 - `targets.customers` contains [host identity observations](./m16-customer-reconciliation.md).
   `targets.orders` contains complete authorized staff order reads.
   `targets.payments` contains [payment observations](./m16-order-payment-reconciliation.md).
