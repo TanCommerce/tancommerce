@@ -32,6 +32,8 @@ or compound tax, itemized refunds and multiple refunds remain unsupported.
 These comparisons do not authorize cutover. Protect manifests and outputs as
 private merchant data.
 
+For shipping tax allocations, see [historical taxed shipping](./m16-historical-taxed-shipping.md).
+
 ## Unpaid orders
 
 The same planner supports pending unpaid orders when the source has no payment

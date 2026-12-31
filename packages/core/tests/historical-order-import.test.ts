@@ -407,6 +407,59 @@ const run = (body: object, token = staff) =>
 const invokeAdjusted = (body: object, token = staff) =>
   op("tancommerceImportHistoricalShippingAdjustedOrders", { token, method: "POST", input: body });
 
+it.each([false, true])("imports taxed unpaid shipping with product tax=%s", async (lineTax) => {
+  const shipping = { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 };
+  const tax = {
+    lines: [
+      {
+        variantId: "sand",
+        taxClass: "",
+        taxes: lineTax ? [{ rateId: "rate-1", amount: 240 }] : [],
+      },
+    ],
+    shipping: { taxClass: "", taxes: [{ rateId: "rate-1", amount: 50 }] },
+  };
+  const input = {
+    ...fixture(),
+    orders: [{ ...fixture().orders[0], account: null, shipping, tax }],
+    apply: true,
+  };
+  expect(
+    (
+      await invokeAdjusted({
+        ...input,
+        orders: [
+          {
+            ...input.orders[0],
+            tax: {
+              ...tax,
+              shipping: { ...tax.shipping, taxes: [{ rateId: "other", amount: 50 }] },
+            },
+          },
+        ],
+      })
+    ).status,
+  ).toBe(403);
+  const response = await invokeAdjusted(input);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = resultSchema.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: lineTax ? 3190 : 2950,
+    pricingSnapshot: {
+      adjustments: {
+        tax: lineTax ? 290 : 50,
+        shipping: 500,
+        taxBreakdown: {
+          shipping: { taxClass: "", netAmount: 500, taxAmount: 50, grossAmount: 550 },
+        },
+      },
+    },
+  });
+  expect((await invokeAdjusted(input)).status).toBe(200);
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+});
+
 it.each(["tax", "discount", "discountTax"] as const)(
   "imports unpaid shipping with separately authorized %s",
   async (kind) => {

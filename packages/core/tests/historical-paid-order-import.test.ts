@@ -50,6 +50,256 @@ function invoke(body: object, token = staff) {
   return op("tancommerceImportHistoricalPaidOrders", { token, method: "POST", input: body });
 }
 
+it.each([
+  { refunded: false, lineTax: false, discount: false },
+  { refunded: true, lineTax: false, discount: false },
+  { refunded: false, lineTax: true, discount: false },
+  { refunded: true, lineTax: true, discount: true },
+  { refunded: false, lineTax: false, discount: true },
+])("imports independently verified taxed shipping %s", async ({ refunded, lineTax, discount }) => {
+  const fixture = fileURLToPath(
+    new URL("../../../scripts/woocommerce-parity/fixtures/historical-paid.json", import.meta.url),
+  );
+  const manifest = z
+    .object({
+      source: z
+        .object({
+          orders: z.array(z.object({ line_items: z.array(z.object({}).loose()) }).loose()),
+        })
+        .loose(),
+      payments: z.array(z.object({ capturedAmount: z.number() }).loose()),
+    })
+    .loose()
+    .parse(JSON.parse(readFileSync(fixture, "utf8")));
+  const order = manifest.source.orders[0];
+  Object.assign(order, {
+    total: "29.50",
+    shipping_total: "5.00",
+    shipping_tax: "0.50",
+    total_tax: "0.50",
+    shipping_lines: [
+      {
+        method_id: "flat_rate",
+        method_title: "Flat rate",
+        instance_id: 1,
+        total: "5.00",
+        total_tax: "0.50",
+        taxes: [{ id: 4, total: "0.50", subtotal: "" }],
+        meta_data: [],
+      },
+    ],
+    tax_lines: [{ rate_id: 4, tax_total: "0", shipping_tax_total: "0.50", compound: false }],
+  });
+  Object.assign(order.line_items[0], {
+    tax_class: "",
+    subtotal_tax: "0",
+    total_tax: "0",
+    taxes: [],
+  });
+  const lineTaxAmount = lineTax ? (discount ? 216 : 240) : 0;
+  if (lineTax) {
+    const amount = discount ? "2.16" : "2.40";
+    Object.assign(order.line_items[0], {
+      subtotal_tax: "2.40",
+      total_tax: amount,
+      taxes: [{ id: 4, subtotal: "2.40", total: amount }],
+    });
+    Object.assign(order, {
+      tax_lines: [{ rate_id: 4, tax_total: amount, shipping_tax_total: "0.50", compound: false }],
+    });
+  }
+  if (discount) {
+    Object.assign(order, {
+      discount_total: "2.40",
+      discount_tax: lineTax ? "0.24" : "0",
+      coupon_lines: [{ code: "save10", discount: "2.40", discount_tax: lineTax ? "0.24" : "0" }],
+    });
+    Object.assign(order.line_items[0], { total: "21.60" });
+    Object.assign(manifest, {
+      couponRules: [
+        {
+          sourceCode: "save10",
+          targetCode: "SAVE10",
+          discountType: "percent",
+          ruleRevision: 3,
+          freeShipping: false,
+        },
+      ],
+    });
+  }
+  const total = 2950 - (discount ? 240 : 0) + lineTaxAmount;
+  Object.assign(order, {
+    total: (total / 100).toFixed(2),
+    total_tax: ((50 + lineTaxAmount) / 100).toFixed(2),
+  });
+  Object.assign(manifest, {
+    taxRates: [{ sourceRateId: 4, targetRateId: "rate-1" }],
+    taxClasses: [{ targetVariantId: "sand", sourceTaxClass: "", targetTaxClass: "" }],
+    targetShippingTaxClass: "",
+  });
+  manifest.payments[0].capturedAmount = total;
+  if (refunded) {
+    Object.assign(order, { refunds: [{ id: 11, total: "-6.00" }] });
+    Object.assign(manifest, {
+      source: {
+        ...manifest.source,
+        refunds: [
+          {
+            orderId: 10,
+            data: {
+              id: 11,
+              amount: "6.00",
+              date_created_gmt: "2026-12-02T12:00:00",
+              line_items: [],
+              reason: "",
+              meta_data: [],
+            },
+          },
+        ],
+      },
+      refundObservations: [
+        {
+          sourceOrderId: 10,
+          sourceRefundId: 11,
+          provider: "stripe",
+          reference: "re_test_1",
+          evidenceRef: "refund-verified-1",
+          refundedAt: "2026-12-02T12:00:00.000Z",
+          observedAt: "2026-12-03T12:00:00.000Z",
+          amount: 600,
+          currency: "USD",
+          status: "succeeded",
+        },
+      ],
+    });
+  }
+  const directory = mkdtempSync(join(tmpdir(), "tancommerce-taxed-shipping-"));
+  try {
+    const path = join(directory, "manifest.json");
+    writeFileSync(path, JSON.stringify(manifest));
+    const script = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/" +
+          (refunded
+            ? "migration-historical-shipping-adjusted-refunded-orders.mjs"
+            : "migration-historical-paid-orders.mjs"),
+        import.meta.url,
+      ),
+    );
+    const plan = z
+      .object({
+        request: z.object({
+          sourceKey: z.string(),
+          orders: z.array(z.unknown()),
+          apply: z.boolean(),
+        }),
+      })
+      .parse(JSON.parse(execFileSync(process.execPath, [script, path], { encoding: "utf8" })));
+    const response = await invoke({ ...plan.request, apply: true });
+    expect(response.status, await response.clone().text()).toBe(200);
+    const id = result.parse(await response.json()).result.mappings[0].orderId;
+    const storage = await getStorage();
+    expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+      amount: total,
+      pricingSnapshot: {
+        adjustments: {
+          shipping: 500,
+          tax: 50 + lineTaxAmount,
+          taxBreakdown: {
+            shipping: {
+              taxClass: "",
+              netAmount: 500,
+              taxAmount: 50,
+              grossAmount: 550,
+              taxes: [{ rateId: "rate-1", amount: 50 }],
+            },
+          },
+        },
+      },
+    });
+    const changed = z
+      .object({
+        orders: z.array(
+          z
+            .object({
+              tax: z
+                .object({
+                  shipping: z
+                    .object({ taxes: z.array(z.object({ amount: z.number() }).loose()) })
+                    .loose(),
+                })
+                .loose(),
+            })
+            .loose(),
+        ),
+      })
+      .parse(plan.request);
+    changed.orders[0].tax.shipping.taxes[0].amount = 51;
+    expect((await invoke({ ...plan.request, orders: changed.orders, apply: true })).status).toBe(
+      403,
+    );
+    expect((await invoke({ ...plan.request, apply: true })).status).toBe(200);
+    const evidence = await op("tancommerceGetAdminOrderMigrationEvidence", {
+      token: staff,
+      input: { orderId: id },
+    });
+    expect(evidence.status).toBe(200);
+    const target = z.object({ result: z.unknown() }).parse(await evidence.json()).result;
+    writeFileSync(
+      path,
+      JSON.stringify({
+        manifest,
+        mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+        targets: [target],
+      }),
+    );
+    const reconcile = fileURLToPath(
+      new URL(
+        "../../../scripts/woocommerce-parity/reconcile-historical-payments.mjs",
+        import.meta.url,
+      ),
+    );
+    const comparison = spawnSync(process.execPath, [reconcile, path], { encoding: "utf8" });
+    expect(comparison.status, comparison.stdout + comparison.stderr).toBe(0);
+    const report = z.object({ matches: z.boolean() }).parse(JSON.parse(comparison.stdout));
+    expect(report.matches).toBe(true);
+    const alteredTarget = z
+      .object({
+        pricing: z
+          .object({
+            adjustments: z
+              .object({
+                taxBreakdown: z
+                  .object({
+                    shipping: z
+                      .object({ taxes: z.array(z.object({ amount: z.number() }).loose()) })
+                      .loose(),
+                  })
+                  .loose(),
+              })
+              .loose(),
+          })
+          .loose(),
+      })
+      .loose()
+      .parse(target);
+    alteredTarget.pricing.adjustments.taxBreakdown.shipping.taxes[0].amount = 51;
+    writeFileSync(
+      path,
+      JSON.stringify({
+        manifest,
+        mappings: [{ sourceOrderId: 10, targetOrderId: id }],
+        targets: [alteredTarget],
+      }),
+    );
+    const mismatch = spawnSync(process.execPath, [reconcile, path], { encoding: "utf8" });
+    expect(mismatch.status).toBe(1);
+    expect(mismatch.stdout).toContain("shipping_tax_evidence");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 it("imports the reviewed Woo plan without creating checkout or changing stock", async () => {
   const script = fileURLToPath(
     new URL(

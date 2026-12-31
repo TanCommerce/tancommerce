@@ -749,9 +749,18 @@ beforeEach(async () => {
               (tax.lines.length === 1 &&
                 tax.lines[0].variantId === "sand" &&
                 tax.lines[0].taxClass === "" &&
-                tax.lines[0].taxes.length === 1 &&
-                tax.lines[0].taxes[0].rateId === "rate-1" &&
-                tax.lines[0].taxes[0].amount === (discount ? 216 : 240))),
+                (tax.shipping
+                  ? tax.shipping.taxClass === "" &&
+                    tax.shipping.taxes.length === 1 &&
+                    tax.shipping.taxes[0].rateId === "rate-1" &&
+                    tax.shipping.taxes[0].amount === 50 &&
+                    (tax.lines[0].taxes.length === 0 ||
+                      (tax.lines[0].taxes.length === 1 &&
+                        tax.lines[0].taxes[0].rateId === "rate-1" &&
+                        tax.lines[0].taxes[0].amount === (discount ? 216 : 240)))
+                  : tax.lines[0].taxes.length === 1 &&
+                    tax.lines[0].taxes[0].rateId === "rate-1" &&
+                    tax.lines[0].taxes[0].amount === (discount ? 216 : 240)))),
           authorizeShippingMigration: async ({
             session,
             sourceKey,
@@ -918,9 +927,18 @@ beforeEach(async () => {
               (tax.lines.length === 1 &&
                 tax.lines[0].variantId === "sand" &&
                 tax.lines[0].taxClass === "" &&
-                tax.lines[0].taxes.length === 1 &&
-                tax.lines[0].taxes[0].rateId === "rate-1" &&
-                tax.lines[0].taxes[0].amount === (discount ? 216 : 240))) &&
+                (tax.shipping
+                  ? tax.shipping.taxClass === "" &&
+                    tax.shipping.taxes.length === 1 &&
+                    tax.shipping.taxes[0].rateId === "rate-1" &&
+                    tax.shipping.taxes[0].amount === 50 &&
+                    (tax.lines[0].taxes.length === 0 ||
+                      (tax.lines[0].taxes.length === 1 &&
+                        tax.lines[0].taxes[0].rateId === "rate-1" &&
+                        tax.lines[0].taxes[0].amount === (discount ? 216 : 240)))
+                  : tax.lines[0].taxes.length === 1 &&
+                    tax.lines[0].taxes[0].rateId === "rate-1" &&
+                    tax.lines[0].taxes[0].amount === (discount ? 216 : 240)))) &&
             (!discount ||
               (discount.code === "SAVE10" &&
                 discount.discountType === "percent" &&
@@ -928,7 +946,20 @@ beforeEach(async () => {
                 discount.lineDiscounts.length === 1 &&
                 discount.lineDiscounts[0].variantId === "sand" &&
                 discount.lineDiscounts[0].amount === 240)) &&
-            payment.capturedAmount === (tax ? (discount ? 2876 : 3140) : 2660) &&
+            payment.capturedAmount ===
+              (tax?.shipping
+                ? discount
+                  ? tax.lines[0].taxes.length
+                    ? 2926
+                    : 2710
+                  : tax.lines[0].taxes.length
+                    ? 3190
+                    : 2950
+                : tax
+                  ? discount
+                    ? 2876
+                    : 3140
+                  : 2660) &&
             (!refund ||
               (refund.sourceRefundId === 11 &&
                 refund.reference === "re_test_1" &&
