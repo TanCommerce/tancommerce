@@ -762,6 +762,15 @@ beforeEach(async () => {
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
           authorizeAdjustedTaxedFeesMigration: verifyAdjustedFeeGrant,
+          authorizePaidTaxedFeeRefundMigration: async (grant) =>
+            verifyAdjustedFeeGrant(grant) &&
+            grant.payment.reference === "pi_test_1" &&
+            grant.payment.sourceTransactionId === "ch_test_1" &&
+            grant.payment.evidenceRef === "verified-1" &&
+            grant.refund.sourceRefundId === 11 &&
+            grant.refund.reference === "re_test_1" &&
+            grant.refund.evidenceRef === "refund-verified-1" &&
+            grant.refund.amount === 600,
           authorizePaidAdjustedTaxedFeesMigration: async (grant) =>
             verifyAdjustedFeeGrant(grant) &&
             grant.payment.reference === "pi_test_1" &&
