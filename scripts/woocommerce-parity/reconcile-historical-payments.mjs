@@ -6,13 +6,18 @@ import {
   planHistoricalAdjustedRefundedOrders,
   planHistoricalRefundedOrders,
   planHistoricalShippingRefundedOrders,
+  planHistoricalShippingAdjustedRefundedOrders,
 } from "./migration-historical-refunded-orders.mjs";
 
 /** Select the bounded historical planner for the supplied evidence. */
 export function planHistoricalOrderEvidence(manifest) {
   return manifest?.refundObservations !== undefined
     ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
-      ? planHistoricalShippingRefundedOrders(manifest)
+      ? manifest?.source?.orders?.some(
+          (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
+        )
+        ? planHistoricalShippingAdjustedRefundedOrders(manifest)
+        : planHistoricalShippingRefundedOrders(manifest)
       : manifest?.source?.orders?.some(
             (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
           )
@@ -85,7 +90,7 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
       if (order.shipping && !isDeepStrictEqual(target.historicalShipping, order.shipping)) {
         differences.push("shipping_evidence");
       }
-      if (order.refund && order.tax) {
+      if (order.tax) {
         const lines = target.pricing?.adjustments?.taxBreakdown?.lines?.map(
           ({ variantId, taxClass, taxes }) => ({ variantId, taxClass, taxes }),
         );
@@ -93,7 +98,7 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
           differences.push("tax_evidence");
         }
       }
-      if (order.refund && order.discount) {
+      if (order.discount) {
         const coupon = target.pricing?.coupon;
         const { code, discountType, ruleRevision, lineDiscounts } = coupon ?? {};
         if (

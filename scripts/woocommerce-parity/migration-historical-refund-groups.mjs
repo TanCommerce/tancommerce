@@ -10,10 +10,13 @@ function groupFor(order) {
   if ([shipping, discount, tax].some((amount) => amount === null)) {
     throw new Error("Invalid historical adjustment.");
   }
-  if (shipping > 0 && (discount > 0 || tax > 0)) {
-    throw new Error("Unsupported combined shipping adjustment.");
-  }
-  return shipping > 0 ? "shipping" : discount > 0 || tax > 0 ? "adjusted" : "unadjusted";
+  return shipping > 0
+    ? discount > 0 || tax > 0
+      ? "shipping_adjusted"
+      : "shipping"
+    : discount > 0 || tax > 0
+      ? "adjusted"
+      : "unadjusted";
 }
 
 /** Plan each supported refund shape while enforcing uniqueness across the entire batch. */

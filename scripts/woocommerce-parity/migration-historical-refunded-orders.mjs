@@ -37,6 +37,11 @@ export function planHistoricalAdjustedRefundedOrders(input) {
   return planRefundedOrders(input, "adjusted");
 }
 
+/** Plan an amount-only refund with untaxed shipping and a coupon or line tax. */
+export function planHistoricalShippingAdjustedRefundedOrders(input) {
+  return planRefundedOrders(input, "shipping_adjusted");
+}
+
 function planRefundedOrders(input, adjustment) {
   const { source, refundObservations } = input ?? {};
   if (
@@ -126,11 +131,11 @@ function planRefundedOrders(input, adjustment) {
       !Number.isSafeInteger(total) ||
       observation.amount > total ||
       order.status !== (observation.amount === total ? "refunded" : "processing") ||
-      (adjustment === "shipping"
+      (["shipping", "shipping_adjusted"].includes(adjustment)
         ? !Number.isSafeInteger(minorUnits(order.shipping_total, 2)) ||
           minorUnits(order.shipping_total, 2) <= 0
         : minorUnits(order.shipping_total, 2) !== 0) ||
-      (adjustment === "adjusted"
+      (["adjusted", "shipping_adjusted"].includes(adjustment)
         ? !["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) > 0)
         : ["discount_total", "total_tax"].some((field) => minorUnits(order[field], 2) !== 0))
     ) {
