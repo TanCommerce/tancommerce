@@ -1344,6 +1344,14 @@ export type OrderAdministrationConfig = {
       }>;
     };
   }) => boolean | Promise<boolean>;
+  /** Verify the capture, amount-only refund, fee taxes and every adjustment together. */
+  authorizePaidTaxedFeeRefundMigration?: (
+    input: HistoricalPaidMigrationGrant &
+      HistoricalFeeAdjustments & {
+        taxedFees: HistoricalTaxedFees;
+        refund: HistoricalPaidRefund;
+      },
+  ) => boolean | Promise<boolean>;
   /** Verify capture and exclusive historical fee taxes together. */
   authorizePaidTaxedFeesMigration?: (
     input: HistoricalPaidMigrationGrant & { taxedFees: HistoricalTaxedFees },

@@ -1628,3 +1628,69 @@ it("imports captured adjusted fee taxes only with a combined grant and matching 
     result.parse(await (await invoke({ ...body, orders: [order], apply: true })).json()).result,
   ).toMatchObject({ created: 0, unchanged: 1 });
 });
+
+it("records an independently authorized amount-only refund with taxed fees and adjustments", async () => {
+  const body = input();
+  const order = {
+    ...body.orders[0],
+    shipping: { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 },
+    discount: {
+      code: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      lineDiscounts: [{ variantId: "sand", amount: 240 }],
+    },
+    tax: {
+      lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 216 }] }],
+      shipping: { taxClass: "", taxes: [{ rateId: "rate-1", amount: 50 }] },
+    },
+    taxedFees: {
+      fees: [
+        {
+          id: "42",
+          name: "Handling",
+          amount: 300,
+          taxClass: "fee",
+          taxes: [{ rateId: "rate-1", amount: 33 }],
+        },
+      ],
+      lines: [{ variantId: "sand", taxClass: "" }],
+    },
+    payment: { ...body.orders[0].payment, capturedAmount: 3259 },
+    refund: {
+      sourceRefundId: 11,
+      reference: "re_test_1",
+      evidenceRef: "refund-verified-1",
+      refundedAt: "2026-12-02T12:00:00.000Z",
+      observedAt: "2026-12-03T12:00:00.000Z",
+      amount: 600,
+      currency: "USD",
+    },
+  };
+  expect(
+    (await invoke({ ...body, orders: [{ ...order, refund: { ...order.refund, amount: 601 } }] }))
+      .status,
+  ).toBe(403);
+  expect(
+    (
+      await invoke({
+        ...body,
+        orders: [{ ...order, payment: { ...order.payment, capturedAmount: 3258 } }],
+      })
+    ).status,
+  ).toBe(409);
+  const response = await invoke({ ...body, orders: [order], apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = result.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 3259,
+    paymentStatus: "partially_refunded",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: { payableAmount: 3259, adjustments: { tax: 299, fees: [{ taxAmount: 33 }] } },
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect(
+    result.parse(await (await invoke({ ...body, orders: [order], apply: true })).json()).result,
+  ).toMatchObject({ created: 0, unchanged: 1 });
+});

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
 import {
+  planHistoricalTaxedFeeRefundedOrders,
   planHistoricalAdjustedRefundedOrders,
   planHistoricalRefundedOrders,
   planHistoricalShippingRefundedOrders,
@@ -12,17 +13,21 @@ import {
 /** Select the bounded historical planner for the supplied evidence. */
 export function planHistoricalOrderEvidence(manifest) {
   return manifest?.refundObservations !== undefined
-    ? manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
-      ? manifest?.source?.orders?.some(
-          (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
-        )
-        ? planHistoricalShippingAdjustedRefundedOrders(manifest)
-        : planHistoricalShippingRefundedOrders(manifest)
-      : manifest?.source?.orders?.some(
+    ? manifest?.source?.orders?.some((order) =>
+        order.fee_lines?.some((fee) => fee.tax_status === "taxable"),
+      )
+      ? planHistoricalTaxedFeeRefundedOrders(manifest)
+      : manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
+        ? manifest?.source?.orders?.some(
             (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
           )
-        ? planHistoricalAdjustedRefundedOrders(manifest)
-        : planHistoricalRefundedOrders(manifest)
+          ? planHistoricalShippingAdjustedRefundedOrders(manifest)
+          : planHistoricalShippingRefundedOrders(manifest)
+        : manifest?.source?.orders?.some(
+              (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
+            )
+          ? planHistoricalAdjustedRefundedOrders(manifest)
+          : planHistoricalRefundedOrders(manifest)
     : planHistoricalPaidOrders(manifest);
 }
 
@@ -89,6 +94,20 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
       }
       if (order.shipping && !isDeepStrictEqual(target.historicalShipping, order.shipping)) {
         differences.push("shipping_evidence");
+      }
+      if (order.taxedFees) {
+        const fees = target.pricing?.adjustments?.fees?.map(
+          ({ id, name, amount, taxClass, taxes }) => ({ id, name, amount, taxClass, taxes }),
+        );
+        if (!isDeepStrictEqual(fees, order.taxedFees.fees)) {
+          differences.push("fee_tax_evidence");
+        }
+        const classes = target.pricing?.adjustments?.taxBreakdown?.lines?.map(
+          ({ variantId, taxClass }) => ({ variantId, taxClass }),
+        );
+        if (!isDeepStrictEqual(classes, order.taxedFees.lines)) {
+          differences.push("fee_product_class_evidence");
+        }
       }
       if (order.tax) {
         const lines = target.pricing?.adjustments?.taxBreakdown?.lines?.map(

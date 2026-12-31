@@ -4,6 +4,9 @@ import { planHistoricalOrderEvidence } from "./reconcile-historical-payments.mjs
 import { minorUnits } from "./migration-preview.mjs";
 
 function groupFor(order) {
+  if (order.fee_lines?.some((fee) => fee.tax_status === "taxable")) {
+    return "taxed_fees";
+  }
   const shipping = minorUnits(order?.shipping_total, 2);
   const discount = minorUnits(order?.discount_total, 2);
   const tax = minorUnits(order?.total_tax, 2);
