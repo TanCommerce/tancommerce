@@ -1614,8 +1614,12 @@
       "acceptance": "Merchant configures retention and sees the selected policy applied; undefined or restricted operations fail safely.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-order-retention-policy.md", "m06-order-contact-retention.md"],
-      "remainingGaps": "Eligible native order checkout contact redaction is locally verified. Trash execution, related data, host holds, account cleanup, subscription retention and released-consumer verification remain open.",
+      "evidenceFiles": [
+        "m06-order-retention-policy.md",
+        "m06-order-contact-retention.md",
+        "m06-order-trash-retention.md"
+      ],
+      "remainingGaps": "Eligible native order checkout contact redaction and bounded unpaid order trash are locally verified. Related data, host holds, account cleanup, subscription retention and released-consumer verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
