@@ -839,6 +839,65 @@ beforeEach(async () => {
             refund.reference === "re_test_1" &&
             refund.evidenceRef === "refund-verified-1" &&
             (refund.amount === 600 || refund.amount === 2900),
+          authorizePaidShippingAdjustedMigration: async ({
+            session,
+            sourceKey,
+            sourceOrderId,
+            account,
+            items,
+            payment,
+            shipping,
+            discount,
+            tax,
+            refund,
+            placedAt,
+            currency,
+            customerEmail,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            ((sourceOrderId === 10 &&
+              payment.reference === "pi_test_1" &&
+              payment.sourceTransactionId === "ch_test_1") ||
+              (sourceOrderId === 12 &&
+                payment.reference === "pi_test_2" &&
+                payment.sourceTransactionId === "ch_test_2")) &&
+            account === null &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            customerEmail === "guest@example.test" &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.provider === "stripe" &&
+            payment.sourceMethod === "stripe" &&
+            payment.evidenceRef === "verified-1" &&
+            shipping.methodId === "flat_rate" &&
+            shipping.methodTitle === "Flat rate" &&
+            shipping.instanceId === "1" &&
+            shipping.amount === 500 &&
+            Boolean(tax || discount) &&
+            (!tax ||
+              (tax.lines.length === 1 &&
+                tax.lines[0].variantId === "sand" &&
+                tax.lines[0].taxClass === "" &&
+                tax.lines[0].taxes.length === 1 &&
+                tax.lines[0].taxes[0].rateId === "rate-1" &&
+                tax.lines[0].taxes[0].amount === (discount ? 216 : 240))) &&
+            (!discount ||
+              (discount.code === "SAVE10" &&
+                discount.discountType === "percent" &&
+                discount.ruleRevision === 3 &&
+                discount.lineDiscounts.length === 1 &&
+                discount.lineDiscounts[0].variantId === "sand" &&
+                discount.lineDiscounts[0].amount === 240)) &&
+            payment.capturedAmount === (tax ? (discount ? 2876 : 3140) : 2660) &&
+            (!refund ||
+              (refund.sourceRefundId === 11 &&
+                refund.reference === "re_test_1" &&
+                refund.evidenceRef === "refund-verified-1" &&
+                (refund.amount === 600 || refund.amount === payment.capturedAmount))),
           authorizePaidAdjustedRefundMigration: async ({
             session,
             sourceKey,
