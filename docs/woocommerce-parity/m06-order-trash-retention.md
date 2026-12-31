@@ -13,9 +13,14 @@ inventory obligations. The callback runs again at execution. A preview token
 binds the current order and policy to the request. A changed record or policy
 requires a new preview.
 
-The operation uses atomic CMS storage and collection locks. It excludes linked
-checkout attempts, pending CMS drafts, marketplace and POS orders, and orders
-with recorded payment, refund, fulfillment, download or historical evidence.
+The operation uses atomic CMS storage and collection locks. A linked checkout
+is accepted only when it belongs to the same store, its reservation is released,
+its payment is failed or expired, and it has no provider, marketplace, tax
+transaction, POS, download or settlement evidence. The preview also binds the
+checkout record. The checkout remains intact after order trash.
+
+Pending CMS drafts, marketplace and POS orders, and orders with recorded payment,
+refund, fulfillment, download or historical evidence remain unsupported.
 CMS reference checks can also refuse deletion. Successful execution performs a
 reversible CMS soft delete with a revision and audit entry. It never purges
 history or changes provider records. A CMS administrator can restore the order.

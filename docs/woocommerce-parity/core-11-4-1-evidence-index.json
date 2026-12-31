@@ -1619,7 +1619,7 @@
         "m06-order-contact-retention.md",
         "m06-order-trash-retention.md"
       ],
-      "remainingGaps": "Eligible native order checkout contact redaction and bounded unpaid order trash are locally verified. Related data, host holds, account cleanup, subscription retention and released-consumer verification remain open.",
+      "remainingGaps": "Eligible native order checkout contact redaction and bounded unpaid order trash, including released checkouts without provider evidence, have local verification. Related data, host holds, account cleanup, subscription retention and released-consumer verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
