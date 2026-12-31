@@ -7,6 +7,9 @@ function groupFor(order) {
   if (order.fee_lines?.some((fee) => fee.tax_status === "taxable")) {
     return "taxed_fees";
   }
+  if (order.fee_lines?.length) {
+    return "untaxed_fees";
+  }
   const shipping = minorUnits(order?.shipping_total, 2);
   const discount = minorUnits(order?.discount_total, 2);
   const tax = minorUnits(order?.total_tax, 2);

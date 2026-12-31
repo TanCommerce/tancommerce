@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { planHistoricalPaidOrders } from "./migration-historical-paid-orders.mjs";
 import {
   planHistoricalTaxedFeeRefundedOrders,
+  planHistoricalUntaxedFeeRefundedOrders,
   planHistoricalAdjustedRefundedOrders,
   planHistoricalRefundedOrders,
   planHistoricalShippingRefundedOrders,
@@ -17,17 +18,19 @@ export function planHistoricalOrderEvidence(manifest) {
         order.fee_lines?.some((fee) => fee.tax_status === "taxable"),
       )
       ? planHistoricalTaxedFeeRefundedOrders(manifest)
-      : manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
-        ? manifest?.source?.orders?.some(
-            (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
-          )
-          ? planHistoricalShippingAdjustedRefundedOrders(manifest)
-          : planHistoricalShippingRefundedOrders(manifest)
-        : manifest?.source?.orders?.some(
+      : manifest?.source?.orders?.some((order) => order.fee_lines?.length)
+        ? planHistoricalUntaxedFeeRefundedOrders(manifest)
+        : manifest?.source?.orders?.some((order) => Number(order.shipping_total) > 0)
+          ? manifest?.source?.orders?.some(
               (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
             )
-          ? planHistoricalAdjustedRefundedOrders(manifest)
-          : planHistoricalRefundedOrders(manifest)
+            ? planHistoricalShippingAdjustedRefundedOrders(manifest)
+            : planHistoricalShippingRefundedOrders(manifest)
+          : manifest?.source?.orders?.some(
+                (order) => Number(order.discount_total) > 0 || Number(order.total_tax) > 0,
+              )
+            ? planHistoricalAdjustedRefundedOrders(manifest)
+            : planHistoricalRefundedOrders(manifest)
     : planHistoricalPaidOrders(manifest);
 }
 
@@ -94,6 +97,27 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
       }
       if (order.shipping && !isDeepStrictEqual(target.historicalShipping, order.shipping)) {
         differences.push("shipping_evidence");
+      }
+      if (order.fees) {
+        const fees = target.pricing?.adjustments?.fees?.map(
+          ({ id, name, amount, taxable, taxAmount, taxes }) => ({
+            id,
+            name,
+            amount,
+            taxable,
+            taxAmount,
+            taxes,
+          }),
+        );
+        const expected = order.fees.map((fee) => ({
+          ...fee,
+          taxable: false,
+          taxAmount: 0,
+          taxes: [],
+        }));
+        if (!isDeepStrictEqual(fees, expected)) {
+          differences.push("fee_evidence");
+        }
       }
       if (order.taxedFees) {
         const fees = target.pricing?.adjustments?.fees?.map(

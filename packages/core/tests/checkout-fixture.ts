@@ -762,6 +762,35 @@ beforeEach(async () => {
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
           authorizeAdjustedTaxedFeesMigration: verifyAdjustedFeeGrant,
+          authorizePaidUntaxedFeeRefundMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            payment,
+            fees,
+            shipping,
+            refund,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            isDeepStrictEqual(items, [{ variantId: "sand", quantity: 2, unitAmount: 1200 }]) &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            isDeepStrictEqual(fees, [{ id: "42", name: "Handling", amount: 300 }]) &&
+            (!shipping ||
+              isDeepStrictEqual(shipping, {
+                methodId: "flat_rate",
+                methodTitle: "Standard",
+                instanceId: "3",
+                amount: 500,
+              })) &&
+            refund.sourceRefundId === 11 &&
+            refund.reference === "re_test_1" &&
+            refund.evidenceRef === "refund-verified-1" &&
+            refund.amount === 600,
           authorizePaidTaxedFeeRefundMigration: async (grant) =>
             verifyAdjustedFeeGrant(grant) &&
             grant.payment.reference === "pi_test_1" &&

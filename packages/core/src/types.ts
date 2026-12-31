@@ -1344,6 +1344,14 @@ export type OrderAdministrationConfig = {
       }>;
     };
   }) => boolean | Promise<boolean>;
+  /** Verify the capture, amount-only refund, untaxed fees and any shipping together. */
+  authorizePaidUntaxedFeeRefundMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      fees: Array<{ id: string; name: string; amount: number }>;
+      refund: HistoricalPaidRefund;
+      shipping?: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify the capture, amount-only refund, fee taxes and every adjustment together. */
   authorizePaidTaxedFeeRefundMigration?: (
     input: HistoricalPaidMigrationGrant &
