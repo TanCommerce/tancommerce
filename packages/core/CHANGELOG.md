@@ -1,5 +1,12 @@
 # tancommerce
 
+## 0.16.2
+
+### Patch Changes
+
+- f9f0b5b: Preserve and reconcile recommendations between variable products in reviewed WooCommerce catalog imports, including cyclic links and safe retries.
+- 1621211: Support reviewed recommendations between simple and variable products in WooCommerce catalog imports and CSV exports.
+
 ## 0.16.1
 
 ### Patch Changes
