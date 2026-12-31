@@ -13,7 +13,10 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import { isCanonicalTaxClass } from "./tax-class.ts";
-import { buildHistoricalTaxBreakdown } from "./historical-order-tax.ts";
+import {
+  buildHistoricalTaxBreakdown,
+  historicalShippingTaxSchema,
+} from "./historical-order-tax.ts";
 import { buildHistoricalDiscount } from "./historical-order-discount.ts";
 import type { OrderAdministrationConfig } from "./types.ts";
 
@@ -69,6 +72,7 @@ const taxSchema = z.strictObject({
     .min(1)
     .max(500),
 });
+const shippingTaxSchema = taxSchema.extend({ shipping: historicalShippingTaxSchema.optional() });
 const discountSchema = z.strictObject({
   code: z
     .string()
@@ -131,7 +135,7 @@ const shippingAdjustedInput = batch(
       account: accountSchema.nullable(),
       shipping: shippingSchema,
       discount: discountSchema.optional(),
-      tax: taxSchema.optional(),
+      tax: shippingTaxSchema.optional(),
     })
     .refine((order) => Boolean(order.discount || order.tax), "A coupon or tax is required."),
 ).refine(
@@ -141,7 +145,7 @@ const shippingAdjustedInput = batch(
 type ImportOrder = z.infer<typeof orderSchema> & {
   account?: z.infer<typeof accountSchema> | null;
   shipping?: z.infer<typeof shippingSchema>;
-  tax?: z.infer<typeof taxSchema>;
+  tax?: z.infer<typeof shippingTaxSchema>;
   discount?: z.infer<typeof discountSchema>;
 };
 
@@ -156,7 +160,7 @@ async function importOrders(
     input: Parameters<NonNullable<OrderAdministrationConfig["authorizeMigration"]>>[0] & {
       account: z.infer<typeof accountSchema> | null;
       shipping: z.infer<typeof shippingSchema> | null;
-      tax: z.infer<typeof taxSchema> | null;
+      tax: z.infer<typeof shippingTaxSchema> | null;
       discount: z.infer<typeof discountSchema> | null;
     },
   ) => boolean | Promise<boolean>,
@@ -236,7 +240,12 @@ async function importOrders(
       }
       const { discounts, discountAmount } = buildHistoricalDiscount(items, order.discount);
       const taxBreakdown = order.tax
-        ? buildHistoricalTaxBreakdown(items, order.tax, discounts)
+        ? buildHistoricalTaxBreakdown(
+            items,
+            order.tax,
+            discounts,
+            order.tax.shipping ? order.shipping?.amount : 0,
+          )
         : undefined;
       const taxAmount = BigInt(taxBreakdown?.taxAmount ?? 0);
       total += BigInt(order.shipping?.amount ?? 0) + taxAmount - discountAmount;

@@ -1202,7 +1202,7 @@ export type OrderAdministrationConfig = {
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
     shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
   }) => boolean | Promise<boolean>;
-  /** Verify untaxed shipping and the historical coupon or exclusive line tax together. */
+  /** Verify shipping and the historical coupon or exclusive tax allocations together. */
   authorizeShippingAdjustedMigration?: (input: {
     session: CmsSession;
     request: Request;
@@ -1215,6 +1215,7 @@ export type OrderAdministrationConfig = {
     shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
     discount?: HistoricalPaidDiscount;
     tax?: {
+      shipping?: { taxClass: string; taxes: Array<{ rateId: string; amount: number }> };
       lines: Array<{
         variantId: string;
         taxClass: string;
@@ -1315,12 +1316,13 @@ export type OrderAdministrationConfig = {
       shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
     },
   ) => boolean | Promise<boolean>;
-  /** Verify a capture with untaxed shipping and coupon or exclusive line tax, including any refund. */
+  /** Verify a capture with shipping and coupon or exclusive tax, including any refund. */
   authorizePaidShippingAdjustedMigration?: (
     input: HistoricalPaidMigrationGrant & {
       shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
       discount?: HistoricalPaidDiscount;
       tax?: {
+        shipping?: { taxClass: string; taxes: Array<{ rateId: string; amount: number }> };
         lines: Array<{
           variantId: string;
           taxClass: string;
