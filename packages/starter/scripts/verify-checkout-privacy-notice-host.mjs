@@ -42,20 +42,22 @@ try {
     },
     plugins: [tancommerce({ definition })],
   });
-  const read = "tancommerceGetCheckoutPrivacyNotice";
-  const save = "tancommerceSaveCheckoutPrivacyNoticeSettings";
-  const input = { notice: "We use your data to fulfill your order.", expectedVersion: "0" };
-  assert.deepEqual((await (await operation(read)).json()).result, { notice: "" });
-  assert.equal((await operation(save, input, false, "POST")).status, 403);
-  assert.equal((await operation(save, input, true, "POST")).status, 200);
-  assert.equal((await operation(save, input, true, "POST")).status, 409);
-  assert.deepEqual((await (await operation(read)).json()).result, { notice: input.notice });
-  assert.equal(
-    (await operation(save, { notice: "", expectedVersion: "1" }, true, "POST")).status,
-    200,
-  );
-  assert.deepEqual((await (await operation(read)).json()).result, { notice: "" });
-  process.stdout.write("Checkout privacy notice host verification passed.\n");
+  for (const kind of ["Checkout", "Registration"]) {
+    const read = "tancommerceGet" + kind + "PrivacyNotice";
+    const save = "tancommerceSave" + kind + "PrivacyNoticeSettings";
+    const input = { notice: "Privacy notice for " + kind, expectedVersion: "0" };
+    assert.deepEqual((await (await operation(read)).json()).result, { notice: "" });
+    assert.equal((await operation(save, input, false, "POST")).status, 403);
+    assert.equal((await operation(save, input, true, "POST")).status, 200);
+    assert.equal((await operation(save, input, true, "POST")).status, 409);
+    assert.deepEqual((await (await operation(read)).json()).result, { notice: input.notice });
+    assert.equal(
+      (await operation(save, { notice: "", expectedVersion: "1" }, true, "POST")).status,
+      200,
+    );
+    assert.deepEqual((await (await operation(read)).json()).result, { notice: "" });
+  }
+  process.stdout.write("Privacy notice host verification passed.\n");
 } finally {
   await closeStore();
   await rm(directory, { recursive: true, force: true });

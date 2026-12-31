@@ -11,7 +11,7 @@ export const staffCheckoutDefinition = definePluginDefinition({
     { label: "Payment providers", to: "/payment-providers" },
     { label: "Guest checkout", to: "/guest-checkout" },
     { label: "Order retention", to: "/order-retention" },
-    { label: "Checkout privacy notice", to: "/checkout-privacy" },
+    { label: "Privacy notices", to: "/checkout-privacy" },
     { label: "Payment selection", to: "/payment-selection" },
     { label: "Payment exceptions", to: "/payment-exceptions" },
     { label: "Tax settings", to: "/tax-settings" },

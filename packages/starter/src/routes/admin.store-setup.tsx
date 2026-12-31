@@ -351,15 +351,15 @@ export function StoreSetupContent({
       <section aria-labelledby="store-setup-accounts">
         <h2 id="store-setup-accounts">Accounts and privacy</h2>
         <p>
-          Configure guest checkout and the checkout privacy notice. Shopper identity and retention
-          policies remain host managed.
+          Configure guest checkout and privacy notices. Shopper identity and retention policies
+          remain host managed.
         </p>
         <div className="cms-store-setup__actions">
           <Button
             className="cms-store-setup__action"
             render={<Link to="/admin/checkout-privacy" />}
           >
-            Configure checkout privacy notice
+            Configure privacy notices
           </Button>
           <Button className="cms-store-setup__action" render={<Link to="/admin/guest-checkout" />}>
             Configure guest checkout
