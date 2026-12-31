@@ -2479,7 +2479,7 @@
         "m08-shopper-saved-data-clear.md",
         "m06-order-contact-retention.md"
       ],
-      "remainingGaps": "Account export, current saved data clearing and policy-based redaction of eligible native order contact fields have local evidence. Host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
+      "remainingGaps": "Account export, current saved data clearing and eligible native order contact redaction have local CMS host fixture evidence. Independent host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"
@@ -2501,7 +2501,7 @@
         "m08-shopper-saved-data-clear.md",
         "m06-order-contact-retention.md"
       ],
-      "remainingGaps": "Account export, current saved data clearing and policy-based redaction of eligible native order contact fields have local evidence. Host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
+      "remainingGaps": "Account export, current saved data clearing and eligible native order contact redaction have local CMS host fixture evidence. Independent host identity and hold verification, related records, revisions, external data and released-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "assessmentRevision": "4d7a7e7da906b9eb0f3c441b7423c53487b7c637"

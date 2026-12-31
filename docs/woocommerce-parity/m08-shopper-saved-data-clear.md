@@ -25,3 +25,7 @@ complete personal data erasure.
 
 The [integration test](../../packages/core/tests/shopper-data-clear.test.ts)
 checks denial, changed previews, current records and another shopper's isolation.
+
+Run `pnpm --dir packages/starter run privacy-retention:verify-host` after building
+the core package to verify the built clear and contact-redaction exports with a
+CMS/PGlite host. The host uses explicit test authorization callbacks.

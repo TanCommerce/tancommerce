@@ -31,3 +31,7 @@ requirements. No worker or request-confirmation workflow is installed.
 The [integration tests](../../packages/core/tests/order-contact-retention.test.ts)
 cover eligibility, holds, authorization, concurrent requests, stale previews and
 preservation of financial references.
+
+The starter also verifies the built redaction and saved-data clearing exports
+with CMS/PGlite. Run `pnpm --dir packages/starter run privacy-retention:verify-host`
+after building core. This is a local host fixture, not deployment or legal approval.
