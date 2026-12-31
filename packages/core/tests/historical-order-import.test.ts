@@ -1354,6 +1354,13 @@ it("imports only authorized untaxed historical fees without changing stock", asy
   ).toMatchObject({ created: 0, unchanged: 1 });
 });
 
+const invokeAdjustedTaxedFees = (value: object, token = staff) =>
+  op("tancommerceImportHistoricalAdjustedTaxedFeeOrders", {
+    token,
+    method: "POST",
+    input: { sourceKey: "woo-test", orders: [value], apply: true },
+  });
+
 it("requires a combined grant for historical shipping and fees", async () => {
   const shipping = { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 };
   const input = {
@@ -1541,6 +1548,70 @@ it("imports verified exclusive fee taxes and preserves their rate allocations", 
   });
   expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
   expect(resultSchema.parse(await (await invokeTaxedFees(input)).json()).result).toMatchObject({
+    created: 0,
+    unchanged: 1,
+  });
+});
+
+it("requires a combined grant for historical fee, coupon, product and shipping tax", async () => {
+  const order = {
+    ...fixture().orders[0],
+    account: null,
+    shipping: { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 },
+    discount: {
+      code: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      lineDiscounts: [{ variantId: "sand", amount: 240 }],
+    },
+    tax: {
+      lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 216 }] }],
+      shipping: { taxClass: "", taxes: [{ rateId: "rate-1", amount: 50 }] },
+    },
+    taxedFees: {
+      fees: [
+        {
+          id: "42",
+          name: "Handling",
+          amount: 300,
+          taxClass: "fee",
+          taxes: [{ rateId: "rate-1", amount: 33 }],
+        },
+      ],
+      lines: [{ variantId: "sand", taxClass: "" }],
+    },
+  };
+  expect((await invokeAdjustedTaxedFees(order, viewer)).status).toBe(403);
+  expect(
+    (await invokeAdjustedTaxedFees({ ...order, shipping: { ...order.shipping, amount: 501 } }))
+      .status,
+  ).toBe(403);
+  const response = await invokeAdjustedTaxedFees(order);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = resultSchema.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 3259,
+    paymentStatus: "unpaid",
+    pricingSnapshot: {
+      payableAmount: 3259,
+      adjustments: {
+        tax: 299,
+        shipping: 500,
+        discount: 240,
+        fees: [{ taxAmount: 33 }],
+        taxBreakdown: {
+          taxAmount: 299,
+          lines: [{ taxAmount: 216, netAmount: 2160 }],
+          shipping: { taxAmount: 50, netAmount: 500 },
+        },
+      },
+    },
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect(
+    resultSchema.parse(await (await invokeAdjustedTaxedFees(order)).json()).result,
+  ).toMatchObject({
     created: 0,
     unchanged: 1,
   });

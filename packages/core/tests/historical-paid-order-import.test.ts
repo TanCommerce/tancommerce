@@ -1547,3 +1547,84 @@ it("requires independently verified captured fee tax allocations", async () => {
   });
   expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
 });
+
+it("imports captured adjusted fee taxes only with a combined grant and matching capture", async () => {
+  const body = input();
+  const order = {
+    ...body.orders[0],
+    shipping: { methodId: "flat_rate", methodTitle: "Standard", instanceId: "3", amount: 500 },
+    discount: {
+      code: "SAVE10",
+      discountType: "percent",
+      ruleRevision: 3,
+      lineDiscounts: [{ variantId: "sand", amount: 240 }],
+    },
+    tax: {
+      lines: [{ variantId: "sand", taxClass: "", taxes: [{ rateId: "rate-1", amount: 216 }] }],
+      shipping: { taxClass: "", taxes: [{ rateId: "rate-1", amount: 50 }] },
+    },
+    taxedFees: {
+      fees: [
+        {
+          id: "42",
+          name: "Handling",
+          amount: 300,
+          taxClass: "fee",
+          taxes: [{ rateId: "rate-1", amount: 33 }],
+        },
+      ],
+      lines: [{ variantId: "sand", taxClass: "" }],
+    },
+    payment: { ...body.orders[0].payment, capturedAmount: 3259 },
+  };
+  expect(
+    (
+      await invoke({
+        ...body,
+        orders: [{ ...order, shipping: { ...order.shipping, amount: 501 } }],
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await invoke({
+        ...body,
+        orders: [{ ...order, payment: { ...order.payment, capturedAmount: 3258 } }],
+      })
+    ).status,
+  ).toBe(409);
+  const response = await invoke({ ...body, orders: [order], apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = result.parse(await response.json()).result.mappings[0].orderId;
+  const saved = await (await getStorage()).getDocument("order", id);
+  expect(saved?.doc).toMatchObject({
+    amount: 3259,
+    paymentStatus: "paid",
+    pricingSnapshot: {
+      payableAmount: 3259,
+      adjustments: { tax: 299, shipping: 500, discount: 240, fees: [{ taxAmount: 33 }] },
+    },
+  });
+  const report = buildOrderTaxReport({
+    orders: [
+      {
+        orderId: id,
+        placedAt: order.placedAt,
+        currency: order.currency,
+        status: "paid",
+        refundedAmount: 0,
+        pricingSnapshot: saved?.doc.pricingSnapshot,
+      },
+    ],
+    startDate: "2026-12-01",
+    endDate: "2026-12-01",
+    timeZone: "UTC",
+  });
+  expect(report).toMatchObject({
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", taxAmount: 299 }],
+  });
+  expect(
+    result.parse(await (await invoke({ ...body, orders: [order], apply: true })).json()).result,
+  ).toMatchObject({ created: 0, unchanged: 1 });
+});
