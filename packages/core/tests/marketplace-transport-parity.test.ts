@@ -257,6 +257,12 @@ const inputByName = {
   },
   tancommerceGetCheckoutPrivacyNotice: {},
   tancommerceGetCheckoutPrivacyNoticeSettings: {},
+  tancommerceGetRegistrationPrivacyNotice: {},
+  tancommerceGetRegistrationPrivacyNoticeSettings: {},
+  tancommerceSaveRegistrationPrivacyNoticeSettings: {
+    notice: "Privacy notice",
+    expectedVersion: "0",
+  },
   tancommerceGetOrderRetentionSettings: {},
   tancommerceSaveOrderRetentionSettings: {
     policy: {
@@ -666,6 +672,7 @@ it("derives every configured operation and matches HTTP and typed-client validat
           "tancommerceGetCartNavigation",
           "tancommerceGetCheckoutPaymentSelection",
           "tancommerceGetCheckoutPrivacyNotice",
+          "tancommerceGetRegistrationPrivacyNotice",
           "tancommerceGetStoreProfile",
           "tancommerceGetCurrencyPresentation",
         ].includes(operation.name)

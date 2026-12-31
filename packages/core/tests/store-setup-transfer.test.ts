@@ -91,6 +91,7 @@ it("exports only allowed settings and atomically imports a reviewed, revision-ch
         guestCheckoutEnabled: false,
         requirePaymentSelection: true,
         checkoutPrivacyNotice: "We use your data to fulfill orders.",
+        registrationPrivacyNotice: "We use your data to manage your account.",
         weekStartsOn: 0,
         timeZone: "Africa/Lagos",
         weightUnit: "kg",
@@ -199,6 +200,10 @@ it("exports only allowed settings and atomically imports a reviewed, revision-ch
       [
         "tancommerceGetCheckoutPrivacyNoticeSettings",
         { notice: bundle.settings.checkoutPrivacyNotice },
+      ],
+      [
+        "tancommerceGetRegistrationPrivacyNoticeSettings",
+        { notice: bundle.settings.registrationPrivacyNotice },
       ],
       ["tancommerceGetStoreCalendarSettings", { weekStartsOn: 0 }],
       ["tancommerceGetWeightUnitSettings", { unit: "kg" }],

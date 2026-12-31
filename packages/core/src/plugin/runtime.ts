@@ -17,6 +17,7 @@ import { cartNavigationOps } from "../cart-navigation-ops.ts";
 import { mailIdentityOps } from "../mail-identity-ops.ts";
 import { orderRetentionOps } from "../order-retention-ops.ts";
 import { checkoutPrivacyNoticeOps } from "../checkout-privacy-notice-ops.ts";
+import { registrationPrivacyNoticeOps } from "../registration-privacy-notice-ops.ts";
 import { placeholderImageOps } from "../placeholder-image-ops.ts";
 import { weightUnitSettingsOps } from "../weight-unit-settings.ts";
 import { guestCheckoutSettingsOps } from "../guest-checkout-settings.ts";
@@ -176,6 +177,7 @@ export function createTancommerceRuntime(
       ...dimensionUnitSettingsOps(),
       ...placeholderImageOps(),
       ...checkoutPrivacyNoticeOps(),
+      ...registrationPrivacyNoticeOps(),
       ...orderRetentionOps(),
       ...(cart ? cartNavigationOps() : []),
       ...weightUnitSettingsOps(),
