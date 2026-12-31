@@ -82,3 +82,45 @@ void test("rejects changed totals, taxable, duplicate, negative and annotated fe
     assert.equal(planHistoricalFeeOrders(input).request, null);
   }
 });
+
+void test("reconciles shipping and fees together for pending and captured orders", () => {
+  const input = fixture();
+  const order = input.source.orders[0];
+  Object.assign(order, {
+    shipping_total: "5.00",
+    shipping_tax: "0",
+    total: "32.00",
+    shipping_lines: [
+      {
+        method_id: "flat_rate",
+        method_title: "Standard",
+        instance_id: 3,
+        total: "5.00",
+        total_tax: "0",
+        taxes: [],
+        meta_data: [],
+      },
+    ],
+  });
+  input.payments[0].capturedAmount = 3200;
+  const paid = planHistoricalPaidOrders(input);
+  assert.equal(paid.request.orders[0].shipping.amount, 500);
+  assert.equal(paid.request.orders[0].fees[0].amount, 300);
+  Object.assign(order, {
+    status: "pending",
+    date_paid: null,
+    date_paid_gmt: null,
+    transaction_id: "",
+    payment_method: "",
+    payment_method_title: "",
+  });
+  assert.deepEqual(
+    planHistoricalFeeOrders(input).request.orders[0].shipping,
+    paid.request.orders[0].shipping,
+  );
+  order.shipping_lines[0].total = "4.99";
+  assert.equal(planHistoricalFeeOrders(input).request, null);
+  order.shipping_lines[0].total = "5.00";
+  order.total = "31.99";
+  assert.equal(planHistoricalFeeOrders(input).request, null);
+});
