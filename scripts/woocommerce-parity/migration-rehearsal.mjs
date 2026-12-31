@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { planWooOrders } from "./migration-order-plan.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
-import { planHistoricalOrderEvidence } from "./reconcile-historical-payments.mjs";
+import { planHistoricalRefundGroups } from "./migration-historical-refund-groups.mjs";
 import { reconcileHistoricalRefunds } from "./reconcile-historical-refunds.mjs";
 import { previewWooMigration } from "./migration-preview.mjs";
 import { reconcileCustomers } from "./reconcile-customers.mjs";
@@ -295,11 +295,20 @@ export function rehearseWooMigration(input) {
       const orderIds = new Set(source.orders.map((order) => order.id));
       const mappedIds = new Set(mappings.orders.map((order) => order.sourceOrderId));
       const targetIds = new Set(mappings.orders.map((order) => order.targetOrderId));
+      const historicalReferences = new Set(
+        [
+          ...(input.historicalRefunds.payments ?? []),
+          ...(input.historicalRefunds.refundObservations ?? []),
+        ].map((observation) => observation?.reference),
+      );
       if (
         !refundedIds.size ||
         orderIds.size !== source.orders.length ||
         mappedIds.size !== mappings.orders.length ||
         targetIds.size !== mappings.orders.length ||
+        targets.payments.some(
+          (payment) => payment.kind === "provider" && historicalReferences.has(payment.reference),
+        ) ||
         mappings.orders.some((order) => !orderIds.has(order.sourceOrderId)) ||
         refundedIds.size !== mappings.refunds.length ||
         mappings.refunds.some(
@@ -331,10 +340,7 @@ export function rehearseWooMigration(input) {
         orders: source.orders.filter((order) => refundedIds.has(order.id)),
       };
       const manifest = { ...input.historicalRefunds, source: historicalSource, mappings };
-      const plan = planHistoricalOrderEvidence(manifest);
-      if (!plan.request) {
-        return { status: "blocked", reason: "historical_refund_plan_unavailable" };
-      }
+      const groups = planHistoricalRefundGroups(manifest);
       historicalReport = reconcileHistoricalRefunds({
         manifest,
         mappings: mappings.refunds,
@@ -344,10 +350,12 @@ export function rehearseWooMigration(input) {
         },
       });
       if (historicalReport.matches) {
-        historicalOrders = plan.request.orders.map((order) => ({
-          sourceOrderId: order.sourceId,
-          customerId: order.account?.targetCustomerId ?? null,
-        }));
+        historicalOrders = groups
+          .flatMap(({ plan }) => plan.request.orders)
+          .map((order) => ({
+            sourceOrderId: order.sourceId,
+            customerId: order.account?.targetCustomerId ?? null,
+          }));
       }
       return result(historicalReport.matches, {
         source: refundedIds.size,
