@@ -24,3 +24,8 @@ host-owned account profile data, guest requests, notes, payment credentials,
 provider records and extension data. It provides no erasure, retention policy,
 email confirmation workflow or legal compliance determination. M06, M07 and
 M08 privacy parity still require those separate decisions and verification.
+
+Run `pnpm --dir packages/starter run privacy-retention:verify-host` after
+building core. The CMS/PGlite fixture verifies the public export operation with
+separate account identities, saved data and an owned order. It uses synthetic
+host authentication and does not verify a deployed identity provider.
