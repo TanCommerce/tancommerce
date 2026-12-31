@@ -944,6 +944,11 @@ export type {
   ShopperSavedDataClearSubject,
 } from "./shopper-data-clear.ts";
 export { loadOrderRetentionPolicy } from "./order-retention.server.ts";
+export { previewOrderTrashRetention, trashOrderForRetention } from "./order-trash-retention.ts";
+export type {
+  OrderTrashRetentionAuthorization,
+  OrderTrashRetentionSubject,
+} from "./order-trash-retention.ts";
 export {
   previewOrderContactRetention,
   redactOrderContactForRetention,
