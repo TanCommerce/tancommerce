@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCmsApiHandler } from "@tanstack/cms-api/http";
 import { defineCms } from "@tanstack/cms-core";
 import { defineCmsDefinition } from "@tanstack/cms-core/definition";
-import { closeStore } from "@tanstack/cms-core/server";
+import {
+  closeStore,
+  commitDocument,
+  getStorage,
+  restoreDocument,
+  systemContext,
+} from "@tanstack/cms-core/server";
 import { createPgliteStorage } from "@tanstack/cms-store-postgres/pglite";
 import {
   createTancommerceDefinition,
@@ -13,6 +20,8 @@ import {
   loadOrderRetentionPolicy,
   planOrderRetention,
   orderRetentionPolicySchema,
+  previewOrderTrashRetention,
+  trashOrderForRetention,
 } from "tancommerce";
 
 const origin = "https://retention-host.example.test";
@@ -35,7 +44,7 @@ function operation(name, input = {}, staff = false, method = "GET") {
   );
 }
 try {
-  const definition = createTancommerceDefinition();
+  const definition = createTancommerceDefinition({ cart: true });
   defineCms(defineCmsDefinition({ collections: [], plugins: [definition] }), {
     blockTypes: [],
     dataDir: directory,
@@ -46,7 +55,7 @@ try {
           ? { id: "staff-admin", name: "Test staff", email: "staff@example.test", role: "admin" }
           : null,
     },
-    plugins: [tancommerce({ definition })],
+    plugins: [tancommerce({ definition, resolveCartOwner: () => null })],
   });
   const read = "tancommerceGetOrderRetentionSettings";
   const save = "tancommerceSaveOrderRetentionSettings";
@@ -54,6 +63,7 @@ try {
   const policy = orderRetentionPolicySchema.parse({
     ...initial.policy,
     fulfilled: { amount: 1, unit: "months" },
+    pending: { amount: 1, unit: "days" },
   });
   const input = { policy, expectedVersion: initial.version };
   assert.equal((await operation(read)).status, 403);
@@ -85,6 +95,37 @@ try {
     }).action,
     "retain",
   );
+  const orderId = randomUUID();
+  const ctx = systemContext("seed an unpaid order for host retention verification");
+  await commitDocument(
+    "order",
+    orderId,
+    {
+      checkoutAttemptId: orderId,
+      orderNumber: orderId,
+      amount: 2300,
+      currency: "USD",
+      items: [],
+      status: "pending",
+      paymentStatus: "unpaid",
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
+  const subject = { store: "host-test", orderId, requestId: randomUUID() };
+  const statusChangedAt = Date.now() - 3 * 86_400_000;
+  const authorize = async ({ store }) => ({
+    authorized: store === "host-test",
+    onHold: false,
+    statusChangedAt,
+  });
+  await assert.rejects(previewOrderTrashRetention({ ...subject, store: "other" }, authorize));
+  const preview = await previewOrderTrashRetention(subject, authorize);
+  await trashOrderForRetention({ ...subject, previewToken: preview.previewToken }, authorize);
+  assert.ok((await (await getStorage()).getDocument("order", orderId)).deletedAt);
+  await restoreDocument("order", orderId, { ctx });
+  assert.ok(!(await (await getStorage()).getDocument("order", orderId)).deletedAt);
   process.stdout.write("Order retention policy host verification passed.\n");
 } finally {
   await closeStore();
