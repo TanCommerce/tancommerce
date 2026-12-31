@@ -246,6 +246,7 @@ function mixedAdjustmentFixture() {
     [20, "shipping"],
     [30, "tax"],
     [40, "discountTax"],
+    [50, "shippingDiscountTax"],
   ]) {
     const order = structuredClone(baseOrder);
     const refund = structuredClone(baseRefund);
@@ -286,7 +287,7 @@ function mixedAdjustmentFixture() {
       });
       payment.capturedAmount = 2900;
     } else {
-      const discounted = kind === "discountTax";
+      const discounted = kind === "discountTax" || kind === "shippingDiscountTax";
       const tax = discounted ? "2.16" : "2.40";
       Object.assign(order, {
         total: discounted ? "23.76" : "26.40",
@@ -308,6 +309,25 @@ function mixedAdjustmentFixture() {
           coupon_lines: [{ code: "save10", discount: "2.40", discount_tax: "0.24" }],
         });
         order.line_items[0].total = "21.60";
+      }
+      if (kind === "shippingDiscountTax") {
+        Object.assign(order, {
+          total: "28.76",
+          shipping_total: "5.00",
+          shipping_tax: "0",
+          shipping_lines: [
+            {
+              method_id: "flat_rate",
+              method_title: "Flat rate",
+              instance_id: 1,
+              total: "5.00",
+              total_tax: "0",
+              taxes: [],
+              meta_data: [],
+            },
+          ],
+        });
+        payment.capturedAmount += 500;
       }
     }
     input.source.orders.push(order);
@@ -417,6 +437,11 @@ void test("reconciles different historical adjustment shapes in one batch", () =
         (row) => row.orderId === "o30",
       ).pricing.adjustments.taxBreakdown.lines[0].taxes[0].rateId = "other";
     },
+    (value) => {
+      value.targets.historicalOrderEvidence.find(
+        (row) => row.orderId === "o50",
+      ).historicalShipping.amount = 501;
+    },
   ]) {
     const changed = mixedAdjustmentFixture();
     alter(changed);
@@ -441,6 +466,7 @@ void test("exports reviewed group previews without applying or exposing invalid 
     assert.deepEqual(result.groups.map((group) => group.kind).sort(), [
       "adjusted",
       "shipping",
+      "shipping_adjusted",
       "unadjusted",
     ]);
     assert.ok(result.groups.every((group) => group.request.apply === false));

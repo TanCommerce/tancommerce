@@ -1,5 +1,8 @@
 # M16 historical refunded orders
 
+For captured orders combining untaxed shipping with a coupon or line tax, see
+[historical shipping adjustments](./m16-historical-shipping-adjustments.md).
+
 The bounded WooCommerce 11.4.1 planner supports one amount-only refund on an
 unadjusted, fully captured historical order. It requires the original capture
 observation and a separate successful refund observation. It never contacts a

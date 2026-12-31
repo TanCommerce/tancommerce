@@ -152,6 +152,7 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
     !config.authorizePaidDiscountTaxMigration &&
     !config.authorizePaidRefundMigration &&
     !config.authorizePaidShippingRefundMigration &&
+    !config.authorizePaidShippingAdjustedMigration &&
     !config.authorizePaidAdjustedRefundMigration
   ) {
     return [];
@@ -236,46 +237,52 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             ) {
               throw new CmsError("Historical refund is inconsistent or adjusted.", "CONFLICT");
             }
-            if (order.shipping && (order.tax || order.discount)) {
-              throw new CmsError(
-                "Combined historical shipping adjustments are unsupported.",
-                "CONFLICT",
-              );
-            }
-            const allowed = order.refund
-              ? order.tax || order.discount
-                ? await config.authorizePaidAdjustedRefundMigration?.({
+            const allowed =
+              order.shipping && (order.tax || order.discount)
+                ? await config.authorizePaidShippingAdjustedMigration?.({
                     ...grant,
-                    refund: order.refund,
+                    shipping: order.shipping,
                     ...(order.tax ? { tax: order.tax } : null),
                     ...(order.discount ? { discount: order.discount } : null),
+                    ...(order.refund ? { refund: order.refund } : null),
                   })
-                : order.shipping
-                  ? await config.authorizePaidShippingRefundMigration?.({
-                      ...grant,
-                      refund: order.refund,
-                      shipping: order.shipping,
-                    })
-                  : await config.authorizePaidRefundMigration?.({ ...grant, refund: order.refund })
-              : order.discount && order.tax
-                ? await config.authorizePaidDiscountTaxMigration?.({
-                    ...grant,
-                    discount: order.discount,
-                    tax: order.tax,
-                  })
-                : order.discount
-                  ? await config.authorizePaidDiscountMigration?.({
-                      ...grant,
-                      discount: order.discount,
-                    })
-                  : order.tax
-                    ? await config.authorizePaidTaxMigration?.({ ...grant, tax: order.tax })
+                : order.refund
+                  ? order.tax || order.discount
+                    ? await config.authorizePaidAdjustedRefundMigration?.({
+                        ...grant,
+                        refund: order.refund,
+                        ...(order.tax ? { tax: order.tax } : null),
+                        ...(order.discount ? { discount: order.discount } : null),
+                      })
                     : order.shipping
-                      ? await config.authorizePaidShippingMigration?.({
+                      ? await config.authorizePaidShippingRefundMigration?.({
                           ...grant,
+                          refund: order.refund,
                           shipping: order.shipping,
                         })
-                      : await config.authorizePaidMigration?.(grant);
+                      : await config.authorizePaidRefundMigration?.({
+                          ...grant,
+                          refund: order.refund,
+                        })
+                  : order.discount && order.tax
+                    ? await config.authorizePaidDiscountTaxMigration?.({
+                        ...grant,
+                        discount: order.discount,
+                        tax: order.tax,
+                      })
+                    : order.discount
+                      ? await config.authorizePaidDiscountMigration?.({
+                          ...grant,
+                          discount: order.discount,
+                        })
+                      : order.tax
+                        ? await config.authorizePaidTaxMigration?.({ ...grant, tax: order.tax })
+                        : order.shipping
+                          ? await config.authorizePaidShippingMigration?.({
+                              ...grant,
+                              shipping: order.shipping,
+                            })
+                          : await config.authorizePaidMigration?.(grant);
             if (allowed !== true) {
               throw new CmsError("Historical paid order is not authorized.", "FORBIDDEN");
             }

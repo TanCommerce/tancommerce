@@ -1295,6 +1295,21 @@ export type OrderAdministrationConfig = {
       shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
     },
   ) => boolean | Promise<boolean>;
+  /** Verify a capture with untaxed shipping and coupon or exclusive line tax, including any refund. */
+  authorizePaidShippingAdjustedMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+      discount?: HistoricalPaidDiscount;
+      tax?: {
+        lines: Array<{
+          variantId: string;
+          taxClass: string;
+          taxes: Array<{ rateId: string; amount: number }>;
+        }>;
+      };
+      refund?: HistoricalPaidRefund;
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify the capture, refund and historical coupon or exclusive tax allocations together. */
   authorizePaidAdjustedRefundMigration?: (
     input: HistoricalPaidMigrationGrant & {
