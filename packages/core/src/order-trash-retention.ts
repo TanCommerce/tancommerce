@@ -102,10 +102,43 @@ async function processTrash(
       (order.doc.marketplaceRefundedAmount !== undefined &&
         order.doc.marketplaceRefundedAmount !== null &&
         order.doc.marketplaceRefundedAmount !== 0) ||
-      (await tx.getPendingFor(orderCollection.name, subject.orderId)) ||
-      (await tx.getDocument(checkoutAttemptCollection.name, order.doc.checkoutAttemptId))
+      (await tx.getPendingFor(orderCollection.name, subject.orderId))
     ) {
       throw new CmsError("Order trash retention is unsupported for this order.", "CONFLICT");
+    }
+    const attempt = await tx.getDocument(
+      checkoutAttemptCollection.name,
+      order.doc.checkoutAttemptId,
+    );
+    if (attempt) {
+      const doc = attempt.doc;
+      if (
+        attempt.deletedAt ||
+        doc.published === true ||
+        doc.storeId !== subject.store ||
+        doc.reservationState !== "released" ||
+        (doc.paymentStatus !== "failed" && doc.paymentStatus !== "expired") ||
+        hasMarketplaceState(doc) ||
+        [
+          "providerIdentity",
+          "providerAttempt",
+          "providerReferenceKey",
+          "providerSessionKey",
+          "stripeAccountId",
+          "stripeIdempotencyKey",
+          "stripeSessionId",
+          "stripeSessionOptions",
+          "stripeTaxCalculation",
+          "stripeTaxTransaction",
+          "stripeTaxReversals",
+          "posCash",
+          "downloadSnapshot",
+          "completedEffects",
+        ].some((field) => hasEvidence(doc[field])) ||
+        (await tx.getPendingFor(checkoutAttemptCollection.name, order.doc.checkoutAttemptId))
+      ) {
+        throw new CmsError("Order trash retention is unsupported for this checkout.", "CONFLICT");
+      }
     }
     const policy = orderRetentionFromRecord(
       await tx.getDocument(storeSettingsCollection.name, ORDER_RETENTION_ID),
@@ -127,7 +160,15 @@ async function processTrash(
       throw new CmsError("Order is not eligible for retention trash.", "CONFLICT");
     }
     const token = createHash("sha256")
-      .update(JSON.stringify([subject, policy.version, authorization.statusChangedAt, order.doc]))
+      .update(
+        JSON.stringify([
+          subject,
+          policy.version,
+          authorization.statusChangedAt,
+          order.doc,
+          attempt?.doc ?? null,
+        ]),
+      )
       .digest("hex");
     if (!previewToken) {
       return { eligibleAt: decision.eligibleAt, previewToken: token };

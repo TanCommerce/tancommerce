@@ -113,6 +113,21 @@ try {
     },
     { ctx, expectedRevision: 0, expectedPendingVersion: 0 },
   );
+  await commitDocument(
+    "checkout_attempt",
+    orderId,
+    {
+      storeId: "host-test",
+      cartKey: orderId,
+      expiresAt: Date.now() - 1000,
+      variantIds: [],
+      quote: {},
+      paymentStatus: "expired",
+      reservationState: "released",
+      published: false,
+    },
+    { ctx, expectedRevision: 0, expectedPendingVersion: 0 },
+  );
   const subject = { store: "host-test", orderId, requestId: randomUUID() };
   const statusChangedAt = Date.now() - 3 * 86_400_000;
   const authorize = async ({ store }) => ({
