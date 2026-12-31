@@ -1,5 +1,11 @@
 # tancommerce
 
+## 0.16.3
+
+### Patch Changes
+
+- 15aef63: Include verified simple product identities in staff CSV exports for mixed-catalog migration reconciliation.
+
 ## 0.16.2
 
 ### Patch Changes
