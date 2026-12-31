@@ -43,6 +43,7 @@ if (process.argv[2] === "--ready") {
       "scripts/woocommerce-parity/migration-rehearsal.test.mjs",
       "scripts/woocommerce-parity/migration-historical-guest-orders.test.mjs",
       "scripts/woocommerce-parity/migration-historical-paid-orders.test.mjs",
+      "scripts/woocommerce-parity/migration-historical-fee-orders.test.mjs",
       "scripts/woocommerce-parity/migration-historical-refunded-orders.test.mjs",
       "scripts/woocommerce-parity/migration-historical-refund-rehearsal.test.mjs",
       "scripts/woocommerce-parity/migration-historical-shipping-adjusted-orders.test.mjs",
