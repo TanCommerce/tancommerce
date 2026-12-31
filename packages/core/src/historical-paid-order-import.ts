@@ -132,8 +132,8 @@ const inputSchema = z
       .array(
         orderSchema
           .refine(
-            (order) => !order.fees || !(order.tax || order.discount || order.refund),
-            "Historical fees cannot be combined with tax, discounts or refunds.",
+            (order) => !order.fees || !(order.tax || order.discount),
+            "Untaxed fees cannot be combined with tax or discounts.",
           )
           .refine(
             (order) => !order.taxedFees || !order.fees,
@@ -170,6 +170,7 @@ function historicalRefundRequestId(value: unknown) {
 /** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   if (
+    !config.authorizePaidUntaxedFeeRefundMigration &&
     !config.authorizePaidTaxedFeeRefundMigration &&
     !config.authorizePaidAdjustedTaxedFeesMigration &&
     !config.authorizePaidTaxedFeesMigration &&
@@ -293,13 +294,20 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                       taxedFees: order.taxedFees,
                     })
               : order.fees
-                ? order.shipping
-                  ? await config.authorizePaidShippingFeesMigration?.({
+                ? order.refund
+                  ? await config.authorizePaidUntaxedFeeRefundMigration?.({
                       ...grant,
                       fees: order.fees,
-                      shipping: order.shipping,
+                      refund: order.refund,
+                      ...(order.shipping ? { shipping: order.shipping } : null),
                     })
-                  : await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
+                  : order.shipping
+                    ? await config.authorizePaidShippingFeesMigration?.({
+                        ...grant,
+                        fees: order.fees,
+                        shipping: order.shipping,
+                      })
+                    : await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
                 : order.shipping && (order.tax || order.discount)
                   ? await config.authorizePaidShippingAdjustedMigration?.({
                       ...grant,
