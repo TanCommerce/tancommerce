@@ -16,6 +16,7 @@ import {
   buildHistoricalTaxBreakdown,
   historicalShippingTaxSchema,
 } from "./historical-order-tax.ts";
+import { historicalFeesSchema, historicalFeeSnapshot } from "./historical-order-fees.ts";
 import { buildHistoricalDiscount } from "./historical-order-discount.ts";
 import { isValidCouponCode, normalizeCouponCode } from "./coupon-code.ts";
 
@@ -116,11 +117,21 @@ const orderSchema = z.strictObject({
   tax: taxSchema.optional(),
   discount: discountSchema.optional(),
   refund: historicalRefundSchema.optional(),
+  fees: historicalFeesSchema.optional(),
 });
 const inputSchema = z
   .strictObject({
     sourceKey: key,
-    orders: z.array(orderSchema).min(1).max(100),
+    orders: z
+      .array(
+        orderSchema.refine(
+          (order) =>
+            !order.fees || !(order.shipping || order.tax || order.discount || order.refund),
+          "Historical fees cannot be combined with other adjustments or refunds.",
+        ),
+      )
+      .min(1)
+      .max(100),
     apply: z.boolean().default(false),
   })
   .refine(
@@ -149,6 +160,7 @@ function historicalRefundRequestId(value: unknown) {
 /** Import independently verified, fully captured historical orders. */
 export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
   if (
+    !config.authorizePaidFeesMigration &&
     !config.authorizePaidMigration &&
     !config.authorizePaidShippingMigration &&
     !config.authorizePaidTaxMigration &&
@@ -244,8 +256,9 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
             ) {
               throw new CmsError("Historical refund is inconsistent or adjusted.", "CONFLICT");
             }
-            const allowed =
-              order.shipping && (order.tax || order.discount)
+            const allowed = order.fees
+              ? await config.authorizePaidFeesMigration?.({ ...grant, fees: order.fees })
+              : order.shipping && (order.tax || order.discount)
                 ? await config.authorizePaidShippingAdjustedMigration?.({
                     ...grant,
                     shipping: order.shipping,
@@ -359,7 +372,9 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                   order.tax.shipping ? order.shipping?.amount : 0,
                 )
               : undefined;
+            const feeSnapshot = order.fees ? historicalFeeSnapshot(order.fees) : undefined;
             total +=
+              (feeSnapshot?.total ?? 0n) +
               BigInt(order.shipping?.amount ?? 0) +
               BigInt(taxBreakdown?.taxAmount ?? 0) -
               discountAmount;
@@ -410,6 +425,7 @@ export function historicalPaidOrderImportOps(config: OrderAdministrationConfig, 
                   shipping: order.shipping?.amount ?? 0,
                   discount: Number(discountAmount),
                   tax: taxBreakdown?.taxAmount ?? 0,
+                  ...(feeSnapshot ? { fees: feeSnapshot.fees } : null),
                   ...(taxBreakdown ? { taxBreakdown } : null),
                 },
                 payableAmount: Number(total),
