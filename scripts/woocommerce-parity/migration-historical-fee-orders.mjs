@@ -5,6 +5,7 @@ import {
   planHistoricalGuestOrders,
 } from "./migration-historical-guest-orders.mjs";
 import { minorUnits } from "./migration-preview.mjs";
+import { planHistoricalShippingOrders } from "./migration-historical-shipping-orders.mjs";
 
 const decimal = (minor) =>
   (BigInt(minor) / 100n).toString() + "." + (BigInt(minor) % 100n).toString().padStart(2, "0");
@@ -26,6 +27,42 @@ export function planHistoricalFeeOrders(input) {
   for (const order of source.orders) {
     try {
       const total = minorUnits(order?.total, 2);
+      const shipping = minorUnits(order?.shipping_total, 2);
+      if (Number.isSafeInteger(shipping) && shipping > 0) {
+        if (!Number.isSafeInteger(total) || total < shipping || seen.has(order.id)) {
+          throw new Error("Invalid shipping fee order.");
+        }
+        const single = (projected) => ({ ...input, source: { ...source, orders: [projected] } });
+        const feePlan = planHistoricalFeeOrders(
+          single({
+            ...order,
+            shipping_lines: [],
+            shipping_total: "0",
+            total: decimal(total - shipping),
+          }),
+        );
+        if (!feePlan.request) {
+          throw new Error("Invalid fee allocation.");
+        }
+        const feeOrder = feePlan.request.orders[0];
+        const feeTotal = feeOrder.fees.reduce((sum, fee) => sum + BigInt(fee.amount), 0n);
+        if (feeTotal + BigInt(shipping) > BigInt(total)) {
+          throw new Error("Invalid shipping fee total.");
+        }
+        const shippingPlan = planHistoricalShippingOrders(
+          single({
+            ...order,
+            fee_lines: [],
+            total: decimal(BigInt(total) - feeTotal),
+          }),
+        );
+        if (!shippingPlan.request) {
+          throw new Error("Invalid shipping allocation.");
+        }
+        seen.add(order.id);
+        orders.push({ ...feeOrder, shipping: shippingPlan.request.orders[0].shipping });
+        continue;
+      }
       if (
         !Number.isSafeInteger(order?.id) ||
         order.id < 1 ||

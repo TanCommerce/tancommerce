@@ -1103,6 +1103,22 @@ export type HistoricalPaidDiscount = {
   lineDiscounts: Array<{ variantId: string; amount: number }>;
 };
 
+type HistoricalFeesMigrationGrant = {
+  session: CmsSession;
+  request: Request;
+  transaction: StorageOps;
+  sourceKey: string;
+  sourceOrderId: number;
+  orderId: string;
+  variantIds: Array<string>;
+  account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
+  placedAt: string;
+  currency: string;
+  customerEmail?: string;
+  items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
+  fees: Array<{ id: string; name: string; amount: number }>;
+};
+
 export type HistoricalPaidMigrationGrant = {
   session: CmsSession;
   request: Request;
@@ -1191,21 +1207,13 @@ export type OrderAdministrationConfig = {
     account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string };
   }) => boolean | Promise<boolean>;
   /** Verify untaxed historical fee lines and account ownership independently. */
-  authorizeFeesMigration?: (input: {
-    session: CmsSession;
-    request: Request;
-    transaction: StorageOps;
-    sourceKey: string;
-    sourceOrderId: number;
-    orderId: string;
-    variantIds: Array<string>;
-    account: { sourceCustomerId: number; targetCustomerId: string; shopperOwner: string } | null;
-    placedAt: string;
-    currency: string;
-    customerEmail?: string;
-    items: Array<{ variantId: string; quantity: number; unitAmount: number }>;
-    fees: Array<{ id: string; name: string; amount: number }>;
-  }) => boolean | Promise<boolean>;
+  authorizeFeesMigration?: (input: HistoricalFeesMigrationGrant) => boolean | Promise<boolean>;
+  /** Verify historical shipping and untaxed fees together. */
+  authorizeShippingFeesMigration?: (
+    input: HistoricalFeesMigrationGrant & {
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify historical shipping and any account binding before importing an adjusted order. */
   authorizeShippingMigration?: (input: {
     session: CmsSession;
@@ -1298,13 +1306,20 @@ export type OrderAdministrationConfig = {
       }>;
     };
   }) => boolean | Promise<boolean>;
-  /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
+  /** Verify capture, shipping and untaxed fees together. */
+  authorizePaidShippingFeesMigration?: (
+    input: HistoricalPaidMigrationGrant & {
+      fees: Array<{ id: string; name: string; amount: number }>;
+      shipping: { methodId: string; methodTitle: string; instanceId: string; amount: number };
+    },
+  ) => boolean | Promise<boolean>;
   /** Verify a capture and the source's untaxed fee lines together. */
   authorizePaidFeesMigration?: (
     input: HistoricalPaidMigrationGrant & {
       fees: Array<{ id: string; name: string; amount: number }>;
     },
   ) => boolean | Promise<boolean>;
+  /** Verify source, catalog, account and independent captured-payment evidence in the transaction. */
   authorizePaidMigration?: (input: HistoricalPaidMigrationGrant) => boolean | Promise<boolean>;
   /** Verify the historical coupon rule and allocations on captured orders. */
   authorizePaidDiscountMigration?: (

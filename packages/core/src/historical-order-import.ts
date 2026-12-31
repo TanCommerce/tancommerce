@@ -100,7 +100,11 @@ const accountInput = batch(orderSchema.extend({ account: accountSchema })).refin
   "Import at most 500 order lines per batch.",
 );
 const feesInput = batch(
-  orderSchema.extend({ account: accountSchema.nullable(), fees: historicalFeesSchema }),
+  orderSchema.extend({
+    account: accountSchema.nullable(),
+    fees: historicalFeesSchema,
+    shipping: shippingSchema.optional(),
+  }),
 ).refine(
   (input) => input.orders.reduce((total, order) => total + order.items.length, 0) <= 500,
   "Import at most 500 order lines per batch.",
@@ -375,6 +379,7 @@ async function importOrders(
 
 /** Import unpaid orders only after the host grants source, catalog and account access. */
 export function historicalOrderImportOps(config: OrderAdministrationConfig, storeId: string) {
+  const shippingFeesAuthorize = config.authorizeShippingFeesMigration;
   const feesAuthorize = config.authorizeFeesMigration;
   const guestAuthorize = config.authorizeMigration;
   const accountAuthorize = config.authorizeAccountMigration;
@@ -384,7 +389,7 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
   const discountTaxAuthorize = config.authorizeDiscountTaxMigration;
   const shippingAdjustedAuthorize = config.authorizeShippingAdjustedMigration;
   return [
-    ...(feesAuthorize
+    ...(feesAuthorize || shippingFeesAuthorize
       ? [
           defineOp({
             name: "tancommerceImportHistoricalFeeOrders",
@@ -396,7 +401,21 @@ export function historicalOrderImportOps(config: OrderAdministrationConfig, stor
               importOrders(
                 input,
                 context,
-                (grant) => (grant.fees ? feesAuthorize({ ...grant, fees: grant.fees }) : false),
+                (grant) => {
+                  if (!grant.fees) {
+                    return false;
+                  }
+                  if (grant.shipping) {
+                    return (
+                      shippingFeesAuthorize?.({
+                        ...grant,
+                        fees: grant.fees,
+                        shipping: grant.shipping,
+                      }) ?? false
+                    );
+                  }
+                  return feesAuthorize?.({ ...grant, fees: grant.fees }) ?? false;
+                },
                 storeId,
               ),
           }),
