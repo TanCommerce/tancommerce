@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { getStorage } from "@tanstack/cms-core/server";
+import { buildOrderTaxReport } from "../src/tax-report.ts";
 import { expect, it } from "vite-plus/test";
 import { z } from "zod";
 import { guest, op, otherShopper, owner, staff, viewer } from "./checkout-fixture.ts";
@@ -1477,4 +1478,72 @@ it("requires a combined capture, shipping and fee grant", async () => {
     created: 0,
     unchanged: 1,
   });
+});
+
+it("requires independently verified captured fee tax allocations", async () => {
+  const body = input();
+  const taxedFees = {
+    fees: [
+      {
+        id: "42",
+        name: "Handling",
+        amount: 300,
+        taxClass: "fee",
+        taxes: [{ rateId: "rate-1", amount: 30 }],
+      },
+    ],
+    lines: [{ variantId: "sand", taxClass: "" }],
+  };
+  const order = {
+    ...body.orders[0],
+    taxedFees,
+    payment: { ...body.orders[0].payment, capturedAmount: 2730 },
+  };
+  expect((await invoke({ ...body, orders: [order] }, viewer)).status).toBe(403);
+  expect(
+    (
+      await invoke({
+        ...body,
+        orders: [{ ...order, payment: { ...order.payment, capturedAmount: 2729 } }],
+      })
+    ).status,
+  ).toBe(409);
+  const response = await invoke({ ...body, orders: [order], apply: true });
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = result.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 2730,
+    paymentStatus: "paid",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: {
+      adjustments: {
+        tax: 30,
+        fees: [{ id: "42", taxAmount: 30 }],
+        taxBreakdown: { taxAmount: 30 },
+      },
+    },
+  });
+  const saved = await storage.getDocument("order", id);
+  const report = buildOrderTaxReport({
+    orders: [
+      {
+        orderId: id,
+        placedAt: order.placedAt,
+        currency: order.currency,
+        status: "paid",
+        refundedAmount: 0,
+        pricingSnapshot: saved?.doc.pricingSnapshot,
+      },
+    ],
+    startDate: "2026-12-01",
+    endDate: "2026-12-01",
+    timeZone: "UTC",
+  });
+  expect(report).toMatchObject({
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", taxAmount: 30 }],
+    byDateAndRate: [{ rateId: "rate-1", taxAmount: 30 }],
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
 });

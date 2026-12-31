@@ -716,6 +716,64 @@ beforeEach(async () => {
             account.targetCustomerId === "customer-7" &&
             account.shopperOwner === "shopper:first" &&
             variantIds.every((id) => id === "sand" || id === "slate"),
+          authorizeTaxedFeesMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            taxedFees,
+            placedAt,
+            currency,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            placedAt === "2026-12-01T12:00:00.000Z" &&
+            currency === "USD" &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            taxedFees.lines.length === 1 &&
+            taxedFees.lines[0].variantId === "sand" &&
+            taxedFees.lines[0].taxClass === "" &&
+            taxedFees.fees.length === 1 &&
+            taxedFees.fees[0].id === "42" &&
+            taxedFees.fees[0].name === "Handling" &&
+            taxedFees.fees[0].amount === 300 &&
+            taxedFees.fees[0].taxClass === "fee" &&
+            taxedFees.fees[0].taxes.length === 1 &&
+            taxedFees.fees[0].taxes[0].rateId === "rate-1" &&
+            taxedFees.fees[0].taxes[0].amount === 30,
+          authorizePaidTaxedFeesMigration: async ({
+            session,
+            sourceKey,
+            account,
+            items,
+            payment,
+            taxedFees,
+          }) =>
+            session.user?.id === "staff" &&
+            sourceKey === "woo-test" &&
+            account === null &&
+            items.length === 1 &&
+            items[0].variantId === "sand" &&
+            items[0].quantity === 2 &&
+            items[0].unitAmount === 1200 &&
+            payment.reference === "pi_test_1" &&
+            payment.sourceTransactionId === "ch_test_1" &&
+            payment.evidenceRef === "verified-1" &&
+            taxedFees.lines.length === 1 &&
+            taxedFees.lines[0].variantId === "sand" &&
+            taxedFees.lines[0].taxClass === "" &&
+            taxedFees.fees.length === 1 &&
+            taxedFees.fees[0].id === "42" &&
+            taxedFees.fees[0].name === "Handling" &&
+            taxedFees.fees[0].amount === 300 &&
+            taxedFees.fees[0].taxClass === "fee" &&
+            taxedFees.fees[0].taxes.length === 1 &&
+            taxedFees.fees[0].taxes[0].rateId === "rate-1" &&
+            taxedFees.fees[0].taxes[0].amount === 30,
           authorizeShippingFeesMigration: async ({
             session,
             sourceKey,

@@ -1473,3 +1473,75 @@ it("requires a combined grant for historical shipping and fees", async () => {
     unchanged: 1,
   });
 });
+
+function invokeTaxedFees(body: object, token = staff) {
+  return op("tancommerceImportHistoricalTaxedFeeOrders", { token, method: "POST", input: body });
+}
+
+it("imports verified exclusive fee taxes and preserves their rate allocations", async () => {
+  const taxedFees = {
+    fees: [
+      {
+        id: "42",
+        name: "Handling",
+        amount: 300,
+        taxClass: "fee",
+        taxes: [{ rateId: "rate-1", amount: 30 }],
+      },
+    ],
+    lines: [{ variantId: "sand", taxClass: "" }],
+  };
+  const input = {
+    sourceKey: "woo-test",
+    orders: [{ ...fixture().orders[0], account: null, taxedFees }],
+    apply: true,
+  };
+  expect((await invokeTaxedFees(input, viewer)).status).toBe(403);
+  expect(
+    (
+      await invokeTaxedFees({
+        ...input,
+        orders: [
+          {
+            ...input.orders[0],
+            taxedFees: {
+              ...taxedFees,
+              fees: [{ ...taxedFees.fees[0], taxes: [{ rateId: "rate-1", amount: 31 }] }],
+            },
+          },
+        ],
+      })
+    ).status,
+  ).toBe(403);
+  const response = await invokeTaxedFees(input);
+  expect(response.status, await response.clone().text()).toBe(200);
+  const id = resultSchema.parse(await response.json()).result.mappings[0].orderId;
+  const storage = await getStorage();
+  expect((await storage.getDocument("order", id))?.doc).toMatchObject({
+    amount: 2730,
+    paymentStatus: "unpaid",
+    fulfillmentStatus: "exception",
+    pricingSnapshot: {
+      payableAmount: 2730,
+      adjustments: {
+        tax: 30,
+        fees: [
+          {
+            id: "42",
+            taxable: true,
+            taxClass: "fee",
+            taxAmount: 30,
+            grossAmount: 330,
+            taxes: [{ rateId: "rate-1", amount: 30 }],
+          },
+        ],
+        taxBreakdown: { taxAmount: 30, lines: [{ variantId: "sand", taxClass: "", taxAmount: 0 }] },
+      },
+    },
+  });
+  expect(await storage.getDocument("checkout_attempt", id)).toBeNull();
+  expect(resultSchema.parse(await (await invokeTaxedFees(input)).json()).result).toMatchObject({
+    created: 0,
+    unchanged: 1,
+  });
+});
