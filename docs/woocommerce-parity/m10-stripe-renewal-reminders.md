@@ -37,6 +37,7 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Changed renewal period and manual collection are suppressed                                                         | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback  | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
 | Host-sourced billing-country snapshot is stored on signup and cannot change on idempotent retry                     | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
+| Starter resolves country through the server-owned account callback and ignores a form-supplied override             | `packages/starter/tests/stripe-subscription-billing-country.test.ts`                                                   |
 | Staff opt-in for UK notices defaults off and is saved under the same revision check as reminder policy              | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`                                                     |
 | UK notice rule allows each supported trigger and rejects non-GB, pre-cutoff, non-card, disabled, and second-sequence cases | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                        |
 | Late GB, post-2027-01-01 yearly/trial eligibility stores a 14-day deadline from delivery; retries and duplicate work do not extend it | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                      |
@@ -61,17 +62,20 @@ sandbox account or a representative deployed host.
   local fixtures plus a Stripe sandbox provider observation; additional
   ambiguity/failure cases remain open.
   See the [Stripe price comparison research](m10-stripe-price-increase-research.md).
-- UK notice automation is staff opt-in and remains gated on a host-supplied
+- UK notice automation is staff opt-in and remains gated on a host-resolved
   `GB` country snapshot, Stripe automatic collection, a Stripe subscription
   start date on or after 2027-01-01, and a verified card. The first reminder
   sequence carries the notice for yearly-or-longer renewals, a matching first
   post-trial payment, or a verified price increase whose previous recurring
   line had a discount. The private reminder row records the 14-day deadline
   from the delivery attempt and uses the stable reminder idempotency key.
-- No representative host currently proves that its billing address was
-  validated before it supplied the country snapshot. Manual send/resend,
-  provider-scheduled renewal methods, and Paystack/Flutterwave notices are not
-  implemented. This code does not certify legal compliance.
+- The starter server handler resolves the billing country through the
+  authenticated host account callback, validates its country-code shape, and
+  ignores client form country fields. Its fixture proves this boundary, but no
+  deployed or representative host proves that the callback derives its value
+  from a validated billing address. Manual send/resend, provider-scheduled
+  renewal methods, and Paystack/Flutterwave notices are not implemented. This
+  code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
   unsupported and have not been inferred from Stripe behavior.
 - The configured scheduler and mail adapter have not been verified in a
