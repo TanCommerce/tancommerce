@@ -21,9 +21,27 @@ export const mailIdentitySchema = z
   })
   .refine((value) => !value.name || Boolean(value.from), "A sender name requires an address.");
 
+export const mailNotificationSettingsSchema = z.strictObject({
+  customerOrderConfirmation: z.boolean(),
+  customerOrderCompleted: z.boolean(),
+});
+
+export const defaultMailNotificationSettings = {
+  customerOrderConfirmation: true,
+  customerOrderCompleted: true,
+} as const;
+
+const storedMailSettingsSchema = mailIdentitySchema.extend({
+  notifications: mailNotificationSettingsSchema.optional(),
+});
+
 export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null) {
   if (!record) {
-    return { identity: { name: "", from: "", replyTo: "" }, version: "0" };
+    return {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: defaultMailNotificationSettings,
+      version: "0",
+    };
   }
   const revision = z.int().nonnegative().safe().safeParse(record.doc._revision);
   let value: unknown;
@@ -32,20 +50,29 @@ export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "de
   } catch {
     throw new CmsError("Store mail identity is invalid.", "CONFLICT");
   }
-  const identity = mailIdentitySchema.safeParse(value);
+  const settings = storedMailSettingsSchema.safeParse(value);
   if (
     record.deletedAt ||
     record.doc.key !== "mail_identity" ||
     record.doc.published !== false ||
     !revision.success ||
-    !identity.success
+    !settings.success
   ) {
     throw new CmsError("Store mail identity is invalid.", "CONFLICT");
   }
-  return { identity: identity.data, version: String(revision.data) };
+  return {
+    identity: {
+      name: settings.data.name,
+      from: settings.data.from,
+      replyTo: settings.data.replyTo,
+    },
+    notifications: settings.data.notifications ?? defaultMailNotificationSettings,
+    version: String(revision.data),
+  };
 }
 
 export async function loadMailIdentity() {
   const storage = await getStorage();
-  return readMailIdentity(await storage.getDocument("store_settings", MAIL_IDENTITY_ID)).identity;
+  const settings = readMailIdentity(await storage.getDocument("store_settings", MAIL_IDENTITY_ID));
+  return { identity: settings.identity, notifications: settings.notifications };
 }

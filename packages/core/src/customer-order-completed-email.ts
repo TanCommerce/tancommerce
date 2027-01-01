@@ -8,6 +8,7 @@ import { hasMarketplaceState } from "./marketplace-state.ts";
 import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
 import { safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { loadMailIdentity } from "./mail-identity.ts";
 
 const maxAttempts = 10;
 
@@ -46,6 +47,10 @@ export async function deliverCustomerOrderCompletedEmail(
     return { sent: false };
   }
   const orderId = parsedId.data;
+  const { notifications } = await loadMailIdentity();
+  if (!notifications.customerOrderCompleted) {
+    return { sent: false, disabled: true };
+  }
   const storage = await getCheckoutStorage();
   const recipient = await storage.transaction(async (transaction) => {
     const order = await transaction.getDocument(orderCollection.name, orderId);

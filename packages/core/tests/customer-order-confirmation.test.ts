@@ -215,6 +215,38 @@ it("notifies the shopper when authorized staff completes a paid order", async ()
   expect(sent.filter((message) => message.subject.includes("complete"))).toHaveLength(1);
 });
 
+it("skips disabled customer confirmation and completion notifications", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      sent.push(message);
+      return {};
+    },
+  });
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: { customerOrderConfirmation: false, customerOrderCompleted: false },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
+
+  const orderId = await createOrder({ paymentStatus: "paid", email: "shopper@example.test" });
+  await runEventDispatch();
+  const completion = await op("tancommerceMarkAdminOrderFulfilled", {
+    token: staff,
+    method: "POST",
+    input: { orderId },
+  });
+  expect(completion.status, await completion.clone().text()).toBe(200);
+  await runEventDispatch();
+
+  expect(sent).toEqual([]);
+});
+
 it("does not resend a receipt when a fulfillment update also changes the saved email", async () => {
   const sent: Array<MailMessage> = [];
   setMailAdapter({

@@ -5,7 +5,12 @@ import { z } from "zod";
 import { STAFF_ROLES } from "./access.ts";
 import { storeSettingsCollection } from "./collections/index.ts";
 import { getMailAdapter, noopMailAdapter, storeMailIdentityEnabled } from "./mail.ts";
-import { MAIL_IDENTITY_ID, mailIdentitySchema, readMailIdentity } from "./mail-identity.ts";
+import {
+  MAIL_IDENTITY_ID,
+  mailIdentitySchema,
+  mailNotificationSettingsSchema,
+  readMailIdentity,
+} from "./mail-identity.ts";
 import { putTransactionalDocument } from "./transactional-document.ts";
 
 async function requireStaff(context: CmsOpContext, action: "read" | "update") {
@@ -52,6 +57,7 @@ export function mailIdentityOps() {
       description: "Save store mail identity as CMS staff.",
       input: z.strictObject({
         identity: mailIdentitySchema,
+        notifications: mailNotificationSettingsSchema.optional(),
         expectedVersion: z.string().regex(/^(0|[1-9]\d{0,15})$/),
       }),
       async run(input, context) {
@@ -74,6 +80,7 @@ export function mailIdentityOps() {
           if (current.version !== input.expectedVersion) {
             throw new CmsError("Mail identity changed. Reload and try again.", "CONFLICT");
           }
+          const notifications = input.notifications ?? current.notifications;
           await putTransactionalDocument({
             tx,
             collection: "store_settings",
@@ -83,7 +90,7 @@ export function mailIdentityOps() {
             expectedRevision: Number(current.version),
             document: {
               key: "mail_identity",
-              valueJson: JSON.stringify(input.identity),
+              valueJson: JSON.stringify({ ...input.identity, notifications }),
               published: false,
               updatedBy: actor,
             },

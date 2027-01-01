@@ -52,7 +52,7 @@ export function withStoreMailIdentity(adapter: MailAdapter): MailAdapter {
   const wrapped: MailAdapter = {
     async send(message) {
       const { loadMailIdentity } = await import("./mail-identity.ts");
-      const identity = await loadMailIdentity();
+      const { identity } = await loadMailIdentity();
       const from =
         identity.from && identity.name
           ? `"${identity.name.replaceAll("\\", String.raw`\\`).replaceAll('"', String.raw`\"`)}" <${identity.from}>`
