@@ -35,12 +35,21 @@ state the provider-previewed upcoming payment amount but must not say that the
 price increased. This comparison does not infer UK cooling-off eligibility or
 legal compliance.
 
-## Remaining implementation evidence
+## Current implementation and remaining evidence
 
-No increase comparison is implemented yet. A later implementation must inspect
-the exact Stripe API response shape returned by the configured API version, use
-current Stripe SDK types or validate a safely parsed Stripe response, and add
-fixtures for discount expiry, tax changes, additional invoice items, incomplete
-line pagination, mismatched subscription items, and unchanged or lower prices.
-Provider sandbox evidence must confirm the discount-expiry transition before
-this wording can be marked provider-verified.
+TanCommerce now compares a previous paid `subscription_cycle` invoice with the
+upcoming preview when both contain exactly one complete, non-proration line for
+the same subscription item, use the same currency, have no invoice-level
+discounts, and contain no pretax credits. It calculates each recurring amount
+from the line subtotal minus line discount amounts. A missing prior invoice,
+wrong account mode/customer/subscription, extra line, additional page, item
+mismatch, or invalid amount suppresses increase wording. The routine payment
+amount still comes from Stripe's upcoming invoice preview.
+
+Local fixtures verify an increase from a previous line amount of 10.00 to an
+upcoming line amount of 15.00. They also verify that an incomplete upcoming
+line page suppresses increase wording. Provider sandbox evidence has not yet
+confirmed the discount-expiry transition. More local cases are still required
+for tax changes, additional invoice items, mismatched subscription items, and
+unchanged or lower prices before the implementation can be treated as complete
+for this extension behavior.

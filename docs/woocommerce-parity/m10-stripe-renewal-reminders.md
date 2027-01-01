@@ -50,8 +50,9 @@ No live or sandbox Stripe API calls were made for this increment.
 - Reminder lead times can be read and revision-saved by CMS staff in the
   starter admin page. These settings govern Stripe reminders only.
 - A verified Stripe trial ending on the scheduled payment date now receives a
-  first-payment notice. Price-increase wording remains unimplemented; see the
-  [Stripe price comparison research](m10-stripe-price-increase-research.md).
+  first-payment notice. A like-for-like increase comparison has local fixture
+  coverage; provider sandbox and additional ambiguity/failure cases remain open.
+  See the [Stripe price comparison research](m10-stripe-price-increase-research.md).
 - UK cooling-off eligibility, address evidence, the 14-day deadline and safe
   manual resend are not implemented. This code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
