@@ -6,6 +6,7 @@ import { stripeSubscriptionCursor } from "./stripe-subscription-cursor.ts";
 import {
   parseStripeSubscriptionReminderPolicy,
   processDueStripeSubscriptionReminders,
+  queueManualStripeCoolingOffNotice,
   syncStripeSubscriptionReminderSchedule,
 } from "./stripe-subscription-reminders.ts";
 import type { StripeSubscriptionReminderPolicy } from "./stripe-subscription-reminders.ts";
@@ -1418,6 +1419,7 @@ export function createStorefrontStripeBilling(options: {
         canScheduleCancellation: boolean;
         canCancelImmediately: boolean;
         canChangeCollection: boolean;
+        canRequestCoolingOffNotice: boolean;
         plan: string;
       }> = [];
       for (let page = 0; page < 10; page += 1) {
@@ -1439,6 +1441,8 @@ export function createStorefrontStripeBilling(options: {
             };
           }
           const price = subscription.items.data[0]?.price;
+          const signupRow = await getRow(key(account, "signup", signupId));
+          const signup = signupSchema.safeParse(signupRow?.doc.data);
           items.push({
             signupId,
             status: subscription.status,
@@ -1449,6 +1453,14 @@ export function createStorefrontStripeBilling(options: {
               options.allowStaffImmediateCancellation === true &&
               canScheduleCancellation(subscription),
             canChangeCollection: canChangeCollection(subscription, signupId, true),
+            canRequestCoolingOffNotice:
+              Boolean(signup?.success && signup.data.billingCountrySnapshot === "GB") &&
+              subscription.start_date >= Date.UTC(2027, 0, 1) / 1000 &&
+              subscription.collection_method === "charge_automatically" &&
+              ["active", "trialing"].includes(subscription.status) &&
+              !subscription.cancel_at &&
+              !subscription.cancel_at_period_end &&
+              !subscription.pause_collection,
             plan: price?.nickname || price?.id || "",
           });
         }
@@ -1506,6 +1518,89 @@ export function createStorefrontStripeBilling(options: {
           )(subscription, invoice, refreshRefunds);
         },
       });
+    },
+    async sendManualCoolingOffNotice(input: {
+      actor: string;
+      signupId: string;
+      requestId: string;
+    }) {
+      if (!subscriptionReminders) {
+        return {
+          status: "unavailable" as const,
+          reason: "mail_or_reminder_host_unconfigured" as const,
+        };
+      }
+      const account = await scope();
+      const signupId = z.uuid().parse(input.signupId);
+      const requestId = z.uuid().parse(input.requestId);
+      const actor = z.string().min(1).parse(input.actor);
+      const row = await getRow(key(account, "signup", signupId));
+      const parsedSignup = signupSchema.safeParse(row?.doc.data);
+      if (
+        !row ||
+        row.deletedAt ||
+        row.doc.published !== false ||
+        !parsedSignup.success ||
+        !parsedSignup.data.subscriptionId ||
+        !parsedSignup.data.billingCountrySnapshot
+      ) {
+        return {
+          status: "unsupported" as const,
+          reason: "verified_signup_or_country_missing" as const,
+        };
+      }
+      const signup = parsedSignup.data;
+      const subscriptionId = signupSchema.shape.subscriptionId
+        .unwrap()
+        .parse(signup.subscriptionId);
+      const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+      if (
+        !matchesSignup(subscription, account, signupId, signup) ||
+        subscription.collection_method !== "charge_automatically" ||
+        !["active", "trialing"].includes(subscription.status) ||
+        subscription.cancel_at ||
+        subscription.cancel_at_period_end ||
+        subscription.pause_collection
+      ) {
+        return { status: "unsupported" as const, reason: "subscription_not_eligible" as const };
+      }
+      const renewalAt = subscription.items.data[0]?.current_period_end;
+      const queued = await queueManualStripeCoolingOffNotice({
+        scope: account,
+        subscriptionId: subscription.id,
+        customerId: signup.customerId,
+        signupId,
+        email: signup.email,
+        billingCountrySnapshot: signup.billingCountrySnapshot,
+        renewalAt,
+        requestId,
+        requestedBy: actor,
+      });
+      if (queued.status === "unsupported") {
+        return queued;
+      }
+      if (queued.status === "sent") {
+        return { status: "sent" as const, reused: true };
+      }
+      const result = await processDueStripeSubscriptionReminders({
+        stripe,
+        scope: account,
+        contactEmail: subscriptionReminders.contactEmail,
+        ukCoolingOffEnabled: true,
+        manageSubscriptionUrl: subscriptionReminders.manageSubscriptionUrl,
+        formatDate: subscriptionReminders.formatDate,
+        reminderId: queued.reminderId,
+      });
+      if (result.sent === 1) {
+        return { status: "sent" as const, reused: queued.reused };
+      }
+      if (result.retried === 1) {
+        return { status: "queued" as const, reused: queued.reused };
+      }
+      if (result.skipped === 1) {
+        return { status: "unsupported" as const, reason: "provider_evidence_changed" as const };
+      }
+      return { status: "queued" as const, reused: queued.reused };
     },
   };
 }

@@ -4479,6 +4479,8 @@ export const subscriptionRenewalReminderCollection = defineCollection({
     { name: "leaseUntil", label: "Delivery Lease", type: "number" },
     { name: "sentAt", label: "Sent Time", type: "number" },
     { name: "coolingOffDeadlineAt", label: "Cooling-Off Deadline", type: "number" },
+    { name: "manualCoolingOff", label: "Manual Cooling-Off Notice", type: "boolean" },
+    { name: "requestedBy", label: "Requesting Staff Actor", type: "text" },
   ],
 });
 

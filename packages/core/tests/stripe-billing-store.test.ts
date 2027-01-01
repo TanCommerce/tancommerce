@@ -344,6 +344,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         canScheduleCancellation: true,
         canCancelImmediately: false,
         canChangeCollection: true,
+        canRequestCoolingOffNotice: false,
         plan: "price_fixture",
       },
     ],

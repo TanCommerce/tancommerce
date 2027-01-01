@@ -7,8 +7,57 @@ import type { MailMessage } from "../src/mail.ts";
 import { subscriptionRenewalReminderCollection } from "../src/collections/index.ts";
 import {
   processDueStripeSubscriptionReminders,
+  queueManualStripeCoolingOffNotice,
   syncStripeSubscriptionReminderSchedule,
 } from "../src/stripe-subscription-reminders.ts";
+
+it("queues one private manual UK notice per upcoming renewal with stable request retries", async () => {
+  const now = 1_800_000_000_000;
+  const scope = { account: "acct_manual_cooling_off", livemode: false };
+  const input = {
+    scope,
+    subscriptionId: "sub_manualcoolingoff",
+    customerId: "cus_manualcoolingoff",
+    signupId: "0ef9274b-55d8-4c3b-809e-13faf7417047",
+    email: "shopper@example.test",
+    billingCountrySnapshot: "GB",
+    renewalAt: now / 1000 + 30 * 86_400,
+    requestId: "0ef9274b-55d8-4c3b-809e-13faf7417048",
+    requestedBy: "staff-user-1",
+    now,
+  };
+  await expect(
+    queueManualStripeCoolingOffNotice({ ...input, billingCountrySnapshot: "US" }),
+  ).resolves.toEqual({ status: "unsupported", reason: "billing_country_unverified" });
+
+  const first = await queueManualStripeCoolingOffNotice(input);
+  const retry = await queueManualStripeCoolingOffNotice(input);
+  const secondClick = await queueManualStripeCoolingOffNotice({
+    ...input,
+    requestId: "0ef9274b-55d8-4c3b-809e-13faf7417049",
+  });
+  expect(first).toMatchObject({ status: "queued", reused: false });
+  expect(retry).toMatchObject({ status: "queued", reused: true });
+  expect(secondClick).toMatchObject({ status: "queued", reused: true });
+  if (first.status !== "queued" || secondClick.status !== "queued") {
+    throw new Error("Manual UK notice did not remain queued.");
+  }
+  expect(secondClick.reminderId).toBe(first.reminderId);
+  const rows = await (
+    await getCheckoutStorage()
+  ).queryDocuments({
+    collections: [subscriptionRenewalReminderCollection.name],
+    where: [{ field: "stripeSubscriptionId", value: input.subscriptionId, scalar: true }],
+    limit: 5,
+  });
+  expect(rows.items).toHaveLength(1);
+  expect(rows.items[0]?.doc).toMatchObject({
+    status: "queued",
+    manualCoolingOff: true,
+    billingCountrySnapshot: "GB",
+    requestedBy: expect.stringMatching(/^[a-f0-9]{64}$/),
+  });
+});
 
 afterEach(() => setMailAdapter(null));
 
@@ -158,7 +207,13 @@ it("cancels due work when Stripe reports a changed period or manual collection",
   const scope = { account: "acct_reminder_recheck", livemode: false };
   const fixtures: Record<
     string,
-    { signupId: string; customer: string; collectionMethod: string; currentPeriodEnd: number }
+    {
+      signupId: string;
+      customer: string;
+      collectionMethod: string;
+      currentPeriodEnd: number;
+      cancelAtPeriodEnd?: boolean;
+    }
   > = {
     sub_staleperiod: {
       signupId: "0ef9274b-55d8-4c3b-809e-13faf7417041",
@@ -178,6 +233,13 @@ it("cancels due work when Stripe reports a changed period or manual collection",
       collectionMethod: "charge_automatically",
       currentPeriodEnd: renewalSeconds,
     },
+    sub_cancelled: {
+      signupId: "0ef9274b-55d8-4c3b-809e-13faf7417044",
+      customer: "cus_cancelled",
+      collectionMethod: "charge_automatically",
+      currentPeriodEnd: renewalSeconds,
+      cancelAtPeriodEnd: true,
+    },
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
     const path = new URL(String(request)).pathname;
@@ -194,6 +256,7 @@ it("cancels due work when Stripe reports a changed period or manual collection",
         customer: fixture.customer,
         collection_method: fixture.collectionMethod,
         status: "active",
+        cancel_at_period_end: fixture.cancelAtPeriodEnd ?? false,
         items: {
           has_more: false,
           data: [
@@ -241,7 +304,7 @@ it("cancels due work when Stripe reports a changed period or manual collection",
       manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
       now,
     }),
-  ).resolves.toMatchObject({ sent: 0, skipped: 2 });
+  ).resolves.toMatchObject({ sent: 0, skipped: 3 });
   expect(send).not.toHaveBeenCalled();
   const disabled = await (
     await getCheckoutStorage()

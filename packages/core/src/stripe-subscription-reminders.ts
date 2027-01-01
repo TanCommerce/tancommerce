@@ -114,6 +114,8 @@ const reminderDocument = z.object({
   leaseUntil: z.number().int().nonnegative().optional(),
   sentAt: z.number().int().nonnegative().optional(),
   coolingOffDeadlineAt: z.number().int().nonnegative().optional(),
+  manualCoolingOff: z.boolean().optional(),
+  requestedBy: z.union([z.string().regex(/^[a-f0-9]{64}$/), z.literal("")]).optional(),
 });
 type ReminderDocument = z.infer<typeof reminderDocument>;
 
@@ -235,6 +237,8 @@ async function writeReminder(
     "sentAt",
     "coolingOffDeadlineAt",
     "billingCountrySnapshot",
+    "manualCoolingOff",
+    "requestedBy",
   ] as const) {
     if (normalized[key] === undefined) {
       delete normalized[key];
@@ -442,6 +446,130 @@ export async function syncStripeSubscriptionReminderSchedule(input: {
   });
 }
 
+/** Queue one staff-requested notice. Each request ID is stable across transport retries. */
+export async function queueManualStripeCoolingOffNotice(input: {
+  scope: { account: string; livemode: boolean };
+  subscriptionId: string;
+  customerId: string;
+  signupId: string;
+  email: string;
+  billingCountrySnapshot?: string;
+  renewalAt: unknown;
+  requestId: string;
+  requestedBy: string;
+  now?: number;
+}) {
+  const subscriptionId = z
+    .string()
+    .regex(/^sub_[A-Za-z0-9]{1,128}$/)
+    .parse(input.subscriptionId);
+  const customerId = z
+    .string()
+    .regex(/^cus_[A-Za-z0-9]{1,128}$/)
+    .parse(input.customerId);
+  const signupId = z.uuid().parse(input.signupId);
+  const email = z.email().max(254).parse(input.email);
+  const requestId = z.uuid().parse(input.requestId);
+  const requestedBy = createHash("sha256")
+    .update(z.string().min(1).parse(input.requestedBy))
+    .digest("hex");
+  const billingCountrySnapshot = z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .safeParse(input.billingCountrySnapshot);
+  const renewal = unixSeconds.parse(input.renewalAt) * 1000;
+  const now = input.now ?? Date.now();
+  if (!billingCountrySnapshot.success || billingCountrySnapshot.data !== "GB") {
+    return { status: "unsupported" as const, reason: "billing_country_unverified" as const };
+  }
+  if (!Number.isSafeInteger(now) || renewal <= now) {
+    return { status: "unsupported" as const, reason: "renewal_not_upcoming" as const };
+  }
+  const key = accountKey(input.scope);
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify([
+        "stripe-manual-cooling-off-v1",
+        input.scope.account,
+        input.scope.livemode,
+        subscriptionId,
+        renewal,
+        requestId,
+      ]),
+    )
+    .digest("hex");
+  const reminderId = digest;
+  const idempotencyKey = `tancommerce-subscription-reminder-${digest}`;
+  const storage = await getCheckoutStorage();
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError("Manual cooling-off notices require collection locks.", "NOT_CONFIGURED");
+    }
+    await transaction.lockCollection(collection);
+    const current = await transaction.getDocument(collection, reminderId);
+    const previousRequest =
+      current && !current.deletedAt ? reminderDocument.safeParse(current.doc).data : undefined;
+    if (previousRequest) {
+      return previousRequest.status === "sent"
+        ? { status: "sent" as const, reminderId, reused: true }
+        : previousRequest.status === "queued" || previousRequest.status === "sending"
+          ? { status: "queued" as const, reminderId, reused: true }
+          : { status: "unsupported" as const, reason: "request_already_closed" as const };
+    }
+    const priorRows = await transaction.queryDocuments({
+      collections: [collection],
+      where: [
+        { field: "accountKey", value: key, scalar: true },
+        { field: "stripeSubscriptionId", value: subscriptionId, scalar: true },
+        { field: "renewalAt", value: renewal, scalar: true },
+      ],
+      limit: 400,
+    });
+    const pendingManual = priorRows.items.flatMap((item) => {
+      const parsed = reminderDocument.safeParse(item.doc);
+      return parsed.success &&
+        parsed.data.manualCoolingOff &&
+        (parsed.data.status === "queued" || parsed.data.status === "sending")
+        ? [item.id]
+        : [];
+    })[0];
+    if (pendingManual) {
+      return { status: "queued" as const, reminderId: pendingManual, reused: true };
+    }
+    const priorDeadline = priorRows.items
+      .flatMap((item) => {
+        const parsed = reminderDocument.safeParse(item.doc);
+        if (!parsed.success) {
+          return [];
+        }
+        const deadline = parsed.data.coolingOffDeadlineAt;
+        return deadline !== undefined && deadline > 0 ? [deadline] : [];
+      })
+      .sort((left, right) => left - right)[0];
+    await writeReminder(transaction, reminderId, current, {
+      published: false,
+      reminderKey: reminderId,
+      accountKey: key,
+      stripeSubscriptionId: subscriptionId,
+      stripeCustomerId: customerId,
+      signupId,
+      email,
+      billingCountrySnapshot: billingCountrySnapshot.data,
+      renewalAt: renewal,
+      dueAt: now,
+      leadDays: 1,
+      sequence: 1,
+      idempotencyKey,
+      status: "queued",
+      attempts: 0,
+      manualCoolingOff: true,
+      requestedBy,
+      ...(priorDeadline ? { coolingOffDeadlineAt: priorDeadline } : null),
+    });
+    return { status: "queued" as const, reminderId, reused: false };
+  });
+}
+
 /** Process due reminders after verifying the current Stripe renewal and invoice preview. */
 export async function processDueStripeSubscriptionReminders(input: {
   stripe: Pick<Stripe, "subscriptions" | "invoices" | "paymentMethods">;
@@ -451,6 +579,7 @@ export async function processDueStripeSubscriptionReminders(input: {
   manageSubscriptionUrl: (signupId: string) => string | Promise<string>;
   now?: number;
   limit?: number;
+  reminderId?: string;
   formatDate?: (timestamp: number) => string;
 }) {
   const now = input.now ?? Date.now();
@@ -471,6 +600,7 @@ export async function processDueStripeSubscriptionReminders(input: {
     limit: Math.min(limit * 4, 400),
   });
   const candidates = page.items
+    .filter((item) => !input.reminderId || item.id === input.reminderId)
     .flatMap((item) => {
       const parsed = reminderDocument.safeParse(item.doc);
       if (!parsed.success || parsed.data.dueAt > now || parsed.data.renewalAt <= now) {
@@ -524,6 +654,7 @@ export async function processDueStripeSubscriptionReminders(input: {
       result.skipped += 1;
       continue;
     }
+    let pendingCoolingOffDeadlineAt: number | undefined;
     try {
       const subscription = await input.stripe.subscriptions.retrieve(claim.stripeSubscriptionId);
       const item = subscription.items.data[0];
@@ -538,6 +669,9 @@ export async function processDueStripeSubscriptionReminders(input: {
         customer !== claim.stripeCustomerId ||
         subscription.collection_method !== "charge_automatically" ||
         !["active", "trialing"].includes(subscription.status) ||
+        subscription.cancel_at ||
+        subscription.cancel_at_period_end ||
+        subscription.pause_collection ||
         subscription.items.has_more ||
         subscription.items.data.length !== 1 ||
         item?.current_period_end * 1000 !== claim.renewalAt
@@ -600,7 +734,7 @@ export async function processDueStripeSubscriptionReminders(input: {
       const trialEnding =
         subscription.status === "trialing" && subscription.trial_end === claim.renewalAt / 1000;
       const coolingOffEligible = stripeCoolingOffNoticeEligible({
-        enabled: input.ukCoolingOffEnabled === true,
+        enabled: input.ukCoolingOffEnabled === true || claim.manualCoolingOff === true,
         billingCountrySnapshot: claim.billingCountrySnapshot,
         sequence: claim.sequence,
         subscriptionStartDate: subscription.start_date,
@@ -612,6 +746,11 @@ export async function processDueStripeSubscriptionReminders(input: {
         trialEnding,
         discountedPriceIncrease: Boolean(increase && increase.previousDiscount > 0),
       });
+      if (claim.manualCoolingOff && !coolingOffEligible) {
+        await finishReminder(storage, candidate.id, key, claim, { status: "skipped" });
+        result.skipped += 1;
+        continue;
+      }
       const latestClaim = reminderDocument.safeParse(
         (await storage.getDocument(collection, candidate.id))?.doc,
       );
@@ -644,6 +783,7 @@ export async function processDueStripeSubscriptionReminders(input: {
           : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}.${increaseText} Payment method: ${methodLabel}.${coolingOffText} Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
         idempotencyKey: claim.idempotencyKey,
       });
+      pendingCoolingOffDeadlineAt = coolingOffDeadlineAt;
       await finishReminder(storage, candidate.id, key, claim, {
         status: "sent",
         sentAt: deliveryAt,
@@ -655,7 +795,7 @@ export async function processDueStripeSubscriptionReminders(input: {
       await finishReminder(storage, candidate.id, key, claim, {
         status: "queued",
         nextAttemptAt: now + delay,
-        coolingOffDeadlineAt: claim.coolingOffDeadlineAt,
+        coolingOffDeadlineAt: pendingCoolingOffDeadlineAt ?? claim.coolingOffDeadlineAt,
       });
       result.retried += 1;
     }
