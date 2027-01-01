@@ -39,8 +39,10 @@ commands and limitations of the later row assessments.
 ## Selected extensions
 
 The [official listing snapshot](./extensions-current-listing.md) records
-Product Vendors 2.6.4, Subscriptions 9.5.1, Product Bundles 8.9.2,
-Product Add-Ons 8.8.1 and Min/Max Quantities 5.4.1 as candidates.
+Product Vendors 2.6.4, Subscriptions 9.6.0, Product Bundles 8.9.2,
+Product Add-Ons 8.8.2 and Min/Max Quantities 5.4.1 as candidates, observed
+2026-12-31. See the [Subscriptions 9.6.0 delta](./m10-subscriptions-9-6-0-delta.md)
+for the newly identified reminder and cooling-off notice requirements.
 Each has its own licensed artifact, inventory and independent approval gate.
 The listing is not an approved source artifact. Extension parity remains
 separate from the core claim.
