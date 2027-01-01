@@ -2648,7 +2648,7 @@
         "m13-customer-orders-report.md",
         "m13-stock-report.md"
       ],
-      "remainingGaps": "Report families have bounded local evidence. Verify cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Report families have bounded local evidence. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate; verify hosted checks, cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
