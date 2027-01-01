@@ -24,6 +24,11 @@ With authorized Stripe test credentials in `packages/starter/.env`, a prepared C
 TANCOMMERCE_STRIPE_REFUND_CASE=partial TANCOMMERCE_STRIPE_VERIFY_SELLER_RECOVERY=1 node packages/starter/scripts/stripe-marketplace-acceptance-local.mts
 ```
 
-Complete the printed local hosted Checkout with Stripe's test card. This creates persistent test-mode payment, transfer, refund and reversal records. The runner refuses live keys, verifies recipient and transfer identities, uses a stable idempotency key for reversal submission, and restores temporary recipient metadata. Run only with authorization for those sandbox writes. The recovery flag requires the partial-refund case.
+Complete the printed local hosted Checkout with Stripe's test card. This creates persistent test-mode payment, transfer, refund and reversal records. The runner refuses live keys, verifies recipient and transfer identities, uses a stable idempotency key for reversal submission, and restores temporary recipient metadata. Run only with authorization for those sandbox writes. The original verified invocation used a partial refund. The runner now supports recovery for both partial and full refunds and requires each positive seller allocation to be observed and recorded before the batch is reported complete. That code path has local test coverage, while a full-refund two-seller provider run remains unverified.
+
+The batch implementation and failure-case tests are in
+[`stripe-seller-recovery-batch.mts`](../../packages/starter/scripts/stripe-seller-recovery-batch.mts)
+and
+[`stripe-seller-recovery-batch.test.ts`](../../packages/starter/tests/stripe-seller-recovery-batch.test.ts).
 
 See the [recovery contract](./m09-stripe-manual-seller-recovery.md) and Stripe's [transfer reversal API](https://docs.stripe.com/api/transfer_reversals/create).

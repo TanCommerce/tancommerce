@@ -30,6 +30,7 @@ import { verifyStripeRecipientOnboardingEvidence } from "../../core/src/payment-
 import { addToCart, cmsCheckoutRequest } from "../src/checkout-host.ts";
 import { createStorefrontCms } from "../src/checkout-server.ts";
 import { createSandboxSellerRecovery } from "./stripe-sandbox-recovery.mts";
+import { recordSandboxSellerRecoveryBatch } from "./stripe-seller-recovery-batch.mts";
 
 const envPath = new URL("../.env", import.meta.url);
 type CmsPayload = {
@@ -79,9 +80,6 @@ const refundCase = process.env.TANCOMMERCE_STRIPE_REFUND_CASE ?? "full";
 const recoveryEnabled = process.env.TANCOMMERCE_STRIPE_VERIFY_SELLER_RECOVERY === "1";
 if (refundCase !== "full" && refundCase !== "partial") {
   throw new Error("TANCOMMERCE_STRIPE_REFUND_CASE must be full or partial.");
-}
-if (recoveryEnabled && refundCase !== "partial") {
-  throw new Error("Sandbox seller recovery requires the partial refund case.");
 }
 const secretKey = readEnvValue("STRIPE_SECRET_KEY");
 if (!/^sk_test_[A-Za-z0-9]+$/.test(secretKey)) {
@@ -868,81 +866,94 @@ try {
     if (observedMovements.status !== "processed") {
       throw new Error("Sandbox seller movements could not be reconciled.");
     }
-    const allocation = refundStatus.sellerRecovery.find(
-      (entry) => entry.sellerId === sellers[0].id,
+    const batch = await recordSandboxSellerRecoveryBatch(
+      refundStatus.sellerRecovery,
+      async (allocation) => {
+        const seller = sellers.find((candidate) => candidate.id === allocation.sellerId);
+        const movement = observedMovements.sellers.find(
+          (entry) => entry.sellerId === allocation.sellerId,
+        );
+        const recipient = recipientIds.get(allocation.sellerId);
+        if (
+          !seller ||
+          !movement ||
+          movement.status !== "observed" ||
+          !recipient ||
+          !intent.transfer_group ||
+          allocation.recovery > 4500
+        ) {
+          throw new Error("Sandbox seller recovery evidence is incomplete.");
+        }
+        const proof = await createSandboxSellerRecovery({
+          secretKey,
+          account: scope.account,
+          recipient,
+          transfer: movement.transferId,
+          charge,
+          refund: refundResult.refundId,
+          order: orderId,
+          request: refundRequestId,
+          seller: allocation.sellerId,
+          group: intent.transfer_group,
+          amount: allocation.recovery,
+          transferAmount: 4500,
+          currency: "USD",
+        });
+        const authorize = (input: {
+          orderId: string;
+          requestId: string;
+          sellerId: string;
+          refundId: string;
+          reversalId: string;
+          amount: number;
+          currency: string;
+        }) =>
+          input.orderId === orderId &&
+          input.requestId === refundRequestId &&
+          input.sellerId === allocation.sellerId &&
+          input.refundId === refundResult.refundId &&
+          input.reversalId === proof.reversalId &&
+          input.amount === allocation.recovery &&
+          input.currency === "USD" &&
+          proof.binding.length === 64
+            ? refundActor
+            : null;
+        const args = {
+          orderId,
+          requestId: refundRequestId,
+          sellerId: allocation.sellerId,
+          reversalId: proof.reversalId,
+          scope,
+          authorize,
+        };
+        const recorded = await recordStripeMarketplaceSellerRecovery(args);
+        const duplicate = await recordStripeMarketplaceSellerRecovery(args);
+        if (
+          recorded.status !== "recorded" ||
+          recorded.duplicate ||
+          duplicate.status !== "recorded" ||
+          !duplicate.duplicate
+        ) {
+          throw new Error("Stripe sandbox seller recovery was not recorded idempotently.");
+        }
+        return { status: "recorded", duplicate: duplicate.duplicate } as const;
+      },
     );
-    const movement = observedMovements.sellers.find((entry) => entry.sellerId === sellers[0].id);
-    const recipient = recipientIds.get(sellers[0].id);
-    if (
-      !allocation ||
-      allocation.recovery !== 4500 ||
-      !movement ||
-      movement.status !== "observed" ||
-      !recipient ||
-      !intent.transfer_group
-    ) {
-      throw new Error("Sandbox seller recovery evidence is incomplete.");
-    }
-    const proof = await createSandboxSellerRecovery({
-      secretKey,
-      account: scope.account,
-      recipient,
-      transfer: movement.transferId,
-      charge,
-      refund: refundResult.refundId,
-      order: orderId,
-      request: refundRequestId,
-      seller: sellers[0].id,
-      group: intent.transfer_group,
-      amount: allocation.recovery,
-      transferAmount: 4500,
-      currency: "USD",
-    });
-    const authorize = (input: {
-      orderId: string;
-      requestId: string;
-      sellerId: string;
-      refundId: string;
-      reversalId: string;
-      amount: number;
-      currency: string;
-    }) =>
-      input.orderId === orderId &&
-      input.requestId === refundRequestId &&
-      input.sellerId === sellers[0].id &&
-      input.refundId === refundResult.refundId &&
-      input.reversalId === proof.reversalId &&
-      input.amount === allocation.recovery &&
-      input.currency === "USD" &&
-      proof.binding.length === 64
-        ? refundActor
-        : null;
-    const args = {
-      orderId,
-      requestId: refundRequestId,
-      sellerId: sellers[0].id,
-      reversalId: proof.reversalId,
-      scope,
-      authorize,
-    };
-    const recorded = await recordStripeMarketplaceSellerRecovery(args);
-    const duplicate = await recordStripeMarketplaceSellerRecovery(args);
     const finalStatus = await readMarketplaceRefundStatus({
       orderId,
       requestId: refundRequestId,
       authorize: async () => true,
     });
     if (
-      recorded.status !== "recorded" ||
-      recorded.duplicate ||
-      duplicate.status !== "recorded" ||
-      !duplicate.duplicate ||
+      batch.sellerCount !== expectedRecoveryCount ||
+      batch.amount !== expectedRecoveryCount * 4500 ||
+      batch.duplicateCount !== expectedRecoveryCount ||
       finalStatus.sellerRecoveryStatus !== "recorded"
     ) {
       throw new Error("Stripe sandbox seller recovery was not recorded idempotently.");
     }
     process.stdout.write(
-      "stripe_seller_recovery=recorded,amount=4500,currency=USD,duplicate=verified\n",
+      `stripe_seller_recovery=recorded,sellers=${batch.sellerCount},amount=${batch.amount},currency=USD,duplicates=${batch.duplicateCount}\n`,
     );
   }
 

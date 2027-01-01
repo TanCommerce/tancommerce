@@ -1,5 +1,5 @@
 import { commitDocument, getStorage } from "@tanstack/cms-core/server";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
@@ -263,6 +263,57 @@ it("previews, imports, skips duplicate SKUs by default, and updates a matching s
   products = (await storage.queryDocuments({ collections: ["product"], publishedOnly: false }))
     .items;
   expect(products.find((row) => row.id === product?.id)?.doc.mpn).toBe("");
+});
+
+it("rejects filesystem and stream paths in Images without writes or outbound fetches", async () => {
+  const unsafeImageValues = [
+    "/api/media/../secret",
+    "/api/media/%2e%2e%2fsecret",
+    "/etc/passwd",
+    String.raw`C:\private\catalog.csv`,
+    "//server/share/catalog.csv",
+    "file:///etc/passwd",
+    "phar:///outside/catalog.csv",
+    "https://images.example.test/product.jpg",
+    "null\0byte",
+  ];
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+  try {
+    for (const [index, image] of unsafeImageValues.entries()) {
+      const response = await op("tancommerceImportProductsCsv", {
+        token: staff,
+        method: "POST",
+        input: {
+          csv:
+            "Type,SKU,Name,Published,Regular price,TanCommerce currency,Images\n" +
+            `simple,UNSAFE-IMAGE-${index},Unsafe image ${index},1,10.00,USD,${image}\n`,
+        },
+      });
+      expect(response.status, await response.clone().text()).toBe(200);
+      expect(await response.json()).toMatchObject({
+        result: {
+          status: "invalid",
+          imported: 0,
+          updated: 0,
+          errors: [expect.objectContaining({ row: 2, field: "Images" })],
+        },
+      });
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    const products = await (
+      await getStorage()
+    ).queryDocuments({ collections: ["product"], publishedOnly: false });
+    expect(
+      products.items.some(
+        (product) =>
+          typeof product.doc.title === "string" && product.doc.title.startsWith("Unsafe image "),
+      ),
+    ).toBe(false);
+  } finally {
+    fetchSpy.mockRestore();
+  }
 });
 
 it("rejects unsupported or unconfigured rows before writing any product", async () => {

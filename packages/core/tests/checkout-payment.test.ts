@@ -674,6 +674,46 @@ it("stores a scoped Stripe payment identity before initiating and attaches the r
   }
 }, 20_000);
 
+it("does not start a provider session when checkout identity persistence fails", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const stripe = stripeFixture();
+  const storage = await getStorage();
+  const transaction = storage.transaction.bind(storage);
+  let failedPersistence = false;
+
+  storage.transaction = (run) =>
+    transaction(async (tx) => {
+      const put = tx.putDocument.bind(tx);
+      tx.putDocument = async (record, index) => {
+        if (
+          record.collection === "checkout_attempt" &&
+          record.id === checkout.id &&
+          record.doc.stripeAccountId === "acct_fixture"
+        ) {
+          failedPersistence = true;
+          throw new Error("Injected checkout identity persistence failure");
+        }
+        return put(record, index);
+      };
+      return run(tx);
+    });
+
+  try {
+    expect((await start(owner, checkout.id)).status).toBe(500);
+  } finally {
+    storage.transaction = transaction;
+  }
+
+  expect(failedPersistence).toBe(true);
+  expect(stripe.creates).toHaveLength(0);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  expect(attempt?.doc.stripeAccountId).toBe("");
+
+  expect((await start(owner, checkout.id)).status).toBe(200);
+  expect(stripe.creates).toHaveLength(1);
+}, 20_000);
+
 it("backfills a legacy Stripe session without creating a second session", async () => {
   await setItem(owner, "sand", 1);
   const checkout = await confirmShopper(owner);

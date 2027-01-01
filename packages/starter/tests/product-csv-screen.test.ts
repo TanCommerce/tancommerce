@@ -78,19 +78,27 @@ it("downloads the supported CSV and displays skipped products and omitted fields
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  const fetchMock = vi.fn().mockResolvedValue(
-    response({
-      csv: "ID,Type,SKU,Name\n,simple,MUG-1,Mug\n",
-      count: 1,
-      unsupported: [
-        { productId: "shirt", title: "Shirt", productType: "variable", reason: "No attributes." },
-      ],
-      omissions: [
-        { productId: "mug", title: "Mug", field: "Images", reason: "Host media adapter." },
-      ],
-      limitations: ["Product import matches existing products by SKU."],
-    }),
-  );
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
+    const path = new URL(String(input), "https://store.example.test").pathname;
+    return path.endsWith("/ops/list")
+      ? response({ items: [], total: 0 })
+      : response({
+          csv: "ID,Type,SKU,Name\n,simple,MUG-1,Mug\n",
+          count: 1,
+          unsupported: [
+            {
+              productId: "shirt",
+              title: "Shirt",
+              productType: "variable",
+              reason: "No attributes.",
+            },
+          ],
+          omissions: [
+            { productId: "mug", title: "Mug", field: "Images", reason: "Host media adapter." },
+          ],
+          limitations: ["Product import matches existing products by SKU."],
+        });
+  });
   vi.stubGlobal("fetch", fetchMock);
   await renderProductCsv();
 
@@ -103,10 +111,15 @@ it("downloads the supported CSV and displays skipped products and omitted fields
   expect(screen.getByText(/Shirt \(variable\): No attributes\./)).toBeTruthy();
   expect(screen.getByText(/Mug, Images: Host media adapter\./)).toBeTruthy();
   expect(screen.getByText("Product import matches existing products by SKU.")).toBeTruthy();
-  const request = new URL(String(fetchMock.mock.calls[0]?.[0]));
+  const exportCall = fetchMock.mock.calls.find(([input]) =>
+    new URL(String(input), "https://store.example.test").pathname.endsWith(
+      "/tancommerceExportProductsCsv",
+    ),
+  );
+  const request = new URL(String(exportCall?.[0]), "https://store.example.test");
   expect(request.pathname).toBe("/api/cms/v1/ops/tancommerceExportProductsCsv");
   expect(request.searchParams.get("input")).toBe("{}");
-  expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ cache: "no-store" });
+  expect(exportCall?.[1]).toMatchObject({ cache: "no-store" });
   expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
   expect(click).toHaveBeenCalled();
 
@@ -138,9 +151,13 @@ it("previews the selected file and imports the exact previewed bytes", async () 
       warnings: [{ row: 2, field: "Upsells", message: "Skipped missing SKU." }],
     },
   ];
+  let operationCalls = 0;
   const fetchMock = vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
     requests.push({ url: new URL(String(input)), options });
-    const result = results[requests.length - 1];
+    if (new URL(String(input)).pathname.endsWith("/ops/list")) {
+      return response({ items: [], total: 0 });
+    }
+    const result = results[operationCalls++];
     return { ok: true, json: async () => ({ result }) };
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -170,7 +187,9 @@ it("previews the selected file and imports the exact previewed bytes", async () 
   expect(screen.getByLabelText("Product CSV import warnings").textContent).toContain(
     "Row 2, Upsells: Skipped missing SKU.",
   );
-  const previewRequest = requests[0];
+  const previewRequest = requests.find(({ url }) =>
+    url.pathname.endsWith("/tancommercePreviewProductsCsvImport"),
+  );
   expect(previewRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommercePreviewProductsCsvImport");
   expect(previewRequest?.options).toMatchObject({ method: "POST", cache: "no-store" });
   expect(JSON.parse(String(previewRequest?.options?.body))).toMatchObject({
@@ -187,7 +206,9 @@ it("previews the selected file and imports the exact previewed bytes", async () 
   expect(screen.getByLabelText("Product CSV import warnings").textContent).toContain(
     "Skipped missing SKU.",
   );
-  const importRequest = requests[1];
+  const importRequest = requests.find(({ url }) =>
+    url.pathname.endsWith("/tancommerceImportProductsCsv"),
+  );
   expect(importRequest?.url.pathname).toBe("/api/cms/v1/ops/tancommerceImportProductsCsv");
   expect(JSON.parse(String(importRequest?.options?.body))).toMatchObject({
     csv: "SKU,Name,Published,Regular price,TanCommerce currency\nMUG-1,Mug,1,1.00,USD",

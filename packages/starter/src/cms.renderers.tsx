@@ -1,5 +1,6 @@
 import { listDocumentSummaries } from "@tanstack/cms-api/start";
 import { defineRenderers } from "@tanstack/cms-ui-react";
+import { z } from "zod";
 import { createTaxClassInput } from "tancommerce/admin";
 import type { TaxClassOptionLoader } from "tancommerce/admin";
 import { PrivateDownloadFilesInput } from "./private-download-files-input.tsx";
@@ -7,7 +8,7 @@ import { ProductAddOnFieldsInput } from "./product-add-on-fields-input.tsx";
 import { ProductBundleComponentsInput } from "./product-bundle-components-input.tsx";
 import type { BundleCatalogOptions } from "./product-bundle-components-input.tsx";
 import type { FieldInputProps } from "@tanstack/cms-core";
-import { loadCartProducts } from "./cart-products.functions.ts";
+import { checkoutCommand } from "./checkout-client.ts";
 
 export const queryTaxClassOptions: TaxClassOptionLoader = async ({ limit, offset, search }) => {
   const result = await listDocumentSummaries({
@@ -49,9 +50,15 @@ export const bundleCatalogOptions: BundleCatalogOptions = {
       )
       .map(({ id, title }) => ({ id, title }));
   },
-  async variants(productId) {
-    const products = await loadCartProducts({ data: { ids: [productId] } });
-    return products.find(({ id }) => id === productId)?.variants ?? [];
+  async variants(productId, search) {
+    const result = await checkoutCommand(
+      "tancommerceSearchProductVariations",
+      { productId, ...(search ? { search } : null) },
+      z.object({
+        items: z.array(z.object({ id: z.string(), sku: z.string(), title: z.string() })),
+      }),
+    );
+    return result.items;
   },
 };
 

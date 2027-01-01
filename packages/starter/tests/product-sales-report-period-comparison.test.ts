@@ -25,6 +25,35 @@ const response = (result: unknown, status = 200) =>
   });
 
 describe("loadProductSalesReport period comparisons", () => {
+  it("never turns report URL values into a CMS operation or endpoint", async () => {
+    const request = new Request("https://store.example.test/admin/product-sales-report");
+    const reportRequester = vi
+      .fn()
+      .mockResolvedValue(response(makeReport("2026-12-20", "2026-12-20")));
+    const search = Object.assign(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        groupBy: "variant" as const,
+        sortBy: "itemsSold" as const,
+      },
+      {
+        report: "../wp/v2/settings?_method=POST&title=x",
+        endpoint: "/wc-analytics/../../wp/v2/settings",
+      },
+    );
+
+    await loadProductSalesReport(request, search, reportRequester);
+
+    expect(reportRequester).toHaveBeenCalledTimes(1);
+    expect(reportRequester).toHaveBeenCalledWith(
+      request,
+      expect.objectContaining({ startDate: "2026-12-20", endDate: "2026-12-20" }),
+    );
+    expect(reportRequester.mock.calls[0]?.[1]).not.toHaveProperty("report");
+    expect(reportRequester.mock.calls[0]?.[1]).not.toHaveProperty("endpoint");
+  });
+
   it("passes the selected page size and page offset to the report request", async () => {
     const request = new Request("https://store.example.test/admin/product-sales-report");
     const current = makeReport("2026-12-20", "2026-12-20");

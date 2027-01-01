@@ -71,6 +71,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceGetCatalogIntegrity",
     "tancommercePreviewOrphanVariantUnpublish",
     "tancommerceUnpublishOrphanVariants",
+    "tancommerceSearchProductVariations",
     "tancommerceGetTaxSettings",
     "tancommerceSaveTaxSettings",
     "tancommerceExportVariableProductsCsv",
@@ -79,6 +80,7 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceImportProductsCsv",
     "tancommerceUpdateProductMpnCsv",
     "tancommerceUpdateVariationCsv",
+    "tancommerceBulkEditProductTaxonomies",
     "tancommerceImportVariableCatalog",
   ]);
 });

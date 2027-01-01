@@ -45,6 +45,13 @@ That report records one seller transfer reversal after a partial refund. It
 does not establish bank payout, automatic production scheduling, or released
 artifact behavior.
 
+The local Stripe acceptance runner now iterates every positive seller recovery
+allocation, verifies idempotent recording for each, and supports the full-refund
+two-seller case. Local tests cover batch completion, duplicate seller rejection,
+and a later allocation failure. This is implementation evidence only. The
+provider-backed result above remains the one-seller partial-refund run until a
+new authorized full-refund sandbox run records both reversals.
+
 Package installability, source tests, and build results do not close these
 provider-backed acceptance gates.
 

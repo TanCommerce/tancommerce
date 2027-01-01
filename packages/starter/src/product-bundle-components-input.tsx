@@ -16,7 +16,10 @@ function number(value: JsonValue | undefined) {
 
 export type BundleCatalogOptions = {
   search: (query: string) => Promise<Array<{ id: string; title: string }>>;
-  variants: (productId: string) => Promise<Array<{ id: string; sku: string }>>;
+  variants: (
+    productId: string,
+    query?: string,
+  ) => Promise<Array<{ id: string; sku: string; title?: string }>>;
 };
 
 function BundleCatalogPicker({
@@ -34,7 +37,9 @@ function BundleCatalogPicker({
 }) {
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
-  const [variants, setVariants] = useState<Array<{ id: string; sku: string }>>([]);
+  const [variants, setVariants] = useState<Array<{ id: string; sku: string; title?: string }>>([]);
+  const [variantQuery, setVariantQuery] = useState("");
+  const [variantsLoaded, setVariantsLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function search() {
@@ -50,19 +55,28 @@ function BundleCatalogPicker({
       setBusy(false);
     }
   }
-  async function loadVariants() {
+  async function loadVariants(query?: string) {
     setBusy(true);
     setMessage("");
     try {
-      const results = await catalog.variants(productId);
+      const results = await catalog.variants(productId, query);
       setVariants(results);
-      setMessage(results.length ? "Select allowed variants." : "No public variants available.");
+      setVariantsLoaded(true);
+      setMessage(results.length ? "Select allowed variants." : "No matching public variants.");
     } catch {
       setMessage("Variants are unavailable.");
     } finally {
       setBusy(false);
     }
   }
+  const normalizedVariantQuery = variantQuery.trim().toLocaleLowerCase();
+  const matchingVariants = variants.filter(
+    ({ id, sku, title }) =>
+      !normalizedVariantQuery ||
+      id.toLocaleLowerCase().includes(normalizedVariantQuery) ||
+      sku.toLocaleLowerCase().includes(normalizedVariantQuery) ||
+      title?.toLocaleLowerCase().includes(normalizedVariantQuery) === true,
+  );
   return (
     <div className="grid gap-2">
       <label className="grid gap-1">
@@ -91,7 +105,26 @@ function BundleCatalogPicker({
           Load variants
         </button>
       ) : null}
-      {variants.map((variant) => (
+      {productId ? (
+        <>
+          <label className="grid gap-1">
+            Search variants by title, SKU, or option value
+            <input
+              className={inputClass}
+              value={variantQuery}
+              onChange={(event) => setVariantQuery(event.currentTarget.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !variantQuery.trim()}
+            onClick={() => void loadVariants(variantQuery.trim())}
+          >
+            Search matching variants
+          </button>
+        </>
+      ) : null}
+      {matchingVariants.map((variant) => (
         <label key={variant.id}>
           <input
             type="checkbox"
@@ -104,9 +137,12 @@ function BundleCatalogPicker({
               )
             }
           />
-          {variant.sku || variant.id} ({variant.id})
+          {variant.title || variant.sku || variant.id} ({variant.sku || variant.id})
         </label>
       ))}
+      {variantsLoaded && matchingVariants.length === 0 ? (
+        <p role="status">No matching variants. Try another search or load variants again.</p>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
     </div>
   );
