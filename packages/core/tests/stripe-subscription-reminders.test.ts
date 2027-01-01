@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
   parseStripeSubscriptionReminderPolicy,
+  stripeCoolingOffNoticeEligible,
   stripeSubscriptionReminderGroup,
   stripeSubscriptionReminderSchedule,
 } from "../src/stripe-subscription-reminders.ts";
@@ -73,4 +74,37 @@ it("normalizes host reminder settings and rejects duplicate or reversed windows"
   expect(() => parseStripeSubscriptionReminderPolicy({ monthly_or_shorter: [14, 3] })).toThrow();
   expect(() => parseStripeSubscriptionReminderPolicy({ yearly: [7, 7] })).toThrow();
   expect(() => parseStripeSubscriptionReminderPolicy({ yearly: [3, 14] })).toThrow();
+});
+
+it("gates UK notice eligibility on every provider and subscription fact", () => {
+  const base = {
+    enabled: true,
+    billingCountrySnapshot: "GB",
+    sequence: 1 as const,
+    subscriptionStartDate: Date.UTC(2027, 0, 1) / 1000,
+    paymentMethodType: "card",
+    recurring: { interval: "month", intervalCount: 1 },
+    trialEnding: false,
+    discountedPriceIncrease: false,
+  };
+  expect(stripeCoolingOffNoticeEligible(base)).toBe(false);
+  expect(
+    stripeCoolingOffNoticeEligible({
+      ...base,
+      recurring: { interval: "year", intervalCount: 1 },
+    }),
+  ).toBe(true);
+  expect(stripeCoolingOffNoticeEligible({ ...base, trialEnding: true })).toBe(true);
+  expect(stripeCoolingOffNoticeEligible({ ...base, discountedPriceIncrease: true })).toBe(true);
+
+  for (const excluded of [
+    { enabled: false },
+    { billingCountrySnapshot: "US" },
+    { sequence: 2 as const },
+    { subscriptionStartDate: Date.UTC(2026, 11, 31) / 1000 },
+    { subscriptionStartDate: "unknown" },
+    { paymentMethodType: "sepa_debit" },
+  ]) {
+    expect(stripeCoolingOffNoticeEligible({ ...base, ...excluded })).toBe(false);
+  }
 });

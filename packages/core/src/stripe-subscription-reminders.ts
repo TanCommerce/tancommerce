@@ -30,6 +30,37 @@ export type StripeSubscriptionReminderPolicy = Partial<
   Record<StripeSubscriptionReminderGroup, number | Array<number>>
 >;
 
+export function stripeCoolingOffNoticeEligible(input: {
+  enabled: boolean;
+  billingCountrySnapshot?: string;
+  sequence: 1 | 2;
+  subscriptionStartDate: unknown;
+  paymentMethodType: string;
+  recurring: { interval: unknown; intervalCount: unknown };
+  trialEnding: boolean;
+  discountedPriceIncrease: boolean;
+}) {
+  const startDate = unixSeconds.safeParse(input.subscriptionStartDate);
+  const interval = recurringInterval.safeParse(input.recurring.interval);
+  const intervalCountResult = intervalCount.safeParse(input.recurring.intervalCount);
+  const annualRenewal =
+    interval.success &&
+    intervalCountResult.success &&
+    ((interval.data === "year" && intervalCountResult.data >= 1) ||
+      (interval.data === "week" && intervalCountResult.data >= 52) ||
+      (interval.data === "day" && intervalCountResult.data >= 365) ||
+      (interval.data === "month" && intervalCountResult.data >= 12));
+  return (
+    input.enabled &&
+    input.billingCountrySnapshot === "GB" &&
+    input.sequence === 1 &&
+    startDate.success &&
+    startDate.data >= Date.UTC(2027, 0, 1) / 1000 &&
+    input.paymentMethodType === "card" &&
+    (annualRenewal || input.trialEnding || input.discountedPriceIncrease)
+  );
+}
+
 export function parseStripeSubscriptionReminderPolicy(
   input: unknown,
 ): StripeSubscriptionReminderPolicy {
@@ -568,21 +599,19 @@ export async function processDueStripeSubscriptionReminders(input: {
         : "";
       const trialEnding =
         subscription.status === "trialing" && subscription.trial_end === claim.renewalAt / 1000;
-      const annualRenewal =
-        item.price?.recurring?.interval === "year" ||
-        (item.price?.recurring?.interval === "week" &&
-          (item.price.recurring.interval_count ?? 0) >= 52) ||
-        (item.price?.recurring?.interval === "day" &&
-          (item.price.recurring.interval_count ?? 0) >= 365) ||
-        (item.price?.recurring?.interval === "month" &&
-          (item.price.recurring.interval_count ?? 0) >= 12);
-      const coolingOffEligible =
-        input.ukCoolingOffEnabled === true &&
-        claim.billingCountrySnapshot === "GB" &&
-        claim.sequence === 1 &&
-        subscription.start_date >= Date.UTC(2027, 0, 1) / 1000 &&
-        Boolean(method.card) &&
-        (annualRenewal || trialEnding || Boolean(increase && increase.previousDiscount > 0));
+      const coolingOffEligible = stripeCoolingOffNoticeEligible({
+        enabled: input.ukCoolingOffEnabled === true,
+        billingCountrySnapshot: claim.billingCountrySnapshot,
+        sequence: claim.sequence,
+        subscriptionStartDate: subscription.start_date,
+        paymentMethodType: method.type,
+        recurring: {
+          interval: item.price?.recurring?.interval,
+          intervalCount: item.price?.recurring?.interval_count,
+        },
+        trialEnding,
+        discountedPriceIncrease: Boolean(increase && increase.previousDiscount > 0),
+      });
       const latestClaim = reminderDocument.safeParse(
         (await storage.getDocument(collection, candidate.id))?.doc,
       );
