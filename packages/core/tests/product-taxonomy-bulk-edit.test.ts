@@ -168,3 +168,68 @@ it("rejects stale previews, unauthorized users, duplicate IDs and unpublished ad
   expect(stale.status).not.toBe(200);
   expect((await store.getDocument("product", "bulk-stale-product"))?.doc.categories).toEqual([]);
 });
+
+it("fails closed for read-only and non-atomic host storage before changing products", async () => {
+  const store = await getStorage();
+  await commitDocument("product_category", "bulk-storage-category", {
+    name: "Storage check",
+    slug: "storage-check",
+    published: true,
+  });
+  await commitDocument("product", "bulk-storage-product", {
+    title: "Storage check product",
+    productType: "simple",
+    categories: [],
+    published: true,
+  });
+  const transactionMode = Object.getOwnPropertyDescriptor(store, "transactionMode");
+  const readOnly = Object.getOwnPropertyDescriptor(store, "readOnly");
+  try {
+    for (const mode of ["batch", "composite"] as const) {
+      Object.defineProperty(store, "transactionMode", {
+        configurable: true,
+        value: mode,
+      });
+      const response = await op("tancommerceBulkEditProductTaxonomies", {
+        token: staff,
+        method: "POST",
+        input: {
+          productIds: ["bulk-storage-product"],
+          categories: { add: ["bulk-storage-category"], remove: [] },
+          brands: { add: [], remove: [] },
+          applyToken: "b".repeat(64),
+        },
+      });
+      expect(response.status).not.toBe(200);
+      expect((await store.getDocument("product", "bulk-storage-product"))?.doc.categories).toEqual(
+        [],
+      );
+    }
+    Object.defineProperty(store, "readOnly", { configurable: true, value: true });
+    const response = await op("tancommerceBulkEditProductTaxonomies", {
+      token: staff,
+      method: "POST",
+      input: {
+        productIds: ["bulk-storage-product"],
+        categories: { add: ["bulk-storage-category"], remove: [] },
+        brands: { add: [], remove: [] },
+        applyToken: "c".repeat(64),
+      },
+    });
+    expect(response.status).not.toBe(200);
+    expect((await store.getDocument("product", "bulk-storage-product"))?.doc.categories).toEqual(
+      [],
+    );
+  } finally {
+    if (transactionMode) {
+      Object.defineProperty(store, "transactionMode", transactionMode);
+    } else {
+      Reflect.deleteProperty(store, "transactionMode");
+    }
+    if (readOnly) {
+      Object.defineProperty(store, "readOnly", readOnly);
+    } else {
+      Reflect.deleteProperty(store, "readOnly");
+    }
+  }
+});

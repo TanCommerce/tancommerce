@@ -19,7 +19,7 @@ TanCommerce now also provides the `tancommerceBulkEditProductTaxonomies` operati
 
 - `packages/core/tests/product-csv-import.test.ts` verifies the 5,000-row limit and rejects oversized input.
 - `packages/core/tests/product-csv-ops.test.ts` verifies SKU-only update matching and that an invalid later row prevents earlier valid rows and newly resolved categories from being written.
-- `packages/core/tests/product-taxonomy-bulk-edit.test.ts` verifies preview/apply, mixed assignment preservation, draft-state preservation, stale-preview rejection, missing and duplicate product rejection, unpublished-term rejection, and unauthorized access. `packages/starter/tests/admin-product-taxonomy-bulk-edit.test.tsx` verifies native CMS list paging, selection retention across pages, and preview confirmation before apply.
+- `packages/core/tests/product-taxonomy-bulk-edit.test.ts` verifies preview/apply, mixed assignment preservation, draft-state preservation, stale-preview rejection, missing and duplicate product rejection, unpublished-term rejection, unauthorized access, and rejection of read-only, batch, and composite storage before writes. `packages/starter/tests/admin-product-taxonomy-bulk-edit.test.tsx` verifies native CMS list paging, selection retention across pages, and preview confirmation before apply.
 - `docs/woocommerce-parity/m02-product-csv-import.md` records the starter preview flow, permissions, supported fields, and transaction contract.
 - The CMS UI's pinned `ui-react/README.md` describes content-list bulk lifecycle actions. `ui-react/src/components/content-list.tsx` applies collection-scoped authorization to those actions.
 
