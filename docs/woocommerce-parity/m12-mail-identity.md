@@ -6,10 +6,12 @@ describe sender identity, per-email enablement and presentation. References chec
 
 CMS staff can save a sender name, sender address and reply address. Empty values
 leave host defaults in place. Staff can independently enable or disable the
-existing customer payment-confirmation, order-completed, customer-note and
-recorded-refund notices. All are enabled by default, including for legacy identity records
-without notification settings. A disabled notice is skipped when its order
-event occurs and is not sent later merely because the event is re-enabled.
+existing customer payment-confirmation, order-completed, customer-note,
+recorded-refund and customer-backorder notices. All are enabled by default,
+including for legacy identity records without notification settings. A disabled
+notice is skipped when its order event occurs and is not sent later merely
+because the event is re-enabled. Disabling a queued backorder notice records a
+terminal disabled outcome so later re-enabling does not send that old notice.
 Disabling customer-note email still lets authorized staff save the note for the
 shopper's order history, including when no mail adapter is configured.
 
@@ -17,15 +19,17 @@ The starter wraps its injected mail adapter with `withStoreMailIdentity`. Other
 hosts must opt in to the same wrapper before calling `setMailAdapter`. The
 settings screen reports whether the wrapper is active. Explicit per-message
 sender and reply fields take precedence. Staff may set a subject and append
-plain-text content for each of the four supported events. `{order_number}` is
+plain-text content for each of the five supported events. `{order_number}` is
 the only accepted template placeholder. Content is escaped when appended to an
 HTML message. Empty subject and content retain the generated defaults.
 
 The host owns provider credentials, domain authorization and delivery.
 Configuration and sender preview do not send email. Event switches and editable
-subjects/additional content currently cover only the four customer notices
-named above. Template delivery for each of the four event types has focused
-tests. Confirmation and refund tests also cover HTML escaping.
+subjects/additional content currently cover only the five customer notices
+named above. Template delivery for each of the five event types has focused
+tests. Confirmation and refund tests also cover HTML escaping. A disabled
+backorder notice becomes terminal and remains unsent after settings are enabled
+again.
 The host check verifies the settings HTTP
 round-trip using the built core package and a recording adapter. WooCommerce's
 remaining order, account, refund and review-request notifications, visual email

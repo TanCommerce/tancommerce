@@ -34,14 +34,16 @@ The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-se
 
 The [marketplace provider verification refresh](./docs/woocommerce-parity/m09-marketplace-provider-verification-2027-01-01.md) records current package verification, provider account observations, and the remaining provider acceptance gates. Public package installation succeeds, while importing core still requires the unpublished `@tanstack/cms-core@0.1.0` peer.
 
-M12 email settings now support staff-managed subjects and appended plain-text
-content for payment confirmation, completion, customer notes and recorded
-refunds. `{order_number}` is the only placeholder. Focused tests cover all four
-delivery paths, and a built-core CMS HTTP host check covers settings persistence.
+M12 email settings support staff-managed subjects and appended plain-text
+content for payment confirmation, completion, customer notes, recorded refunds
+and customer backorders. `{order_number}` is the only placeholder. Focused tests
+cover all five delivery paths, including a durable disabled outcome for queued
+backorder notices. A built-core CMS HTTP host check covers settings persistence.
 These checks do not verify external mail delivery, the rest of WooCommerce's
-email inventory, visual preview or released artifacts. The four commits are
-pushed on `codex/subscription-reminders-20261231` and remain unmerged. See the
-[M12 email evidence](./docs/woocommerce-parity/m12-mail-identity.md).
+email inventory, visual preview or released artifacts. The changes are pushed
+on `codex/subscription-reminders-20261231` and remain unmerged. See the [M12
+email evidence](./docs/woocommerce-parity/m12-mail-identity.md) and [M03
+backorder email evidence](./docs/woocommerce-parity/m03-customer-backorder-email-settings.md).
 
 The 2027-01-01 read-only provider gate still finds no Paystack test credential
 or Flutterwave v4 OAuth pair in the environment. No provider records were
