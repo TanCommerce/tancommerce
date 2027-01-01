@@ -73,7 +73,17 @@ it("selects a catalog product and restricts its variants", async () => {
   expect(catalog.search).toHaveBeenCalledWith("cup");
   expect(screen.getByLabelText("Product ID")).toHaveProperty("value", "cup");
   fireEvent.click(screen.getByRole("button", { name: "Load variants" }));
+  const variantSearch = await screen.findByLabelText("Search loaded variants by SKU or ID");
+  fireEvent.change(variantSearch, { target: { value: "red" } });
+  expect(screen.queryByRole("checkbox", { name: "BLUE (blue)" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "RED (red)" })).toBeTruthy();
+  fireEvent.change(variantSearch, { target: { value: "" } });
   fireEvent.click(await screen.findByRole("checkbox", { name: "BLUE (blue)" }));
+  fireEvent.change(variantSearch, { target: { value: "red" } });
+  expect(screen.queryByRole("checkbox", { name: "BLUE (blue)" })).toBeNull();
+  expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
+  fireEvent.change(variantSearch, { target: { value: "" } });
+  expect(screen.getByRole("checkbox", { name: "BLUE (blue)" })).toHaveProperty("checked", true);
   expect(catalog.variants).toHaveBeenCalledWith("cup");
   expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
   fireEvent.click(screen.getByRole("checkbox", { name: "BLUE (blue)" }));

@@ -35,6 +35,7 @@ function BundleCatalogPicker({
   const [query, setQuery] = useState("");
   const [products, setProducts] = useState<Array<{ id: string; title: string }>>([]);
   const [variants, setVariants] = useState<Array<{ id: string; sku: string }>>([]);
+  const [variantQuery, setVariantQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   async function search() {
@@ -63,6 +64,13 @@ function BundleCatalogPicker({
       setBusy(false);
     }
   }
+  const normalizedVariantQuery = variantQuery.trim().toLocaleLowerCase();
+  const matchingVariants = variants.filter(
+    ({ id, sku }) =>
+      !normalizedVariantQuery ||
+      id.toLocaleLowerCase().includes(normalizedVariantQuery) ||
+      sku.toLocaleLowerCase().includes(normalizedVariantQuery),
+  );
   return (
     <div className="grid gap-2">
       <label className="grid gap-1">
@@ -91,7 +99,17 @@ function BundleCatalogPicker({
           Load variants
         </button>
       ) : null}
-      {variants.map((variant) => (
+      {variants.length ? (
+        <label className="grid gap-1">
+          Search loaded variants by SKU or ID
+          <input
+            className={inputClass}
+            value={variantQuery}
+            onChange={(event) => setVariantQuery(event.currentTarget.value)}
+          />
+        </label>
+      ) : null}
+      {matchingVariants.map((variant) => (
         <label key={variant.id}>
           <input
             type="checkbox"
@@ -107,6 +125,9 @@ function BundleCatalogPicker({
           {variant.sku || variant.id} ({variant.id})
         </label>
       ))}
+      {variants.length > 0 && matchingVariants.length === 0 ? (
+        <p role="status">No matching variants. Clear the search to show all loaded variants.</p>
+      ) : null}
       {message ? <p role="status">{message}</p> : null}
     </div>
   );

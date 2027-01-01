@@ -15,6 +15,8 @@ TanCommerce does not construct WooCommerce analytics REST paths. The starter ser
 
 WooCommerce's variation autocompleter also has a scoped product query and an all-variation search endpoint. TanCommerce's product-sales report supports server-side SKU substring search in variant-grouped rows, with an optional exact parent product ID. `packages/core/tests/order-administration.test.ts` verifies a SKU search returns only the matching sold variant across currencies and excludes the other sold variation. This supports finding sold variants in the report, but it is not a general variation picker and does not return unsold variations as autocomplete options.
 
+The starter's Product Bundles editor now filters the selected product's already-loaded variations by SKU or ID. `packages/starter/tests/product-bundle-components-input.test.tsx` verifies matching and nonmatching options, retention of a selected variation while hidden by the filter, and visibility again when the query is cleared. This serves bundle configuration only. It does not provide WooCommerce's general all-variation endpoint, server-side search, or formatted variation-title matching.
+
 This evidence covers safe TanCommerce collection URL construction, the catalog's own filtering contract, and report SKU search for sold variants. It does not establish WooCommerce REST API compatibility or the WooCommerce analytics report UI. General variation autocomplete remains an unresolved parity gap.
 
 ## Evidence status and limitations
@@ -28,4 +30,4 @@ This evidence covers safe TanCommerce collection URL construction, the catalog's
 | Merged                 | The evidence and hostile-value test remain on the parity work branch pending a coherent PR batch.                                                     |
 | Released               | No released artifact evidence is claimed.                                                                                                             |
 
-Bulk taxonomy-edit request sizing and WooCommerce variation-search autocomplete remain separate D1142-03 cases. This document does not close that delta row.
+Bulk taxonomy-edit request sizing and general WooCommerce variation-search autocomplete remain separate D1142-03 cases. The bundle editor's local SKU/ID filter is bounded evidence and does not close the global variation-search case.
