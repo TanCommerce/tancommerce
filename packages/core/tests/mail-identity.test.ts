@@ -9,6 +9,7 @@ const notifications = {
   customerOrderConfirmation: true,
   customerOrderCompleted: true,
   customerOrderNote: true,
+  customerOrderRefund: true,
 };
 const save = (token: string, value: object, expectedVersion = "0") =>
   op("tancommerceSaveMailIdentitySettings", {
@@ -97,6 +98,7 @@ it("preserves notification choices when an older client updates sender identity"
     customerOrderConfirmation: false,
     customerOrderCompleted: false,
     customerOrderNote: false,
+    customerOrderRefund: false,
   };
   const first = await op("tancommerceSaveMailIdentitySettings", {
     token: staff,

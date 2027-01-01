@@ -25,12 +25,14 @@ export const mailNotificationSettingsSchema = z.strictObject({
   customerOrderConfirmation: z.boolean(),
   customerOrderCompleted: z.boolean(),
   customerOrderNote: z.boolean(),
+  customerOrderRefund: z.boolean(),
 });
 
 export const defaultMailNotificationSettings = {
   customerOrderConfirmation: true,
   customerOrderCompleted: true,
   customerOrderNote: true,
+  customerOrderRefund: true,
 } as const;
 
 const storedMailSettingsSchema = mailIdentitySchema.extend({

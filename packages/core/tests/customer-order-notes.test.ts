@@ -346,6 +346,7 @@ it("stores customer notes without sending when that notification is disabled", a
         customerOrderConfirmation: true,
         customerOrderCompleted: true,
         customerOrderNote: false,
+        customerOrderRefund: true,
       },
       expectedVersion: "0",
     },

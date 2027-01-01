@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { handleShipmentWebhook } from "../src/order-shipping.ts";
 import { randomUUID } from "node:crypto";
 import { commitDocument, getAs, getStorage, runEventDispatch } from "@tanstack/cms-core/server";
@@ -232,6 +232,7 @@ it("skips disabled customer confirmation and completion notifications", async ()
         customerOrderConfirmation: false,
         customerOrderCompleted: false,
         customerOrderNote: true,
+        customerOrderRefund: true,
       },
       expectedVersion: "0",
     },
@@ -248,6 +249,70 @@ it("skips disabled customer confirmation and completion notifications", async ()
   expect(completion.status, await completion.clone().text()).toBe(200);
   await runEventDispatch();
 
+  expect(sent).toEqual([]);
+});
+
+it("skips a refund email when its notification is disabled", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      sent.push(message);
+      return {};
+    },
+  });
+  const orderId = await createOrder({ paymentStatus: "paid", email: "refund@example.test" });
+  await runEventDispatch();
+  sent.length = 0;
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: true,
+        customerOrderRefund: false,
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
+
+  const storage = await getStorage();
+  const order = await storage.getDocument(orderCollection.name, orderId);
+  if (!order) {
+    throw new Error("The order is missing.");
+  }
+  const requestId = randomUUID();
+  const refund = {
+    requestId,
+    digest: createHash("sha256").update(requestId).digest("hex"),
+    actor: "staff",
+    amount: 2300,
+    currency: "USD",
+    method: "manual" as const,
+    externalReference: "test-refund",
+    status: "recorded" as const,
+    createdAt: Date.now(),
+  };
+  await commitDocument(
+    orderCollection.name,
+    orderId,
+    {
+      ...order.doc,
+      paymentStatus: "partially_refunded",
+      status: "partially_refunded",
+      refundedAmount: refund.amount,
+      refundLedger: { orderId, entries: [refund] },
+    },
+    {
+      ctx: context,
+      expectedRevision: z.int().positive().parse(order.doc._revision),
+      expectedPendingVersion: 0,
+    },
+  );
+  await runEventDispatch();
   expect(sent).toEqual([]);
 });
 

@@ -6,6 +6,7 @@ import { getCheckoutStorage } from "./checkout-store.ts";
 import { orderCollection } from "./collections/index.ts";
 import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { loadMailIdentity } from "./mail-identity.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 
 const ledgerPayload = z.object({ refundLedger: z.unknown().optional() });
@@ -43,6 +44,10 @@ async function deliverRefunds(storeId: string, event: CmsEventEnvelope) {
       .map((entry) => entry.requestId),
   );
   if (addedIds.size === 0) {
+    return;
+  }
+  const { notifications } = await loadMailIdentity();
+  if (!notifications.customerOrderRefund) {
     return;
   }
 
