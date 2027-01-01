@@ -2646,9 +2646,10 @@
         "m13-tax-report.md",
         "m13-shipping-revenue-component.md",
         "m13-customer-orders-report.md",
-        "m13-stock-report.md"
+        "m13-stock-report.md",
+        "m13-report-reconciliation.md"
       ],
-      "remainingGaps": "Report families have bounded local evidence. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate; verify hosted checks, cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "A shared saved-order fixture now locally reconciles product, coupon, shipping, and tax outputs. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, independent host behavior, and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
