@@ -2,13 +2,13 @@
 
 ## Reference and boundary
 
-The comparison baseline is WooCommerce core 11.3.2, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The comparison baseline is WooCommerce core 11.4.1, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/)
-was checked on 2026-12-23. It lists product status and stock quantity among Products Report
+was checked on 2027-01-01. It lists product status and stock quantity among Products Report
 columns. The tagged
-[Products Report controller](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/Admin/API/Reports/Products/Controller.php)
-and [Products Stats controller](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/Controller.php)
+[Products Report controller](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/src/Admin/API/Reports/Products/Controller.php)
+and [Products Stats controller](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/Controller.php)
 remain the version-specific report references.
 
 This increment adds current stock information to the existing product-group sales table and its
@@ -16,7 +16,7 @@ CSV export. It does not change historical sales calculations, variant details, o
 gate. WooCommerce's public guide names the columns but does not define how a variable product's
 quantity is aggregated from its children. TanCommerce therefore exposes its own explicit current
 variant rollup and retains that difference as a parity limitation pending an executable WooCommerce
-11.3.2 comparison.
+11.4.1 comparison.
 
 ## Ownership and dependencies
 
@@ -64,7 +64,7 @@ variant rollup and retains that difference as a parity limitation pending an exe
 
 | Stage                  | State                                                              | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Specified              | Complete for this increment                                        | WooCommerce 11.3.2 baseline, official Products Report guide, storage/UI ownership, rollup semantics, acceptance and failure scenarios are recorded above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Specified              | Complete for this increment                                        | WooCommerce 11.4.1 baseline, official Products Report guide, storage/UI ownership, rollup semantics, acceptance and failure scenarios are recorded above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Implemented            | Complete and merged                                                | Core queries all active child variants and adds the rollup to product rows and product-group CSV; the starter displays both stock columns with the aggregation rule.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Locally verified       | Focused suites and changed-file checks passed                      | Core order-administration, product-sales CSV, and starter screen suites passed 97/97 tests; the starter screen rerun after the final table change passed 14/14. Changed-file `vp check` passed formatting, lint, and type checks. The local full-workspace `vp check` at that time hit a `vite/client` type-resolution error from the installed Nitro declaration; this is recorded as a local environment limitation, not a successful local full-suite check.                                                                                                                                                                                                                |
 | Hosted CI              | Passed on PR #296                                                  | Final head `751b77fef84dc01471971989fbe52b3d80343279` passed both core shards, PostgreSQL quantity-rule concurrency, workspace verification, docs, Changesets, readiness, CodeQL analysis, CodeQL, and Actions security. See [PR #296](https://github.com/TanCommerce/tancommerce/pull/296), [CI 51255129980](https://github.com/TanCommerce/tancommerce/actions/runs/51255129980), [analysis 51255129970](https://github.com/TanCommerce/tancommerce/actions/runs/51255129970), [CodeQL 158324182004](https://github.com/TanCommerce/tancommerce/runs/158324182004), and [Actions security 51255130064](https://github.com/TanCommerce/tancommerce/actions/runs/51255130064). |
@@ -75,7 +75,7 @@ variant rollup and retains that difference as a parity limitation pending an exe
 ## Known limitations and parity exclusions
 
 - The variable-product rollup is explicit TanCommerce behavior. WooCommerce's guide lists stock
-  columns but does not specify equivalent aggregation, and no executable WooCommerce 11.3.2
+  columns but does not specify equivalent aggregation, and no executable WooCommerce 11.4.1
   instance has been compared. This increment does not establish variable-product stock parity.
 - Quantity is unavailable when variant tracking is mixed; stock is current rather than historical.
 - Product-level SKU, product-mode SKU sorting, WooCommerce's full Single Product analytics view,

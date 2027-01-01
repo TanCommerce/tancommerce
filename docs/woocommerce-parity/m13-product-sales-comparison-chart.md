@@ -2,14 +2,14 @@
 
 ## Reference and boundary
 
-The frozen WooCommerce core baseline for this comparison is 11.3.2, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The WooCommerce core comparison target is 11.4.1, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/) and
-[Analytics guide](https://woocommerce.com/document/woocommerce-analytics/) were checked on 2026-12-23.
+[Analytics guide](https://woocommerce.com/document/woocommerce-analytics/) were checked on 2027-01-01.
 The Products Report guide documents selecting multiple products for comparison. The pinned
-[Products report screen](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
+[Products report screen](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
 uses item-comparison mode for multiple selected products and requests product segments. The pinned
-[Products stats data store](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/DataStore.php)
+[Products stats data store](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/DataStore.php)
 applies product constraints in report data queries.
 
 The new daily and hourly product totals are part of the `tancommerce` product sales operation. The
@@ -43,7 +43,7 @@ The single-variable-product chart is tracked separately in
 
 | Stage                  | State                                                              | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Complete for this increment                                        | WooCommerce 11.3.2 and its tag commit, official documentation and check date, pinned implementation references, ownership boundary, scenarios, and exclusions are recorded above.                                                                                                                                                                                                                                                                                                           |
+| Specified              | Complete for this increment                                        | WooCommerce 11.4.1 and its tag commit, official documentation and check date, pinned implementation references, ownership boundary, scenarios, and exclusions are recorded above.                                                                                                                                                                                                                                                                                                           |
 | Implemented            | Complete in the current worktree                                   | Core emits server-derived daily and hourly totals by selected product. The starter validates required comparison data and renders accessible per-product charts.                                                                                                                                                                                                                                                                                                                            |
 | Locally verified       | Passed on 2026-12-23                                               | Focused comparison coverage passed 5 files/108 tests. `vp run ready` passed: core 144 files/1,049 tests with 2 files/24 tests skipped and no type errors; create 5/14; starter 81/326 with 1 file/1 test skipped; Paystack 11/60; Flutterwave 11/56; min/max has no test files. All package builds passed; formatting passed for 911 files; lint/type checks passed for 592 files; Sherif, Knip, Kiira, and Markdown links passed.                                                          |
 | Provider/host verified | Not applicable to payment providers; external host not established | The report makes no payment-provider call. No external TanStack CMS host has been verified for this increment.                                                                                                                                                                                                                                                                                                                                                                              |
@@ -56,6 +56,6 @@ The single-variable-product chart is tracked separately in
   placement. WooCommerce Analytics reports refunds on the date the return occurred; these reporting
   semantics are not made equivalent by product segmentation.
 - The per-product charts use the existing TanCommerce interval bucketing and controls. Exact chart
-  output has not been compared against an executable WooCommerce 11.3.2 store.
+  output has not been compared against an executable WooCommerce 11.4.1 store.
 - This increment does not close M13, the M08 WooCommerce core-parity gate, or WooCommerce core
   parity. No extension-parity claim follows from this work.

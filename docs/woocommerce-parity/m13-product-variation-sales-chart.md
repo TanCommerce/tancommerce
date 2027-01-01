@@ -2,12 +2,12 @@
 
 ## Reference and boundary
 
-The comparison uses the approved WooCommerce core 11.3.2 baseline, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The comparison uses the approved WooCommerce core 11.4.1 baseline, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/)
-was checked on 2026-12-23. It says the Single Product view for a variable product shows
+was checked on 2027-01-01. It says the Single Product view for a variable product shows
 variation-specific details. The pinned
-[11.3.2 Products report screen](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
+[11.4.1 Products report screen](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
 chooses item-comparison mode for a single variable product and sets `segmentby=variation`.
 
 TanCommerce keeps the commerce aggregation in `tancommerce` and the staff presentation in the

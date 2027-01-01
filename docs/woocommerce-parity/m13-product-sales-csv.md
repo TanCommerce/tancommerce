@@ -2,11 +2,11 @@
 
 ## Reference and boundary
 
-The approved WooCommerce core baseline is 11.3.2, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The approved WooCommerce core baseline is 11.4.1, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Analytics guide](https://woocommerce.com/document/woocommerce-analytics/) and
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/)
-were checked on 2026-12-23. The Analytics guide says report tables can download their data as CSV;
+were checked on 2027-01-01. The Analytics guide says report tables can download their data as CSV;
 the Products Report guide describes product rows and their supported report dimensions. This slice
 adds the missing product-totals export path to TanCommerce's existing variant CSV operation.
 

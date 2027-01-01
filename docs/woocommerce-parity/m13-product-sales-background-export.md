@@ -2,10 +2,10 @@
 
 ## Reference and scope
 
-The comparison baseline is WooCommerce 11.3.2 at tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The
+The comparison baseline is WooCommerce 11.4.1 at tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The
 current official [WooCommerce Analytics guide](https://woocommerce.com/document/woocommerce-analytics/)
-was checked on 2026-12-23. It says a table export downloads immediately when
+was checked on 2027-01-01. It says a table export downloads immediately when
 the rows fit on one page; a multi-page export runs as a background job, emails
 the requesting account a download link, and keeps that link usable for one
 week. The report table offers a default page size of 25 and selectable page
@@ -110,7 +110,7 @@ public CMS media or a public collection.
 - A CMS-authenticated report page differs from WooCommerce's emailed link if
   WooCommerce permits a recipient to download without an active staff login;
   this authorization detail must be verified against an executable WooCommerce
-  11.3.2 reference before claiming equivalent link behavior.
+  11.4.1 reference before claiming equivalent link behavior.
 - Job delivery requires a scheduler that runs CMS cron handlers and an
   idempotency-aware mail adapter. Hosts must set `TANCOMMERCE_APP_ORIGIN` to an
   absolute HTTPS origin and opt in through the starter adapter with a current
