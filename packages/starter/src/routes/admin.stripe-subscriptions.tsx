@@ -10,6 +10,7 @@ import { formatStripeMoney } from "../stripe-money.ts";
 import {
   stripeStaffCancellation,
   stripeStaffCollection,
+  stripeStaffCoolingOffNotice,
   stripeStaffImmediateCancellation,
   stripeStaffInvoices,
   stripeStaffSubscriptions,
@@ -101,6 +102,10 @@ const changeSubscription = createServerFn({ method: "POST" })
       : stripeStaffCollection(getRequest(), { ...input, paused: action === "pause" });
   });
 
+const sendCoolingOffNotice = createServerFn({ method: "POST" })
+  .validator(z.object({ signupId: z.uuid(), requestId: z.uuid() }))
+  .handler(({ data }) => stripeStaffCoolingOffNotice(getRequest(), data));
+
 export const Route = createFileRoute("/admin/stripe-subscriptions")({
   validateSearch: search,
   loaderDeps: ({ search }) => search,
@@ -116,6 +121,7 @@ function StaffStripeSubscriptions() {
   const { session } = Route.useRouteContext();
   const router = useRouter();
   const [pending, setPending] = useState<{ signupId: string; requestId: string; action: Action }>();
+  const [pendingNotice, setPendingNotice] = useState<{ signupId: string; requestId: string }>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const canManage = hasPermission(session, "content.publish");
@@ -145,6 +151,33 @@ function StaffStripeSubscriptions() {
       setBusy(false);
     }
   }
+  async function confirmNotice() {
+    if (!pendingNotice || busy) {
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const outcome = await sendCoolingOffNotice({ data: pendingNotice });
+      if (outcome.status === "sent") {
+        setMessage("UK cooling-off notice sent.");
+        setPendingNotice(undefined);
+      } else if (outcome.status === "queued") {
+        setMessage("Notice delivery is queued. Reload later to check its status.");
+        setPendingNotice(undefined);
+      } else if (outcome.status === "unsupported") {
+        setMessage(`Notice not sent. ${outcome.reason.replaceAll("_", " ")}.`);
+        setPendingNotice(undefined);
+      } else {
+        setMessage("Notice delivery could not be completed. Check its status before retrying.");
+      }
+      await router.invalidate();
+    } catch {
+      setMessage("Notice delivery could not be confirmed. Check its status before retrying.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <AdminShell>
       <main className="cms-commerce-admin">
@@ -164,6 +197,20 @@ function StaffStripeSubscriptions() {
                   Confirm
                 </button>
                 <button type="button" disabled={busy} onClick={() => setPending(undefined)}>
+                  Go back
+                </button>
+              </section>
+            )}
+            {pendingNotice && (
+              <section aria-label="Confirm UK cooling-off notice">
+                <p>
+                  Send a UK cooling-off notice for this subscription’s current renewal? The existing
+                  14-day deadline is preserved after a notice has been sent.
+                </p>
+                <button type="button" disabled={busy} onClick={() => void confirmNotice()}>
+                  Confirm and send notice
+                </button>
+                <button type="button" disabled={busy} onClick={() => setPendingNotice(undefined)}>
                   Go back
                 </button>
               </section>
@@ -283,6 +330,21 @@ function StaffStripeSubscriptions() {
                               {actions[action].label}
                             </button>
                           ))}
+                          {row.canRequestCoolingOffNotice && (
+                            <button
+                              type="button"
+                              disabled={Boolean(pending || pendingNotice)}
+                              onClick={() => {
+                                setMessage("");
+                                setPendingNotice({
+                                  signupId: row.signupId,
+                                  requestId: crypto.randomUUID(),
+                                });
+                              }}
+                            >
+                              Send UK cooling-off notice
+                            </button>
+                          )}
                         </td>
                       )}
                       <td>

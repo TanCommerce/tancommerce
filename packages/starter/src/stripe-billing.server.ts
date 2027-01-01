@@ -477,6 +477,26 @@ export async function stripeStaffImmediateCancellation(
   }
 }
 
+export async function stripeStaffCoolingOffNotice(
+  request: Request,
+  input: { signupId: string; requestId: string },
+) {
+  const session = await staffBillingWriter(request);
+  if (!session?.user) {
+    return { status: "forbidden" as const };
+  }
+  try {
+    return (
+      (await configured?.billing.sendManualCoolingOffNotice({
+        ...input,
+        actor: session.user.id,
+      })) ?? { status: "unavailable" as const, reason: "stripe_billing_unconfigured" as const }
+    );
+  } catch {
+    return { status: "unavailable" as const, reason: "provider_or_storage_error" as const };
+  }
+}
+
 export async function stripeStaffInvoices(
   request: Request,
   input: { signupId: string; after?: string },
