@@ -27,8 +27,9 @@ owns scheduler security, authentication, billing address collection and
 validation, route placement, mail provider credentials, and actual delivery.
 Reminder lead times and the off-by-default UK notice option are editable
 through staff-authorized, revision-checked CMS settings. Paystack and
-Flutterwave subscription behavior remains provider-specific and unsupported
-here.
+Flutterwave subscription behavior remains provider-specific. See the
+[provider recurring-capability comparison](m10-provider-recurring-capabilities.md)
+for their documented differences and current unsupported TanCommerce boundary.
 
 The signed Stripe provider event and its invoice/subscription correlation are
 required dependencies for automatic Stripe-triggered messages. Paystack and
@@ -72,6 +73,10 @@ recording-adapter call alone is not provider or host verification.
   correlation, idempotency, partial/out-of-order event handling, and sandbox
   behavior for each provider that claims support. An unsupported provider path
   must return an explicit unsupported result without creating a notice.
+- Keep Paystack and Flutterwave subscription support disabled until each has
+  separately verified plan enrollment, provider event reconciliation, and
+  provider-specific retry and reminder behavior. The current capability
+  boundary is covered in the [provider comparison](m10-provider-recurring-capabilities.md).
 - Verify the behavior through a representative host with its actual mail
   adapter, then against an approved release artifact before making an extension
   parity claim.
@@ -80,7 +85,7 @@ The Stripe reminder and eligible staff send/resend slices are implemented and lo
 it is not host verified, merged into a released artifact, or proof of
 Subscriptions 9.6.0 parity. The Stripe discount-expiry provider behavior was
 observed in sandbox. The licensed source artifact and independent extension
-inventory approval remain outstanding. Paystack and Flutterwave
-cooling-off/reminder behavior for other payment providers, representative host
+inventory approval remain outstanding. Paystack and Flutterwave subscription
+enrollment and cooling-off/reminder behavior, representative host
 delivery, and released-artifact verification remain open. TanCommerce does not
 claim Subscriptions 9.6.0 parity or legal compliance.
