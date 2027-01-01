@@ -41,6 +41,8 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Staff opt-in for UK notices defaults off and is saved under the same revision check as reminder policy              | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`                                                     |
 | UK notice rule allows each supported trigger and rejects non-GB, pre-cutoff, non-card, disabled, and second-sequence cases | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                        |
 | Late GB, post-2027-01-01 yearly/trial eligibility stores a 14-day deadline from delivery; retries and duplicate work do not extend it | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                      |
+| Staff can manually send and resend an upcoming eligible UK notice; each request is delivered once and a resend preserves the first deadline | `packages/core/tests/stripe-manual-cooling-off.test.ts`, `packages/core/tests/stripe-subscription-reminder-delivery.test.ts` |
+| Staff notice action rejects missing CMS publish permission and a cross-origin POST before Stripe access | `packages/starter/tests/stripe-staff-cooling-off.test.ts` |
 | Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment             | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price                | `m10-stripe-price-increase-research.md`                                                                                 |
 | Existing Stripe billing and webhook behavior                                                                        | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
@@ -69,13 +71,22 @@ sandbox account or a representative deployed host.
   post-trial payment, or a verified price increase whose previous recurring
   line had a discount. The private reminder row records the 14-day deadline
   from the delivery attempt and uses the stable reminder idempotency key.
+- Staff can request an eligible UK notice from the starter subscription list.
+  The server action requires staff billing-write permission and same-origin
+  POST, then re-reads the private signup and current Stripe subscription. A
+  stable request ID deduplicates transport retries. A later deliberate resend
+  gets a new delivery key while carrying forward the original cooling-off
+  deadline. Missing country or changed provider evidence returns an explicit
+  unsupported result. Local evidence covers successful send and resend plus
+  authorization and origin rejection.
 - The starter server handler resolves the billing country through the
   authenticated host account callback, validates its country-code shape, and
   ignores client form country fields. Its fixture proves this boundary, but no
   deployed or representative host proves that the callback derives its value
-  from a validated billing address. Manual send/resend, provider-scheduled
-  renewal methods, and Paystack/Flutterwave notices are not implemented. This
-  code does not certify legal compliance.
+  from a validated billing address. Manual send/resend is supported only for
+  the qualifying Stripe automatic-collection/card cases described above.
+  Provider-scheduled renewal methods and Paystack/Flutterwave notices remain
+  unsupported. This code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
   unsupported and have not been inferred from Stripe behavior.
 - The configured scheduler and mail adapter have not been verified in a
