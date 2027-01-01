@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-fixture.ts";
 import { getCheckoutStorage } from "../src/checkout-store.ts";
 import { setMailAdapter } from "../src/mail.ts";
+import type { MailMessage } from "../src/mail.ts";
 import { subscriptionRenewalReminderCollection } from "../src/collections/index.ts";
 import {
   processDueStripeSubscriptionReminders,
@@ -183,7 +184,7 @@ it("cancels due work when Stripe reports a changed period or manual collection",
   const stripe = new Stripe("sk_test_reminderfixture", {
     httpClient: Stripe.createFetchHttpClient(fetch),
   });
-  const send = vi.fn(async () => ({}));
+  const send = vi.fn(async (_message: MailMessage) => ({}));
   setMailAdapter({ send });
   for (const [subscriptionId, fixture] of Object.entries(fixtures)) {
     await syncStripeSubscriptionReminderSchedule({
@@ -226,4 +227,113 @@ it("cancels due work when Stripe reports a changed period or manual collection",
   });
   expect(disabled.items).toHaveLength(1);
   expect(disabled.items[0]?.doc.status).toBe("cancelled");
+});
+
+it("states a recurring increase only when prior and preview Stripe lines match", async () => {
+  const now = Date.now();
+  const renewalSeconds = Math.floor(now / 1000) + 5 * 86_400;
+  const scope = { account: "acct_reminder_price_increase", livemode: false };
+  const subscription = {
+    id: "sub_priceincrease",
+    livemode: false,
+    metadata: { tancommerceSignup: "0ef9274b-55d8-4c3b-809e-13faf7417050" },
+    customer: "cus_priceincrease",
+    collection_method: "charge_automatically",
+    status: "active",
+    latest_invoice: "in_paid_cycle",
+    default_payment_method: "pm_priceincrease",
+    items: {
+      has_more: false,
+      data: [{ id: "si_priceincrease", current_period_end: renewalSeconds }],
+    },
+  };
+  const line = (subtotal: number) => ({
+    currency: "usd",
+    subtotal,
+    discount_amounts: [],
+    pretax_credit_amounts: [],
+    parent: {
+      subscription_item_details: {
+        subscription: subscription.id,
+        subscription_item: "si_priceincrease",
+        proration: false,
+      },
+    },
+  });
+  let previewHasMore = false;
+  const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
+    const path = new URL(String(request)).pathname;
+    if (path === `/v1/subscriptions/${subscription.id}`) {
+      return Response.json(subscription);
+    }
+    if (path === "/v1/invoices/create_preview") {
+      return Response.json({
+        livemode: false,
+        customer: subscription.customer,
+        parent: { subscription_details: { subscription: subscription.id } },
+        amount_due: 1500,
+        currency: "usd",
+        discounts: [],
+        lines: { has_more: previewHasMore, data: [line(1500)] },
+      });
+    }
+    if (path === "/v1/invoices/in_paid_cycle") {
+      return Response.json({
+        id: "in_paid_cycle",
+        livemode: false,
+        status: "paid",
+        billing_reason: "subscription_cycle",
+        customer: subscription.customer,
+        parent: { subscription_details: { subscription: subscription.id } },
+        discounts: [],
+        lines: { has_more: false, data: [line(1000)] },
+      });
+    }
+    if (path === "/v1/payment_methods/pm_priceincrease") {
+      return Response.json({
+        id: "pm_priceincrease",
+        customer: subscription.customer,
+        livemode: false,
+        type: "card",
+        card: { brand: "visa", last4: "4242" },
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  });
+  const stripe = new Stripe("sk_test_reminderfixture", {
+    httpClient: Stripe.createFetchHttpClient(fetch),
+  });
+  const send = vi.fn(async (_message: MailMessage) => ({}));
+  setMailAdapter({ send });
+  await syncStripeSubscriptionReminderSchedule({
+    scope,
+    subscriptionId: subscription.id,
+    customerId: subscription.customer,
+    signupId: subscription.metadata.tancommerceSignup,
+    email: "shopper@example.test",
+    recurring: { interval: "year", intervalCount: 1 },
+    renewalAt: renewalSeconds,
+    policy: { yearly: [7, 1] },
+  });
+  await expect(
+    processDueStripeSubscriptionReminders({
+      stripe,
+      scope,
+      contactEmail: "support@example.test",
+      manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
+      now,
+    }),
+  ).resolves.toMatchObject({ sent: 1 });
+  expect(send.mock.calls[0]?.[0].text).toContain("increased from $10.00 to $15.00");
+  previewHasMore = true;
+  await expect(
+    processDueStripeSubscriptionReminders({
+      stripe,
+      scope,
+      contactEmail: "support@example.test",
+      manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
+      now: now + 4 * 86_400_000 + 60_000,
+    }),
+  ).resolves.toMatchObject({ sent: 1 });
+  expect(send.mock.calls[1]?.[0].text).not.toContain("increased from");
 });

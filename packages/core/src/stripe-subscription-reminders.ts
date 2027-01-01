@@ -84,6 +84,73 @@ const reminderDocument = z.object({
 });
 type ReminderDocument = z.infer<typeof reminderDocument>;
 
+function reminderRecurringLine(
+  invoice: Pick<Stripe.Invoice, "lines" | "discounts">,
+  subscriptionId: string,
+  subscriptionItemId: string,
+) {
+  if (invoice.lines.has_more || invoice.lines.data.length !== 1 || invoice.discounts.length > 0) {
+    return null;
+  }
+  const line = invoice.lines.data[0];
+  const source = line?.parent?.subscription_item_details;
+  if (
+    !line ||
+    !source ||
+    source.subscription !== subscriptionId ||
+    source.subscription_item !== subscriptionItemId ||
+    source.proration ||
+    !/^[a-z]{3}$/.test(line.currency) ||
+    !Number.isSafeInteger(line.subtotal) ||
+    line.subtotal < 0 ||
+    (line.pretax_credit_amounts?.length ?? 0) > 0
+  ) {
+    return null;
+  }
+  const discount = (line.discount_amounts ?? []).reduce((sum, item) => sum + item.amount, 0);
+  const amount = line.subtotal - discount;
+  return Number.isSafeInteger(amount) && amount >= 0 ? { amount, currency: line.currency } : null;
+}
+
+async function stripeRecurringPriceIncrease(input: {
+  stripe: Pick<Stripe, "invoices">;
+  subscription: Stripe.Subscription;
+  preview: Stripe.Invoice;
+  customerId: string;
+  livemode: boolean;
+}) {
+  const currentItem = input.subscription.items.data[0];
+  const latestInvoiceId =
+    typeof input.subscription.latest_invoice === "string"
+      ? input.subscription.latest_invoice
+      : input.subscription.latest_invoice?.id;
+  if (!currentItem || !latestInvoiceId) {
+    return null;
+  }
+  const previous = await input.stripe.invoices.retrieve(latestInvoiceId);
+  if (
+    previous.id !== latestInvoiceId ||
+    previous.livemode !== input.livemode ||
+    previous.status !== "paid" ||
+    previous.billing_reason !== "subscription_cycle" ||
+    (typeof previous.customer === "string" ? previous.customer : previous.customer?.id) !==
+      input.customerId ||
+    (typeof previous.parent?.subscription_details?.subscription === "string"
+      ? previous.parent.subscription_details.subscription
+      : previous.parent?.subscription_details?.subscription?.id) !== input.subscription.id
+  ) {
+    return null;
+  }
+  const priorLine = reminderRecurringLine(previous, input.subscription.id, currentItem.id);
+  const nextLine = reminderRecurringLine(input.preview, input.subscription.id, currentItem.id);
+  return priorLine &&
+    nextLine &&
+    priorLine.currency === nextLine.currency &&
+    nextLine.amount > priorLine.amount
+    ? { previousAmount: priorLine.amount, amount: nextLine.amount, currency: nextLine.currency }
+    : null;
+}
+
 type StoredReminder = { id: string; deletedAt?: unknown; doc: unknown };
 type ReminderTransaction = Parameters<
   Parameters<Awaited<ReturnType<typeof getCheckoutStorage>>["transaction"]>[0]
@@ -464,6 +531,16 @@ export async function processDueStripeSubscriptionReminders(input: {
         amount: preview.amount_due,
         currency: preview.currency.toUpperCase(),
       });
+      const increase = await stripeRecurringPriceIncrease({
+        stripe: input.stripe,
+        subscription,
+        preview,
+        customerId: customer,
+        livemode: input.scope.livemode,
+      });
+      const increaseText = increase
+        ? ` The recurring amount increased from ${formatMoney({ amount: increase.previousAmount, currency: increase.currency.toUpperCase() })} to ${formatMoney({ amount: increase.amount, currency: increase.currency.toUpperCase() })}.`
+        : "";
       const trialEnding =
         subscription.status === "trialing" && subscription.trial_end === claim.renewalAt / 1000;
       const latestClaim = reminderDocument.safeParse(
@@ -488,7 +565,7 @@ export async function processDueStripeSubscriptionReminders(input: {
         subject: trialEnding ? "Your free trial is ending" : "Upcoming subscription payment",
         text: trialEnding
           ? `Your free trial ends on ${nextPaymentDate}. Your first subscription payment of ${amount} is scheduled for that date. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`
-          : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
+          : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}.${increaseText} Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
         idempotencyKey: claim.idempotencyKey,
       });
       await finishReminder(storage, candidate.id, key, claim, { status: "sent", sentAt: now });
