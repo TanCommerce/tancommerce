@@ -1,0 +1,868 @@
+{
+  "schemaVersion": 1,
+  "targetVersion": "11.4.2",
+  "targetCommit": "be97282db145812d98dc439275117fd295b496bc",
+  "observedAt": "2027-01-01",
+  "sourceInventory": "./woo-11-4-2-source-delta.json",
+  "mappingStatus": "Candidate mappings from exact 11.4.1...11.4.2 tag diff. Review required before parity claims.",
+  "coverage": {
+    "changedPaths": 118,
+    "capabilityTestAndChangelogPaths": 113,
+    "releaseMetadataOnlyPaths": 5,
+    "unmappedPaths": 0
+  },
+  "rows": [
+    {
+      "id": "D1142-01",
+      "title": "Checkout, order, payment-start and coupon safety",
+      "candidateCapabilities": ["CAT-023", "CAT-024", "CPN-13", "PAY-18", "SHIP-14"],
+      "boundary": "tancommerce owns checkout and order contracts; providers retain current specs; host owns routes and pickup presentation.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": [
+          "packages/core/tests/checkout-payment.test.ts",
+          "packages/core/tests/checkout-cancellation.test.ts"
+        ],
+        "status": "Bounded local evidence, no complete 11.4.2 acceptance."
+      },
+      "acceptance": "Exercise overlapping starts, order-save failure, paid/cancelled/on-hold orders, coupon release, payment-page totals, pickup context and retries. Assert no duplicate charge, order, coupon use or inventory effect. Preserve the existing checkout reliability specification.",
+      "sourceFiles": [
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-ajax.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 17
+        },
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-checkout.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 25
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/Assets/AssetDataRegistry.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 28
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/BlockTypes/OrderConfirmation/AbstractOrderConfirmationBlock.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 11
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/Utils/BlocksSharedState.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 18
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/Utils/CartCheckoutUtils.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 51
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Routes/V1/Checkout.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 20
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Routes/V1/CheckoutOrder.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 26
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Utilities/CheckoutTrait.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 32
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Utilities/OrderAuthorizationTrait.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 8
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Utilities/OrderController.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 32
+        },
+        {
+          "filename": "plugins/woocommerce/templates/checkout/form-pay.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 9
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/class-wc-ajax-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 183
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/class-wc-checkout-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 84
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/class-wc-form-handler-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 202
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/shortcodes/class-wc-shortcode-checkout-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 69
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/Assets/AssetDataRegistry.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 80
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/Checkout.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 23
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/HydratedCartCacheTest.php",
+          "role": "test",
+          "status": "added",
+          "changes": 154
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/OrderConfirmation/OrderConfirmationPermissions.php",
+          "role": "test",
+          "status": "added",
+          "changes": 175
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Checkout.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 77
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/CheckoutRetryCouponUsage.php",
+          "role": "test",
+          "status": "added",
+          "changes": 515
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Order.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 58
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/Utils/BlocksSharedStateTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 38
+        }
+      ]
+    },
+    {
+      "id": "D1142-02",
+      "title": "Customer permissions, identity and privacy",
+      "candidateCapabilities": [
+        "ORD-011",
+        "ORD-020",
+        "PRIV-01",
+        "PRIV-02",
+        "DIG-02",
+        "INT-07",
+        "INT-16"
+      ],
+      "boundary": "TanCommerce owns private commerce operations; CMS supplies staff authorization primitives; host owns shopper identity and HTTP exposure.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": [
+          "docs/woocommerce-parity/m12-customer-local-evidence.md",
+          "docs/woocommerce-parity/m06-account-commerce-export.md",
+          "docs/woocommerce-parity/m06-order-contact-retention.md"
+        ],
+        "status": "Bounded local evidence, new version-specific cases remain open."
+      },
+      "acceptance": "Test anonymous, unrelated shopper, authorized shopper and staff access. Verify billing-email handling, password exclusion, erased-identity redaction and download denial for anonymized orders. Verify through a representative host.",
+      "sourceFiles": [
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-download-handler.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 5
+        },
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-form-handler.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 14
+        },
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-privacy-erasers.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 5
+        },
+        {
+          "filename": "plugins/woocommerce/includes/data-stores/class-wc-customer-data-store.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/includes/rest-api/Controllers/Version1/class-wc-rest-customers-v1-controller.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 6
+        },
+        {
+          "filename": "plugins/woocommerce/includes/rest-api/Controllers/Version2/class-wc-rest-customers-v2-controller.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 34
+        },
+        {
+          "filename": "plugins/woocommerce/includes/shortcodes/class-wc-shortcode-order-tracking.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 8
+        },
+        {
+          "filename": "plugins/woocommerce/includes/wc-user-functions.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 10
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/Utilities/OrderAnonymizationUtil.php",
+          "role": "runtime-or-build-source",
+          "status": "added",
+          "changes": 42
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/Utilities/Users.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 6
+        },
+        {
+          "filename": "plugins/woocommerce/tests/legacy/unit-tests/customer/functions.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 21
+        },
+        {
+          "filename": "plugins/woocommerce/tests/legacy/unit-tests/util/class-wc-tests-user-functions.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 10
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/class-wc-download-handler-tests.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 77
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/class-wc-privacy-erasers-test.php",
+          "role": "test",
+          "status": "added",
+          "changes": 72
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/rest-api/Controllers/Version3/class-wc-rest-customers-controller-tests.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 223
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/shortcodes/class-wc-shortcode-order-tracking-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 16
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/OrderAnonymizationUtilTest.php",
+          "role": "test",
+          "status": "added",
+          "changes": 61
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/UsersTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 142
+        }
+      ]
+    },
+    {
+      "id": "D1142-03",
+      "title": "Catalog variation filtering, CSV paths and bulk edit",
+      "candidateCapabilities": [
+        "CAT-004",
+        "CAT-005",
+        "CAT-015",
+        "CAT-020",
+        "CAT-021",
+        "CAT-027",
+        "INT-01",
+        "INT-09"
+      ],
+      "boundary": "TanCommerce owns product schemas and CSV contracts; CMS owns authoring; hosts own upload and filesystem policy.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": [
+          "docs/woocommerce-parity/m02-product-csv-import.md",
+          "docs/woocommerce-parity/m02-product-csv-export.md",
+          "docs/woocommerce-parity/m02-m03-catalog-local-evidence.md"
+        ],
+        "status": "Bounded catalog evidence, exact 11.4.2 cases not recorded."
+      },
+      "acceptance": "Test invalid variation properties and filter requests. For record-based imports, prove traversal, absolute, NUL and symlink-like paths cannot cause filesystem access or arbitrary fetches. Verify unknown properties and atomic bulk changes.",
+      "sourceFiles": [
+        {
+          "filename": "packages/js/components/changelog/fix-variations-search-rest-api-requests",
+          "role": "changelog",
+          "status": "added",
+          "changes": 4
+        },
+        {
+          "filename": "packages/js/components/src/advanced-filters/attribute-filter.tsx",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 6
+        },
+        {
+          "filename": "packages/js/components/src/advanced-filters/test/attribute-filter.test.tsx",
+          "role": "test",
+          "status": "added",
+          "changes": 98
+        },
+        {
+          "filename": "packages/js/components/src/search/autocompleters/test/variations.test.ts",
+          "role": "test",
+          "status": "modified",
+          "changes": 56
+        },
+        {
+          "filename": "packages/js/components/src/search/autocompleters/variations.tsx",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 11
+        },
+        {
+          "filename": "plugins/woocommerce/client/legacy/changelog/fix-bulk-edit-taxonomy-request-size",
+          "role": "changelog",
+          "status": "added",
+          "changes": 4
+        },
+        {
+          "filename": "plugins/woocommerce/client/legacy/js/admin/quick-edit.js",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 25
+        },
+        {
+          "filename": "plugins/woocommerce/includes/data-stores/class-wc-product-data-store-cpt.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 3
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/Utilities/FilesystemUtil.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 67
+        },
+        {
+          "filename": "plugins/woocommerce/tests/e2e/tests/product/product-bulk-edit-taxonomies.spec.ts",
+          "role": "test",
+          "status": "modified",
+          "changes": 10
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/data-stores/class-wc-product-data-store-cpt-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 44
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/FilesystemUtilTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 156
+        }
+      ]
+    },
+    {
+      "id": "D1142-04",
+      "title": "Store API authentication, token and request handling",
+      "candidateCapabilities": ["INT-07", "INT-11", "INT-16", "CAT-016", "CAT-018"],
+      "boundary": "CMS supplies operation dispatch and auth primitives; host owns HTTP rate limits, cache policy and transport. WooCommerce Store API wire compatibility is not implied.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": [
+          "docs/woocommerce-parity/m15-integration-boundaries.md",
+          "packages/core/tests/checkout-transport-parity.test.ts"
+        ],
+        "status": "Bounded local transport evidence, host rate-limit and cache behavior not verified."
+      },
+      "acceptance": "Test malformed cart tokens, rate limiting, concurrent nonce replay, crafted URL/filter values and isolation between shoppers. Record unsupported host transports.",
+      "sourceFiles": [
+        {
+          "filename": "plugins/woocommerce/client/admin/client/lib/async-requests/index.js",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 4
+        },
+        {
+          "filename": "plugins/woocommerce/client/admin/client/lib/async-requests/test/index.js",
+          "role": "test",
+          "status": "modified",
+          "changes": 38
+        },
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-rest-authentication.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 58
+        },
+        {
+          "filename": "plugins/woocommerce/includes/wc-rest-functions.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 7
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Authentication.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 31
+        },
+        {
+          "filename": "plugins/woocommerce/src/StoreApi/Utilities/JsonWebToken.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/rest-api/class-wc-rest-authentication-tests.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 37
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/RateLimitsTests.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 47
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Utilities/CartTokenUtilsTests.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 19
+        }
+      ]
+    },
+    {
+      "id": "D1142-05",
+      "title": "Report export and formula-safe CSV behavior",
+      "candidateCapabilities": ["REP-01", "REP-02", "REP-03", "INT-09"],
+      "boundary": "TanCommerce owns report data and CSV contracts; starter owns report controls.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": [
+          "docs/woocommerce-parity/m13-product-sales-report.md",
+          "docs/woocommerce-parity/m13-product-sales-report.md",
+          "docs/woocommerce-parity/m13-category-report-csv.md"
+        ],
+        "status": "Bounded product/category report evidence, delimiter-boundary acceptance remains open."
+      },
+      "acceptance": "Test formula prefixes after separators, quotes, CR/LF, tabs and whitespace in values, headers and metadata. Verify crafted report parameters cannot trigger unintended admin requests.",
+      "sourceFiles": [
+        {
+          "filename": "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
+          "role": "changelog",
+          "status": "added",
+          "changes": 4
+        },
+        {
+          "filename": "packages/js/csv-export/src/index.ts",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 3
+        },
+        {
+          "filename": "packages/js/csv-export/src/test/index.ts",
+          "role": "test",
+          "status": "modified",
+          "changes": 33
+        },
+        {
+          "filename": "plugins/woocommerce/client/admin/client/analytics/report/index.js",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 5
+        },
+        {
+          "filename": "plugins/woocommerce/client/admin/client/analytics/report/test/index.js",
+          "role": "test",
+          "status": "added",
+          "changes": 72
+        },
+        {
+          "filename": "plugins/woocommerce/includes/admin/reports/class-wc-report-customer-list.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 27
+        },
+        {
+          "filename": "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 20
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 81
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php",
+          "role": "test",
+          "status": "added",
+          "changes": 100
+        }
+      ]
+    },
+    {
+      "id": "D1142-06",
+      "title": "Email rendering, content permissions and social metadata",
+      "candidateCapabilities": ["MAIL-01", "MAIL-02", "MAIL-03", "CAT-029", "INT-07"],
+      "boundary": "TanCommerce owns commerce event inputs; host and injected mail adapter own rendering, delivery and logs; CMS owns saved content access.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": ["docs/woocommerce-parity/m12-mail-identity.md"],
+        "status": "Sender identity evidence is bounded; template privacy and host delivery remain open."
+      },
+      "acceptance": "Verify safe social and site text, saved-email permission checks, privacy-preserving logs and retry behavior that cannot change payment state. Verify the actual host adapter.",
+      "sourceFiles": [
+        {
+          "filename": "packages/php/email-editor/changelog/fix-social-link-icon-alt",
+          "role": "changelog",
+          "status": "added",
+          "changes": 4
+        },
+        {
+          "filename": "packages/php/email-editor/src/Integrations/Core/Renderer/Blocks/class-social-links.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "packages/php/email-editor/tests/integration/Integrations/Core/Renderer/Blocks/Social_Links_Test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 13
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/BlockEmailRenderer.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 10
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/EmailPostsRestController.php",
+          "role": "runtime-or-build-source",
+          "status": "added",
+          "changes": 60
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/EmailTemplates/TemplateApiController.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/Integration.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 15
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/PersonalizationTags/SiteTagsProvider.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 1
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/EmailEditor/PersonalizationTags/StoreTagsProvider.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/StructuredData/OpenGraphDescription.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 10
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/StructuredData/ProductOpenGraphTags.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/StructuredData/ProductTaxonomyOpenGraphTags.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 3
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/BlockEmailRendererTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 27
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/EmailPostsRestControllerTest.php",
+          "role": "test",
+          "status": "added",
+          "changes": 103
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/EmailTemplates/TemplateApiControllerTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 19
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/IntegrationTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 18
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/PersonalizationTags/SiteTagsProviderTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 17
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/PersonalizationTags/StoreTagsProviderTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 17
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/StructuredData/OpenGraphTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 21
+        }
+      ]
+    },
+    {
+      "id": "D1142-07",
+      "title": "WooCommerce and WordPress-specific surfaces",
+      "candidateCapabilities": ["INT-17", "INT-022", "INT-04", "INT-05"],
+      "boundary": "WooCommerce account linkage, WordPress notices, experiment assignment, block templates and native push permissions do not become TanCommerce core architecture. Equivalent CMS or host responsibilities, or explicit exclusions, require review.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": ["docs/woocommerce-parity/m15-catalog-readiness.md"],
+        "status": "Bounded readiness evidence only; equivalent outcomes and exclusions remain under review."
+      },
+      "acceptance": "Review each path against TanStack CMS and host public APIs. Record an explicit exclusion or assign a real existing boundary. Do not copy WordPress services into core.",
+      "sourceFiles": [
+        {
+          "filename": "packages/js/explat/changelog/update-assignment-route-docs",
+          "role": "changelog",
+          "status": "added",
+          "changes": 4
+        },
+        {
+          "filename": "packages/js/explat/src/assignment.ts",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 6
+        },
+        {
+          "filename": "packages/js/explat/src/test/assignment-test.js",
+          "role": "test",
+          "status": "modified",
+          "changes": 1
+        },
+        {
+          "filename": "plugins/woocommerce/includes/admin/helper/class-wc-helper-admin.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 11
+        },
+        {
+          "filename": "plugins/woocommerce/includes/admin/helper/class-wc-helper.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 113
+        },
+        {
+          "filename": "plugins/woocommerce/includes/react-admin/class-experimental-abtest.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 7
+        },
+        {
+          "filename": "plugins/woocommerce/src/Admin/API/Experiments.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 22
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/BlockTemplatesController.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 44
+        },
+        {
+          "filename": "plugins/woocommerce/src/Blocks/Utils/BlockTemplateUtils.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 5
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/MCP/McpAdapterVersionNotice.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 90
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/PushNotifications/PushNotifications.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 31
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/admin/helper/class-wc-helper-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 236
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Admin/API/ExperimentsTest.php",
+          "role": "test",
+          "status": "added",
+          "changes": 194
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTemplatesControllerTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 29
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/PushNotifications/PushNotificationsTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 151
+        }
+      ]
+    },
+    {
+      "id": "D1142-08",
+      "title": "Merchant setup, order withdrawal and compatibility",
+      "candidateCapabilities": ["ORD-017", "ORD-019"],
+      "boundary": "TanCommerce owns package and data-contract migrations; CMS owns upstream primitives; WordPress database routines are excluded.",
+      "status": "candidate_mapping_not_approved",
+      "tancommerceEvidence": {
+        "files": ["RESUME.md"],
+        "status": "No TanCommerce compatibility or migration evidence is inferred from WooCommerce release metadata."
+      },
+      "acceptance": "Test TanCommerce/CMS setup and migration behavior and failure recovery. Record WooCommerce database upgrade as a WordPress-specific exclusion.",
+      "sourceFiles": [
+        {
+          "filename": "plugins/woocommerce/includes/class-wc-install.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 3
+        },
+        {
+          "filename": "plugins/woocommerce/includes/class-woocommerce.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/includes/wc-update-functions.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 62
+        },
+        {
+          "filename": "plugins/woocommerce/src/Internal/OrderWithdrawal/OrderWithdrawalFormProcessor.php",
+          "role": "runtime-or-build-source",
+          "status": "modified",
+          "changes": 8
+        },
+        {
+          "filename": "plugins/woocommerce/tests/e2e/tests/onboarding/setup-checklist.spec.ts",
+          "role": "test",
+          "status": "modified",
+          "changes": 2
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/includes/wc-update-functions-test.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 36
+        },
+        {
+          "filename": "plugins/woocommerce/tests/php/src/Internal/OrderWithdrawal/OrderWithdrawalTest.php",
+          "role": "test",
+          "status": "modified",
+          "changes": 33
+        }
+      ]
+    }
+  ],
+  "metadataOnlyFiles": [
+    {
+      "filename": "plugins/woocommerce/composer.json",
+      "disposition": "release-metadata-only",
+      "note": "Supports WooCommerce tag/version comparison, not a separately counted commerce capability. TanCommerce compatibility requires its own migration evidence."
+    },
+    {
+      "filename": "plugins/woocommerce/package.json",
+      "disposition": "release-metadata-only",
+      "note": "Supports WooCommerce tag/version comparison, not a separately counted commerce capability. TanCommerce compatibility requires its own migration evidence."
+    },
+    {
+      "filename": "plugins/woocommerce/phpstan-baseline.neon",
+      "disposition": "release-metadata-only",
+      "note": "Supports WooCommerce tag/version comparison, not a separately counted commerce capability. TanCommerce compatibility requires its own migration evidence."
+    },
+    {
+      "filename": "plugins/woocommerce/readme.txt",
+      "disposition": "release-metadata-only",
+      "note": "Supports WooCommerce tag/version comparison, not a separately counted commerce capability. TanCommerce compatibility requires its own migration evidence."
+    },
+    {
+      "filename": "plugins/woocommerce/woocommerce.php",
+      "disposition": "release-metadata-only",
+      "note": "Supports WooCommerce tag/version comparison, not a separately counted commerce capability. TanCommerce compatibility requires its own migration evidence."
+    }
+  ]
+}
