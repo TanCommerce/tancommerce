@@ -308,6 +308,7 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
 const productSalesProductRowSchema = z.object({
   productId: z.string().min(1).nullable(),
   productTitle: z.string().min(1),
+  sku: z.string().min(1).nullable().optional(),
   categories: z.array(z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) })),
   stockState: z.enum(["tracked", "untracked", "mixed", "unavailable"]).optional(),
   stockQuantity: z.int().nonnegative().safe().nullable().optional(),
@@ -1031,9 +1032,7 @@ function ProductSalesReportScreen() {
   const totalPages = Math.ceil(totalItems / pageSize);
   const currentPageOutOfRange = totalPages > 0 && currentPage > totalPages;
   const sortBy = search.sortBy ?? "itemsSold";
-  const direction =
-    search.direction ??
-    (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
+  const direction = search.direction ?? (sortBy === "product" || sortBy === "sku" ? "asc" : "desc");
   const currentReportHref = (
     input: Omit<
       Parameters<typeof reportHref>[0],
@@ -1361,7 +1360,7 @@ function ProductSalesReportScreen() {
                 q: query,
                 groupBy: "product",
                 comparisonProductIds,
-                sortBy: sortBy === "sku" || sortBy === "variationsSold" ? "itemsSold" : sortBy,
+                sortBy: sortBy === "variationsSold" ? "itemsSold" : sortBy,
                 direction,
               })}
               aria-current={groupBy === "product" ? "page" : undefined}
@@ -1860,16 +1859,12 @@ function ProductSalesReportScreen() {
           />
           <nav aria-label="Product sales report sorting">
             {reportSortFields.map((field) => {
-              if (groupBy === "product" ? field === "sku" : field === "variationsSold") {
+              if (groupBy !== "product" && field === "variationsSold") {
                 return null;
               }
-              const defaultDirection =
-                field === "product" || (field === "sku" && groupBy === "variant") ? "asc" : "desc";
+              const defaultDirection = field === "product" || field === "sku" ? "asc" : "desc";
               const currentDirection =
-                search.direction ??
-                (sortBy === "product" || (sortBy === "sku" && groupBy === "variant")
-                  ? "asc"
-                  : "desc");
+                search.direction ?? (sortBy === "product" || sortBy === "sku" ? "asc" : "desc");
               const direction =
                 field === sortBy ? (currentDirection === "asc" ? "desc" : "asc") : defaultDirection;
               const labels: Record<SortBy, string> = {
@@ -2013,6 +2008,7 @@ function ProductSalesReportScreen() {
                         search.compareTo,
                       ),
                   },
+                  { id: "sku", label: "SKU", render: (row) => row.sku ?? "—" },
                   { id: "currency", label: "Currency", render: (row) => row.currency },
                   { id: "itemsSold", label: "Units sold", render: (row) => row.itemsSold },
                   {
