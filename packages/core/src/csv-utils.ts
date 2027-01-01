@@ -12,7 +12,8 @@ export function csvField(value: CsvFieldValue) {
     firstVisibleCharacter += 1;
   }
   const safeValue = "=+-@".includes(value[firstVisibleCharacter] ?? " ") ? `'${value}` : value;
-  return /[",\r\n]/.test(safeValue) ? `"${safeValue.replaceAll('"', '""')}"` : safeValue;
+  const escaped = /[",\r\n]/.test(safeValue) ? `"${safeValue.replaceAll('"', '""')}"` : safeValue;
+  return escaped.replaceAll(/[;\r\n](?=[ "]*[=+\-@\t\r])/gu, (separator) => `${separator}'`);
 }
 
 export function csvRow(values: ReadonlyArray<CsvFieldValue>) {

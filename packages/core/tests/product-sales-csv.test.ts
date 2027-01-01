@@ -197,6 +197,30 @@ it("neutralizes spreadsheet formulas in report text and identifiers", () => {
   expect(result.csv).toContain("'-2+3");
 });
 
+it("neutralizes spreadsheet formulas after alternate CSV cell separators", () => {
+  const result = buildProductSalesCsvExport({
+    report: {
+      ...report,
+      items: [
+        {
+          ...report.items[0],
+          productTitle: "Widget; =1+1",
+          sku: "SKU, first line\n\t@SUM(A1:A2)",
+        },
+      ],
+    },
+    sortBy: "product",
+    direction: "asc",
+  });
+
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") {
+    throw new Error("Expected CSV export to be ready");
+  }
+  expect(result.csv).toContain("Widget;' =1+1");
+  expect(result.csv).toContain('"SKU, first line\n\'\t@SUM(A1:A2)"');
+});
+
 it("keeps report metadata when there are no matching product rows", () => {
   const result = buildProductSalesCsvExport({
     report: { ...report, items: [] },

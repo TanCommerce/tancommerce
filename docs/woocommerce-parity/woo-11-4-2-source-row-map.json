@@ -487,10 +487,10 @@
       "tancommerceEvidence": {
         "files": [
           "docs/woocommerce-parity/m13-product-sales-report.md",
-          "docs/woocommerce-parity/m13-product-sales-report.md",
-          "docs/woocommerce-parity/m13-category-report-csv.md"
+          "docs/woocommerce-parity/m13-category-report-csv.md",
+          "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md"
         ],
-        "status": "Bounded product/category report evidence, delimiter-boundary acceptance remains open."
+        "status": "Bounded local product/category/order serializer tests pass, including semicolon and embedded-line-break formula guards added for the 11.4.2 delta. Remaining report and request-construction gaps are listed in the evidence note."
       },
       "acceptance": "Test formula prefixes after separators, quotes, CR/LF, tabs and whitespace in values, headers and metadata. Verify crafted report parameters cannot trigger unintended admin requests.",
       "sourceFiles": [
