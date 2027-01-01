@@ -169,6 +169,41 @@ export function providerCheckoutOps(
       },
     }),
     defineOp({
+      name: "tancommerceStartExistingOrderPayment",
+      method: "POST",
+      access: "public",
+      description:
+        "Start a configured hosted provider payment for an eligible unpaid order owned by the current shopper.",
+      input: z.strictObject({
+        orderId: checkoutId,
+        providerId: z
+          .string()
+          .regex(/^[a-z][a-z0-9_-]{0,63}$/)
+          .optional(),
+      }),
+      async run(input, ctx) {
+        const shopper = await owner(ctx);
+        const { assertCheckoutPaymentSelection } = await import("./payment-selection-settings.ts");
+        await assertCheckoutPaymentSelection(Boolean(input.providerId));
+        const providerId = input.providerId ?? (routes.length === 1 ? routes[0]?.providerId : null);
+        const route = routes.find((candidate) => candidate.providerId === providerId);
+        if (!route) {
+          throw new CmsError("Select an available payment provider.", "BAD_REQUEST", {
+            reason: "PAYMENT_PROVIDER_UNAVAILABLE",
+          });
+        }
+        try {
+          route.registry.requireCheckout(route.scope, route.providerId, route.requirements);
+        } catch {
+          throw new CmsError("The selected payment provider is unavailable.", "NOT_CONFIGURED", {
+            reason: "PAYMENT_PROVIDER_UNAVAILABLE",
+          });
+        }
+        const { startExistingOrderPayment } = await import("./provider-checkout-start.ts");
+        return startExistingOrderPayment(name, shopper, input.orderId, route);
+      },
+    }),
+    defineOp({
       name: "tancommerceReconcileProviderCheckout",
       method: "POST",
       access: "public",

@@ -23,6 +23,7 @@ import {
 } from "./provider-event-work.ts";
 import type { ProviderEventClaim } from "./provider-event-work.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { readExistingOrderPaymentTarget } from "./existing-order-payment.ts";
 import {
   readFlutterwaveMarketplaceRouting,
   readPaystackMarketplaceRouting,
@@ -88,6 +89,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
     return "pending";
   }
   assertProviderAttemptIdentity(initial.doc, attempt.data);
+  const reservation = readReservation(initial.doc);
   let paystackMarketplace: ReturnType<typeof readPaystackMarketplaceRouting> | undefined;
   let flutterwaveMarketplace: ReturnType<typeof readFlutterwaveMarketplaceRouting> | undefined;
   if (hasMarketplaceState(initial.doc)) {
@@ -115,13 +117,31 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       return "pending";
     }
   }
-  const reservation = readReservation(initial.doc);
-  if (reservation.quote.payableAmount === undefined) {
+  const initialOrder = await storage.getDocument(orderCollection.name, checkoutId);
+  let existingTarget: ReturnType<typeof readExistingOrderPaymentTarget> | undefined;
+  if (initialOrder && !initialOrder.deletedAt) {
+    if (reservation.paymentStatus === "pending") {
+      try {
+        const storeKey = z.string().min(1).parse(initial.doc.storeId);
+        existingTarget = readExistingOrderPaymentTarget(storeKey, initialOrder, initial, {
+          allowPaymentAttempt: true,
+        });
+      } catch {
+        return "pending";
+      }
+    } else if (reservation.paymentStatus !== "paid") {
+      return "pending";
+    }
+  }
+  if (!existingTarget && reservation.quote.payableAmount === undefined) {
     return "pending";
   }
   const expected = {
     reference: attempt.data.reference,
-    amount: { amount: reservation.quote.payableAmount, currency: reservation.quote.currency },
+    amount: existingTarget?.amount ?? {
+      amount: reservation.quote.payableAmount!,
+      currency: reservation.quote.currency,
+    },
   };
   if (
     eventClaim &&
@@ -173,6 +193,7 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       return "pending";
     }
     const state = readReservation(row.doc);
+    const previous = await tx.getDocument(orderCollection.name, checkoutId);
     if (
       state.quote.version !== reservation.quote.version ||
       state.quote.payableAmount !== expected.amount.amount ||
@@ -210,7 +231,6 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
     } else if (hasMarketplaceState(row.doc)) {
       return "pending";
     }
-    const previous = await tx.getDocument(orderCollection.name, checkoutId);
     if (state.paymentStatus === "paid") {
       const identity = z
         .object({
@@ -238,6 +258,75 @@ export async function reconcileProviderCheckout(input: Input): Promise<"paid" | 
       }
       if (eventClaim && !(await checkpointProviderPaymentSettlement(tx, eventClaim, checkoutId))) {
         return "pending";
+      }
+      return "paid";
+    }
+    if (previous && existingTarget && state.paymentStatus === "pending") {
+      const storeKey = z.string().min(1).safeParse(row.doc.storeId);
+      if (!storeKey.success) {
+        return "pending";
+      }
+      let currentTarget: ReturnType<typeof readExistingOrderPaymentTarget>;
+      try {
+        currentTarget = readExistingOrderPaymentTarget(storeKey.data, previous, row, {
+          allowPaymentAttempt: true,
+        });
+      } catch {
+        return "pending";
+      }
+      if (
+        currentTarget.amount.amount !== expected.amount.amount ||
+        currentTarget.amount.currency !== expected.amount.currency
+      ) {
+        return "pending";
+      }
+      const paidAt = new Date().toISOString();
+      await commitDocument(
+        orderCollection.name,
+        checkoutId,
+        {
+          ...previous.doc,
+          status: "processing",
+          paymentStatus: "paid",
+          paidAt,
+          providerPaymentIdentity: {
+            provider: providerId,
+            account: scope.account,
+            environment: scope.environment,
+            paymentId: evidence.paymentId,
+          },
+          providerPaymentKey: paymentKey,
+          published: false,
+        },
+        {
+          ctx: context,
+          actor: "tancommerce-order-payment-settlement",
+          expectedRevision: z.int().positive().parse(previous.doc._revision),
+          expectedPendingVersion: 0,
+        },
+      );
+      if (state.downloadSnapshot?.length) {
+        await issueDownloadGrants(tx, checkoutId, state.downloadSnapshot);
+      }
+      const effects = z.array(z.string()).safeParse(row.doc.completedEffects);
+      await commitDocument(
+        checkoutAttemptCollection.name,
+        checkoutId,
+        {
+          ...row.doc,
+          paymentStatus: "paid",
+          reservationState: "consumed",
+          completedEffects: [...new Set([...(effects.success ? effects.data : []), "payment"])],
+        },
+        {
+          ctx: context,
+          actor: "tancommerce-order-payment-settlement",
+          expectedRevision: z.int().positive().parse(row.doc._revision),
+          expectedPendingVersion: 0,
+        },
+      );
+      if (eventClaim && !(await checkpointProviderPaymentSettlement(tx, eventClaim, checkoutId))) {
+        throw new Error("Provider event settlement checkpoint lost its claim.");
       }
       return "paid";
     }
