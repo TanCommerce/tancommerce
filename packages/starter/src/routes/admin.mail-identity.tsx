@@ -26,7 +26,15 @@ const identity = z
     replyTo: z.union([z.literal(""), z.email().max(254)]),
   })
   .refine((value) => !value.name || Boolean(value.from));
-const saved = z.object({ identity, version: z.string().regex(/^(0|[1-9]\d{0,15})$/) });
+const notificationsSchema = z.object({
+  customerOrderConfirmation: z.boolean(),
+  customerOrderCompleted: z.boolean(),
+});
+const saved = z.object({
+  identity,
+  notifications: notificationsSchema,
+  version: z.string().regex(/^(0|[1-9]\d{0,15})$/),
+});
 const load = createServerFn({ method: "GET" }).handler(async () => {
   const response = await cmsCheckoutRequest(getRequest(), "tancommerceGetMailIdentitySettings", {});
   if (!response.ok) {
@@ -49,6 +57,9 @@ function MailIdentity() {
   const router = useRouter();
   const { session } = Route.useRouteContext();
   const [value, setValue] = useState(current?.identity ?? { name: "", from: "", replyTo: "" });
+  const [notifications, setNotifications] = useState(
+    current?.notifications ?? { customerOrderConfirmation: true, customerOrderCompleted: true },
+  );
   const [version, setVersion] = useState(current?.version);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -68,10 +79,11 @@ function MailIdentity() {
     try {
       const result = await checkoutCommand(
         "tancommerceSaveMailIdentitySettings",
-        { identity: value, expectedVersion: version },
+        { identity: value, notifications, expectedVersion: version },
         saved,
       );
       setValue(result.identity);
+      setNotifications(result.notifications);
       setVersion(result.version);
       setMessage("Email identity saved.");
       await router.invalidate();
@@ -108,6 +120,36 @@ function MailIdentity() {
             </label>
           ))}
           <p>Leave fields empty to use the host adapter defaults. Preview does not send email.</p>
+          <fieldset disabled={!canWrite || busy}>
+            <legend>Customer order email notifications</legend>
+            <label>
+              <input
+                type="checkbox"
+                checked={notifications.customerOrderConfirmation}
+                onChange={(event) =>
+                  setNotifications({
+                    ...notifications,
+                    customerOrderConfirmation: event.currentTarget.checked,
+                  })
+                }
+              />
+              Payment confirmation
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={notifications.customerOrderCompleted}
+                onChange={(event) =>
+                  setNotifications({
+                    ...notifications,
+                    customerOrderCompleted: event.currentTarget.checked,
+                  })
+                }
+              />
+              Order completed
+            </label>
+            <p>Disabled notifications are skipped when their order event occurs.</p>
+          </fieldset>
           {identity.safeParse(value).success ? (
             <p>
               Sender preview ·{" "}
