@@ -28,6 +28,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
       data: [{ current_period_end: renewalSeconds }],
     },
   };
+  let paymentMethodCustomer = "cus_someone_else";
   const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
     const path = new URL(String(request)).pathname;
     if (path === `/v1/subscriptions/${subscription.id}`) {
@@ -45,7 +46,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     if (path === "/v1/payment_methods/pm_reminderfixture") {
       return Response.json({
         id: "pm_reminderfixture",
-        customer: subscription.customer,
+        customer: paymentMethodCustomer,
         livemode: false,
         type: "card",
         card: { brand: "visa", last4: "4242" },
@@ -94,8 +95,11 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     });
 
   await expect(deliver(now)).resolves.toMatchObject({ sent: 0, retried: 1 });
-  await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 1, retried: 0 });
-  await expect(deliver(now + 120_000)).resolves.toMatchObject({ sent: 0 });
+  expect(send).not.toHaveBeenCalled();
+  paymentMethodCustomer = subscription.customer;
+  await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 0, retried: 1 });
+  await expect(deliver(now + 180_000)).resolves.toMatchObject({ sent: 1, retried: 0 });
+  await expect(deliver(now + 300_000)).resolves.toMatchObject({ sent: 0 });
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0]?.[0]).toMatchObject({
     to: "shopper@example.test",
@@ -114,7 +118,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     limit: 5,
   });
   expect(reminders.items).toHaveLength(1);
-  expect(reminders.items[0]?.doc).toMatchObject({ published: false, status: "sent", attempts: 2 });
+  expect(reminders.items[0]?.doc).toMatchObject({ published: false, status: "sent", attempts: 3 });
 });
 
 it("cancels due work when Stripe reports a changed period or manual collection", async () => {
