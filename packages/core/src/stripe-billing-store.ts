@@ -31,6 +31,13 @@ const context = systemContext("persist Stripe storefront billing");
 const signupSchema = z.object({
   owner: z.string().min(1),
   customerId: z.string().regex(/^cus_[a-zA-Z0-9]+$/),
+  /** Host-sourced billing country captured from its validated checkout state. */
+  billingCountrySnapshot: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
   priceId: z.string().regex(/^price_[a-zA-Z0-9]+$/),
   approvedPriceIds: z.array(z.string().regex(/^price_[a-zA-Z0-9]+$/)).optional(),
   trialDays: stripeTrialDays,
@@ -141,6 +148,7 @@ export async function startStorefrontStripeSubscription(
     signup.subscriptionId ||
     signup.owner !== proposed.owner ||
     signup.customerId !== proposed.customerId ||
+    signup.billingCountrySnapshot !== proposed.billingCountrySnapshot ||
     signup.priceId !== proposed.priceId ||
     signup.trialDays !== proposed.trialDays ||
     signup.email !== proposed.email ||

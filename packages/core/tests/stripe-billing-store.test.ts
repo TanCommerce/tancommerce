@@ -203,6 +203,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     requestId,
     owner: "shopper",
     customerId: subscription.customer,
+    billingCountrySnapshot: "GB",
     priceId: "price_fixture",
     trialDays: 14,
     email: "billing@example.test",
@@ -224,6 +225,9 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   await expect(
     startStorefrontStripeSubscription(stripe, scope, { ...signup, owner: "other" }),
   ).rejects.toThrow();
+  await expect(
+    startStorefrontStripeSubscription(stripe, scope, { ...signup, billingCountrySnapshot: "UK" }),
+  ).rejects.toThrow("Subscription signup could not be reused");
   expect(fetch).toHaveBeenCalledTimes(1);
 
   const deliver = (type: string, object: string, id: string) => {
@@ -258,6 +262,10 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
   expect(await record("subscription", subscription.id)).toMatchObject({
     published: false,
     data: { owner: "shopper", status: "trialing" },
+  });
+  expect(await record("signup", requestId)).toMatchObject({
+    published: false,
+    data: { billingCountrySnapshot: "GB" },
   });
   expect(
     (
