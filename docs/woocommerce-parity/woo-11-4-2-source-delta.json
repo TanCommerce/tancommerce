@@ -1,0 +1,1003 @@
+{
+  "schemaVersion": 1,
+  "fromVersion": "11.4.1",
+  "fromCommit": "1a45846da638c3de37a684554d5331a704df73e1",
+  "targetVersion": "11.4.2",
+  "targetCommit": "be97282db145812d98dc439275117fd295b496bc",
+  "observedAt": "2027-01-01",
+  "officialReleaseDate": "2026-12-29",
+  "officialReleaseUrl": "https://developer.woocommerce.com/2026/12/29/woocommerce-11-4-2/",
+  "comparison": {
+    "source": "GitHub compare API repos/woocommerce/woocommerce/compare/11.4.1...11.4.2",
+    "mergeBase": "1a45846da638c3de37a684554d5331a704df73e1",
+    "aheadBy": 8,
+    "behindBy": 0,
+    "changedFileCount": 118,
+    "counts": {
+      "changelog": 5,
+      "runtime-or-build-source": 59,
+      "test": 49,
+      "release-metadata": 5
+    }
+  },
+  "commits": [
+    {
+      "sha": "d3450d51edd8476324d2d7d25964a55b7fd90c1e",
+      "subject": "Update stable tag to 11.4.1 (release/11.4) (#72402)"
+    },
+    {
+      "sha": "cc4572354b090731a99fe6d4a959ec8eed6a152e",
+      "subject": "[Backport to release/11.4] Fix WooCommerce block template file resolution (#72536)"
+    },
+    {
+      "sha": "37cfc20f0d664aec5e62b9ba01b87eedb4c66201",
+      "subject": "[Backport to release/11.4] Fix fatals when generating Open Graph data if some filters return missing descriptions, excerpts, etc. (#72542)"
+    },
+    {
+      "sha": "fdb2961cb54130ddbe9a345e052d6a557e1813e2",
+      "subject": "[Backport to release/11.4] Name the plugin that bundles an outdated MCP Adapter in the notice (#72453)"
+    },
+    {
+      "sha": "c87366cfafd7db715a8d81c78cc677b5f03e6152",
+      "subject": "[Backport to release/11.4] Fix oversized product bulk edit requests (#72624)"
+    },
+    {
+      "sha": "eaf87de40d5bd477ff46c6a46ba04b882f6bd2bc",
+      "subject": "Bump WooCommerce version to `11.4.2` on `release/11.4` (#72763)"
+    },
+    {
+      "sha": "bef3cf1ab1e7fbb5137fd7f82f3f73e7c6317b2f",
+      "subject": "[WooCommerce 11.4.2]: PRs to include into 11.4.2 (#72762)"
+    },
+    {
+      "sha": "be97282db145812d98dc439275117fd295b496bc",
+      "subject": "Release: Prepare the changelog for 11.4.2 (#72766)"
+    }
+  ],
+  "files": [
+    {
+      "filename": "packages/js/components/changelog/fix-variations-search-rest-api-requests",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "changes": 4,
+      "category": "changelog"
+    },
+    {
+      "filename": "packages/js/components/src/advanced-filters/attribute-filter.tsx",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "changes": 6,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "packages/js/components/src/advanced-filters/test/attribute-filter.test.tsx",
+      "status": "added",
+      "additions": 98,
+      "deletions": 0,
+      "changes": 98,
+      "category": "test"
+    },
+    {
+      "filename": "packages/js/components/src/search/autocompleters/test/variations.test.ts",
+      "status": "modified",
+      "additions": 56,
+      "deletions": 0,
+      "changes": 56,
+      "category": "test"
+    },
+    {
+      "filename": "packages/js/components/src/search/autocompleters/variations.tsx",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 9,
+      "changes": 11,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "changes": 4,
+      "category": "changelog"
+    },
+    {
+      "filename": "packages/js/csv-export/src/index.ts",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "changes": 3,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "packages/js/csv-export/src/test/index.ts",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 0,
+      "changes": 33,
+      "category": "test"
+    },
+    {
+      "filename": "packages/js/explat/changelog/update-assignment-route-docs",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "changes": 4,
+      "category": "changelog"
+    },
+    {
+      "filename": "packages/js/explat/src/assignment.ts",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "changes": 6,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "packages/js/explat/src/test/assignment-test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "category": "test"
+    },
+    {
+      "filename": "packages/php/email-editor/changelog/fix-social-link-icon-alt",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "changes": 4,
+      "category": "changelog"
+    },
+    {
+      "filename": "packages/php/email-editor/src/Integrations/Core/Renderer/Blocks/class-social-links.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "packages/php/email-editor/tests/integration/Integrations/Core/Renderer/Blocks/Social_Links_Test.php",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 0,
+      "changes": 13,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/client/admin/client/analytics/report/index.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "changes": 5,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/client/admin/client/analytics/report/test/index.js",
+      "status": "added",
+      "additions": 72,
+      "deletions": 0,
+      "changes": 72,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/client/admin/client/lib/async-requests/index.js",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 2,
+      "changes": 4,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/client/admin/client/lib/async-requests/test/index.js",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 1,
+      "changes": 38,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/client/legacy/changelog/fix-bulk-edit-taxonomy-request-size",
+      "status": "added",
+      "additions": 4,
+      "deletions": 0,
+      "changes": 4,
+      "category": "changelog"
+    },
+    {
+      "filename": "plugins/woocommerce/client/legacy/js/admin/quick-edit.js",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 6,
+      "changes": 25,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/composer.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "release-metadata"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/admin/helper/class-wc-helper-admin.php",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 6,
+      "changes": 11,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/admin/helper/class-wc-helper.php",
+      "status": "modified",
+      "additions": 94,
+      "deletions": 19,
+      "changes": 113,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/admin/reports/class-wc-report-customer-list.php",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 9,
+      "changes": 27,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-ajax.php",
+      "status": "modified",
+      "additions": 12,
+      "deletions": 5,
+      "changes": 17,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-checkout.php",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 5,
+      "changes": 25,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-download-handler.php",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "changes": 5,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-form-handler.php",
+      "status": "modified",
+      "additions": 13,
+      "deletions": 1,
+      "changes": 14,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-install.php",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "changes": 3,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-privacy-erasers.php",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "changes": 5,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-wc-rest-authentication.php",
+      "status": "modified",
+      "additions": 43,
+      "deletions": 15,
+      "changes": 58,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/class-woocommerce.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/data-stores/class-wc-customer-data-store.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/data-stores/class-wc-product-data-store-cpt.php",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "changes": 3,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/react-admin/class-experimental-abtest.php",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 3,
+      "changes": 7,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/rest-api/Controllers/Version1/class-wc-rest-customers-v1-controller.php",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 2,
+      "changes": 6,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/rest-api/Controllers/Version2/class-wc-rest-customers-v2-controller.php",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 1,
+      "changes": 34,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/shortcodes/class-wc-shortcode-order-tracking.php",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "changes": 8,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/wc-rest-functions.php",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 0,
+      "changes": 7,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/wc-update-functions.php",
+      "status": "modified",
+      "additions": 62,
+      "deletions": 0,
+      "changes": 62,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/includes/wc-user-functions.php",
+      "status": "modified",
+      "additions": 7,
+      "deletions": 3,
+      "changes": 10,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/package.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "release-metadata"
+    },
+    {
+      "filename": "plugins/woocommerce/phpstan-baseline.neon",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 31,
+      "changes": 32,
+      "category": "release-metadata"
+    },
+    {
+      "filename": "plugins/woocommerce/readme.txt",
+      "status": "modified",
+      "additions": 31,
+      "deletions": 3,
+      "changes": 34,
+      "category": "release-metadata"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Admin/API/Experiments.php",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 3,
+      "changes": 22,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
+      "status": "modified",
+      "additions": 20,
+      "deletions": 0,
+      "changes": 20,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/Assets/AssetDataRegistry.php",
+      "status": "modified",
+      "additions": 25,
+      "deletions": 3,
+      "changes": 28,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/BlockTemplatesController.php",
+      "status": "modified",
+      "additions": 30,
+      "deletions": 14,
+      "changes": 44,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/BlockTypes/OrderConfirmation/AbstractOrderConfirmationBlock.php",
+      "status": "modified",
+      "additions": 11,
+      "deletions": 0,
+      "changes": 11,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/Utils/BlocksSharedState.php",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 16,
+      "changes": 18,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/Utils/BlockTemplateUtils.php",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 1,
+      "changes": 5,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Blocks/Utils/CartCheckoutUtils.php",
+      "status": "modified",
+      "additions": 51,
+      "deletions": 0,
+      "changes": 51,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/BlockEmailRenderer.php",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 1,
+      "changes": 10,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/EmailPostsRestController.php",
+      "status": "added",
+      "additions": 60,
+      "deletions": 0,
+      "changes": 60,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/EmailTemplates/TemplateApiController.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/Integration.php",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 6,
+      "changes": 15,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/PersonalizationTags/SiteTagsProvider.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "changes": 1,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/EmailEditor/PersonalizationTags/StoreTagsProvider.php",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/MCP/McpAdapterVersionNotice.php",
+      "status": "modified",
+      "additions": 70,
+      "deletions": 20,
+      "changes": 90,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/OrderWithdrawal/OrderWithdrawalFormProcessor.php",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "changes": 8,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/PushNotifications/PushNotifications.php",
+      "status": "modified",
+      "additions": 28,
+      "deletions": 3,
+      "changes": 31,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/StructuredData/OpenGraphDescription.php",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 2,
+      "changes": 10,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/StructuredData/ProductOpenGraphTags.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/StructuredData/ProductTaxonomyOpenGraphTags.php",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 1,
+      "changes": 3,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/Utilities/FilesystemUtil.php",
+      "status": "modified",
+      "additions": 35,
+      "deletions": 32,
+      "changes": 67,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/Utilities/OrderAnonymizationUtil.php",
+      "status": "added",
+      "additions": 42,
+      "deletions": 0,
+      "changes": 42,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/Internal/Utilities/Users.php",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 0,
+      "changes": 6,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Authentication.php",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 14,
+      "changes": 31,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Routes/V1/Checkout.php",
+      "status": "modified",
+      "additions": 0,
+      "deletions": 20,
+      "changes": 20,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Routes/V1/CheckoutOrder.php",
+      "status": "modified",
+      "additions": 25,
+      "deletions": 1,
+      "changes": 26,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Utilities/CheckoutTrait.php",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 3,
+      "changes": 32,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Utilities/JsonWebToken.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Utilities/OrderAuthorizationTrait.php",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 0,
+      "changes": 8,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/src/StoreApi/Utilities/OrderController.php",
+      "status": "modified",
+      "additions": 32,
+      "deletions": 0,
+      "changes": 32,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/templates/checkout/form-pay.php",
+      "status": "modified",
+      "additions": 6,
+      "deletions": 3,
+      "changes": 9,
+      "category": "runtime-or-build-source"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/e2e/tests/onboarding/setup-checklist.spec.ts",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/e2e/tests/product/product-bulk-edit-taxonomies.spec.ts",
+      "status": "modified",
+      "additions": 10,
+      "deletions": 0,
+      "changes": 10,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/legacy/unit-tests/customer/functions.php",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 0,
+      "changes": 21,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/legacy/unit-tests/util/class-wc-tests-user-functions.php",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 5,
+      "changes": 10,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/admin/helper/class-wc-helper-test.php",
+      "status": "modified",
+      "additions": 235,
+      "deletions": 1,
+      "changes": 236,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
+      "status": "modified",
+      "additions": 81,
+      "deletions": 0,
+      "changes": 81,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/class-wc-ajax-test.php",
+      "status": "modified",
+      "additions": 183,
+      "deletions": 0,
+      "changes": 183,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/class-wc-checkout-test.php",
+      "status": "modified",
+      "additions": 80,
+      "deletions": 4,
+      "changes": 84,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/class-wc-download-handler-tests.php",
+      "status": "modified",
+      "additions": 77,
+      "deletions": 0,
+      "changes": 77,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/class-wc-form-handler-test.php",
+      "status": "modified",
+      "additions": 193,
+      "deletions": 9,
+      "changes": 202,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/class-wc-privacy-erasers-test.php",
+      "status": "added",
+      "additions": 72,
+      "deletions": 0,
+      "changes": 72,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/data-stores/class-wc-product-data-store-cpt-test.php",
+      "status": "modified",
+      "additions": 44,
+      "deletions": 0,
+      "changes": 44,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/rest-api/class-wc-rest-authentication-tests.php",
+      "status": "modified",
+      "additions": 37,
+      "deletions": 0,
+      "changes": 37,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/rest-api/Controllers/Version3/class-wc-rest-customers-controller-tests.php",
+      "status": "modified",
+      "additions": 223,
+      "deletions": 0,
+      "changes": 223,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/shortcodes/class-wc-shortcode-checkout-test.php",
+      "status": "modified",
+      "additions": 69,
+      "deletions": 0,
+      "changes": 69,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/shortcodes/class-wc-shortcode-order-tracking-test.php",
+      "status": "modified",
+      "additions": 16,
+      "deletions": 0,
+      "changes": 16,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/includes/wc-update-functions-test.php",
+      "status": "modified",
+      "additions": 36,
+      "deletions": 0,
+      "changes": 36,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Admin/API/ExperimentsTest.php",
+      "status": "added",
+      "additions": 194,
+      "deletions": 0,
+      "changes": 194,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php",
+      "status": "added",
+      "additions": 100,
+      "deletions": 0,
+      "changes": 100,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/Assets/AssetDataRegistry.php",
+      "status": "modified",
+      "additions": 80,
+      "deletions": 0,
+      "changes": 80,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTemplatesControllerTest.php",
+      "status": "modified",
+      "additions": 29,
+      "deletions": 0,
+      "changes": 29,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/Checkout.php",
+      "status": "modified",
+      "additions": 23,
+      "deletions": 0,
+      "changes": 23,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/HydratedCartCacheTest.php",
+      "status": "added",
+      "additions": 154,
+      "deletions": 0,
+      "changes": 154,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/BlockTypes/OrderConfirmation/OrderConfirmationPermissions.php",
+      "status": "added",
+      "additions": 175,
+      "deletions": 0,
+      "changes": 175,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/RateLimitsTests.php",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 9,
+      "changes": 47,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Checkout.php",
+      "status": "modified",
+      "additions": 77,
+      "deletions": 0,
+      "changes": 77,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/CheckoutRetryCouponUsage.php",
+      "status": "added",
+      "additions": 515,
+      "deletions": 0,
+      "changes": 515,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Order.php",
+      "status": "modified",
+      "additions": 58,
+      "deletions": 0,
+      "changes": 58,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Utilities/CartTokenUtilsTests.php",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 0,
+      "changes": 19,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Blocks/Utils/BlocksSharedStateTest.php",
+      "status": "modified",
+      "additions": 38,
+      "deletions": 0,
+      "changes": 38,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/BlockEmailRendererTest.php",
+      "status": "modified",
+      "additions": 27,
+      "deletions": 0,
+      "changes": 27,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/EmailPostsRestControllerTest.php",
+      "status": "added",
+      "additions": 103,
+      "deletions": 0,
+      "changes": 103,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/EmailTemplates/TemplateApiControllerTest.php",
+      "status": "modified",
+      "additions": 19,
+      "deletions": 0,
+      "changes": 19,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/IntegrationTest.php",
+      "status": "modified",
+      "additions": 18,
+      "deletions": 0,
+      "changes": 18,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/PersonalizationTags/SiteTagsProviderTest.php",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 0,
+      "changes": 17,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/EmailEditor/PersonalizationTags/StoreTagsProviderTest.php",
+      "status": "modified",
+      "additions": 17,
+      "deletions": 0,
+      "changes": 17,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/OrderWithdrawal/OrderWithdrawalTest.php",
+      "status": "modified",
+      "additions": 33,
+      "deletions": 0,
+      "changes": 33,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/PushNotifications/PushNotificationsTest.php",
+      "status": "modified",
+      "additions": 133,
+      "deletions": 18,
+      "changes": 151,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/StructuredData/OpenGraphTest.php",
+      "status": "modified",
+      "additions": 21,
+      "deletions": 0,
+      "changes": 21,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/FilesystemUtilTest.php",
+      "status": "modified",
+      "additions": 156,
+      "deletions": 0,
+      "changes": 156,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/OrderAnonymizationUtilTest.php",
+      "status": "added",
+      "additions": 61,
+      "deletions": 0,
+      "changes": 61,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/tests/php/src/Internal/Utilities/UsersTest.php",
+      "status": "modified",
+      "additions": 142,
+      "deletions": 0,
+      "changes": 142,
+      "category": "test"
+    },
+    {
+      "filename": "plugins/woocommerce/woocommerce.php",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "changes": 2,
+      "category": "release-metadata"
+    }
+  ]
+}

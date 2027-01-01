@@ -1,5 +1,10 @@
 # WooCommerce core 11.4.1 parity delta
 
+> Historical baseline. WooCommerce 11.4.2 became the current stable target on
+> 2026-12-29. See the [11.4.2 parity delta](./core-11-4-2-delta.md) and its
+> [source inventory](./woo-11-4-2-source-delta.json). This 11.4.1 document
+> remains historical evidence and does not establish 11.4.2 parity.
+
 **Comparison observed:** 2026-12-23  
 **Target release:** WooCommerce core 11.4.1, stable release dated 2026-12-17  
 **Tagged source:** `1a45846da638c3de37a684554d5331a704df73e1`  

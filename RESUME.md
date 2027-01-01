@@ -4,7 +4,7 @@ Pick up where the last session stopped. Read this before continuing phase work.
 
 ## WooCommerce parity delivery goal
 
-Complete the required WooCommerce 11.4.1 core capabilities and the separately
+Complete the required WooCommerce 11.4.2 core capabilities and the separately
 selected extension targets in the parity roadmap. Preserve existing checkout
 and provider work. A capability is complete only when its applicable acceptance,
 security, host or provider, and release evidence is recorded.
@@ -34,8 +34,9 @@ The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-se
 
 The [marketplace provider verification refresh](./docs/woocommerce-parity/m09-marketplace-provider-verification-2027-01-01.md) records current package verification, provider account observations, and the remaining provider acceptance gates. Public package installation succeeds, while importing core still requires the unpublished `@tanstack/cms-core@0.1.0` peer.
 
-See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)
-for remaining core gaps.
+The 11.4.1 evidence index is historical. See the [11.4.2 delta](./docs/woocommerce-parity/core-11-4-2-delta.md)
+and [source inventory](./docs/woocommerce-parity/woo-11-4-2-source-delta.json)
+for the current source reconciliation and remaining core gaps.
 
 ## What this is
 

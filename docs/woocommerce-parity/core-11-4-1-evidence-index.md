@@ -1,5 +1,10 @@
 # WooCommerce 11.4.1 evidence index
 
+> Historical index. The current stable core target is WooCommerce 11.4.2,
+> released 2026-12-29. The [11.4.2 delta](./core-11-4-2-delta.md) is the
+> required current-version source reconciliation. This 11.4.1 index remains
+> available for historical evidence and does not close the new delta.
+
 The [machine-readable index](./core-11-4-1-evidence-index.json) supports the
 [11.4.1 delta](./core-11-4-1-delta.md). It records the inherited 11.3.2
 revision 0.3 inventory and the eight additional candidate rows from the delta.
