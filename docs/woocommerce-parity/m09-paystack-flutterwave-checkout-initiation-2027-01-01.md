@@ -1,7 +1,7 @@
 # Paystack and Flutterwave sandbox checkout initiation evidence
 
-**Date:** 2027-01-01  
-**Scope:** Provider API sandbox checkout-session creation and read-only status checks.  
+**Date:** 2027-01-01
+**Scope:** Provider API sandbox checkout-session creation and read-only status checks.
 **Environment:** Test credentials only. No live transaction or funds were involved.
 
 ## Results
