@@ -82,3 +82,13 @@ was produced. The complete request and status evidence is in
 
 Current Flutterwave documentation explicitly says card refunds do not work in
 Test Mode. Do not close the refund gate based on a test-mode request response.
+
+## Current read-only account recheck
+
+On 2027-01-02, the checked-in inspection script was run against the current
+local starter configuration. It returned two Paystack test subaccounts with
+both seller capability statuses `unverified` and zero eligible sellers. The
+script made account reads only and did not create or update provider objects.
+The local configuration still has no Flutterwave v4 OAuth client pair, so no
+v4 request was made. This keeps Paystack two-seller and Flutterwave v4
+marketplace acceptance gates open.
