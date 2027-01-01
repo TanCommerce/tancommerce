@@ -1,11 +1,12 @@
 # M16 simple-product migration mapping
 
-The local converter maps a supported subset of WooCommerce 11.4.1 REST
-product snapshots to the TanCommerce product CSV format. It performs no
+The local converter maps a supported subset of WooCommerce 11.4.1 and 11.4.2
+REST product snapshots to the TanCommerce product CSV format. It performs no
 network requests or target writes. The [WooCommerce REST product
 reference](https://woocommerce.github.io/woocommerce-rest-api-docs/#product-properties)
-and [11.4.1 product source](https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/includes/abstracts/abstract-wc-product.php)
-were checked on 2026-12-23.
+and [11.4.2 product source](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/abstracts/abstract-wc-product.php)
+were checked on 2027-01-02. The WooCommerce 11.4.2 tagged source diff does not
+change the product CSV exporter or these mapped product fields.
 
 Use an authorized, locally protected snapshot with `woocommerceVersion`,
 `currencyDecimals` and a `products` array. First confirm the source prices
@@ -88,7 +89,7 @@ are created by the CSV importer.
 ## Shipping classes
 
 The [WooCommerce REST v3 product reference](https://woocommerce.github.io/woocommerce-rest-api-docs/v3.html#product-properties)
-and [11.4.1 product REST controller](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/rest-api/Controllers/Version3/class-wc-rest-products-controller.php)
+and [11.4.2 product REST controller](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/rest-api/Controllers/Version3/class-wc-rest-products-controller.php)
 describe the source shipping-class fields.
 
 For snapshots with shipping-class references, provide `shipping_class_id` and

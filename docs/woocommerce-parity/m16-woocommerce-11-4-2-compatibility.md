@@ -7,19 +7,20 @@
 
 ## Current behavior
 
-The identity-and-money preview, customer identity reconciliation, variable
-catalog planner, and variable CSV planner now accept 11.4.1 and 11.4.2 inputs
-and report the actual source version where they emit a report. Their 11.4.2
-coverage is limited to the fields each tool consumes. The combined migration
-rehearsal and remaining M16 planners/reconcilers still require 11.4.1, and
-their reports remain pinned to 11.4.1. M16 migration evidence as a whole
-therefore does not establish support for the 11.4.2 core parity target.
+The identity-and-money preview, customer identity reconciliation, simple
+product CSV planner, variable catalog planner, and variable CSV planner now
+accept 11.4.1 and 11.4.2 inputs and report the actual source version where
+they emit a report. Their 11.4.2 coverage is limited to the fields each tool
+consumes. The combined migration rehearsal and remaining M16
+planners/reconcilers still require 11.4.1, and their reports remain pinned to
+11.4.1. M16 migration evidence as a whole therefore does not establish
+support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
-customer reconciliation, variable catalog and variable CSV have 11.4.2
-fixtures and report `referenceVersion` from the input snapshot. Their plans
-still mark cutover unavailable. The identity preview redacts private source
-values from its output.
+customer reconciliation, simple product CSV, variable catalog and variable
+CSV have 11.4.2 fixtures and report `referenceVersion` from the input snapshot
+where their reports include it. Their plans still mark cutover unavailable.
+The identity preview redacts private source values from its output.
 
 ## Why the version gate remains closed
 

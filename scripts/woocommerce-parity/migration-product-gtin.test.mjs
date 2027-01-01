@@ -49,6 +49,9 @@ void test("maps and reconciles numeric simple-product GTINs without losing zeros
   assert.equal(reconcileProductCsv(plan.csv, target).reconciled, true);
   target.csv = target.csv.replace("00012345678905", "12345678");
   assert.equal(reconcileProductCsv(plan.csv, target).reconciled, false);
+  source.woocommerceVersion = "11.4.2";
+  assert.equal(planWooProductCsv(source, options).csv, plan.csv);
+  source.woocommerceVersion = "11.4.1";
   source.products[0].global_unique_id = "ABC123";
   assert.equal(planWooProductCsv(source, options).csv, null);
   source.products[0].global_unique_id = "00012345678905";
