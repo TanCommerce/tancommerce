@@ -63,6 +63,10 @@ try {
     customerOrderNote: true,
     customerOrderRefund: true,
   });
+  assert.deepEqual(initialSettings.templates.customerOrderConfirmation, {
+    subject: "",
+    additionalContent: "",
+  });
   const identity = { name: "Store", from: "store@example.test", replyTo: "support@example.test" };
   assert.equal(
     (
@@ -80,13 +84,29 @@ try {
     customerOrderNote: false,
     customerOrderRefund: true,
   };
+  const configuredTemplates = {
+    customerOrderConfirmation: {
+      subject: "Thanks {order_number}",
+      additionalContent: "Keep this.",
+    },
+    customerOrderCompleted: { subject: "", additionalContent: "" },
+    customerOrderNote: { subject: "", additionalContent: "" },
+    customerOrderRefund: { subject: "", additionalContent: "" },
+  };
   const notificationSave = await operation(
     "tancommerceSaveMailIdentitySettings",
-    { identity, notifications: configuredNotifications, expectedVersion: "1" },
+    {
+      identity,
+      notifications: configuredNotifications,
+      templates: configuredTemplates,
+      expectedVersion: "1",
+    },
     "POST",
   );
   assert.equal(notificationSave.status, 200);
   assert.deepEqual((await notificationSave.json()).result.notifications, configuredNotifications);
+  const reloaded = await operation("tancommerceGetMailIdentitySettings");
+  assert.deepEqual((await reloaded.json()).result.templates, configuredTemplates);
   await getMailAdapter().send({
     to: "shopper@example.test",
     subject: "Order",

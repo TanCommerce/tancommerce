@@ -32,9 +32,42 @@ const notificationsSchema = z.object({
   customerOrderNote: z.boolean(),
   customerOrderRefund: z.boolean(),
 });
+const hasUnsafeControlCharacters = (value: string) => {
+  for (let index = 0; index < value.length; index++) {
+    const codePoint = value.charCodeAt(index);
+    if ((codePoint < 32 && ![9, 10, 13].includes(codePoint)) || codePoint === 127) {
+      return true;
+    }
+  }
+  return false;
+};
+const messageTemplate = z
+  .object({
+    subject: z
+      .string()
+      .trim()
+      .max(200)
+      .refine((value) => !/[\r\n]/.test(value)),
+    additionalContent: z
+      .string()
+      .trim()
+      .max(4000)
+      .refine((value) => !hasUnsafeControlCharacters(value)),
+  })
+  .refine(
+    (value) =>
+      !/[{}]/.test(`${value.subject}\n${value.additionalContent}`.replaceAll("{order_number}", "")),
+  );
+const templatesSchema = z.object({
+  customerOrderConfirmation: messageTemplate,
+  customerOrderCompleted: messageTemplate,
+  customerOrderNote: messageTemplate,
+  customerOrderRefund: messageTemplate,
+});
 const saved = z.object({
   identity,
   notifications: notificationsSchema,
+  templates: templatesSchema,
   version: z.string().regex(/^(0|[1-9]\d{0,15})$/),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
@@ -67,6 +100,14 @@ function MailIdentity() {
       customerOrderRefund: true,
     },
   );
+  const [templates, setTemplates] = useState(
+    current?.templates ?? {
+      customerOrderConfirmation: { subject: "", additionalContent: "" },
+      customerOrderCompleted: { subject: "", additionalContent: "" },
+      customerOrderNote: { subject: "", additionalContent: "" },
+      customerOrderRefund: { subject: "", additionalContent: "" },
+    },
+  );
   const [version, setVersion] = useState(current?.version);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -86,11 +127,12 @@ function MailIdentity() {
     try {
       const result = await checkoutCommand(
         "tancommerceSaveMailIdentitySettings",
-        { identity: value, notifications, expectedVersion: version },
+        { identity: value, notifications, templates, expectedVersion: version },
         saved,
       );
       setValue(result.identity);
       setNotifications(result.notifications);
+      setTemplates(result.templates);
       setVersion(result.version);
       setMessage("Email identity saved.");
       await router.invalidate();
@@ -182,6 +224,52 @@ function MailIdentity() {
               Refund recorded
             </label>
             <p>Disabled notifications are skipped when their order event occurs.</p>
+          </fieldset>
+          <fieldset disabled={!canWrite || busy}>
+            <legend>Customer email content</legend>
+            {(
+              [
+                ["customerOrderConfirmation", "Payment confirmation"],
+                ["customerOrderCompleted", "Order completed"],
+                ["customerOrderNote", "Customer note"],
+                ["customerOrderRefund", "Refund recorded"],
+              ] as const
+            ).map(([key, label]) => (
+              <section key={key} aria-label={`${label} email content`}>
+                <h2>{label}</h2>
+                <label>
+                  Subject
+                  <input
+                    type="text"
+                    value={templates[key].subject}
+                    maxLength={200}
+                    onChange={(event) =>
+                      setTemplates({
+                        ...templates,
+                        [key]: { ...templates[key], subject: event.currentTarget.value },
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Additional content
+                  <textarea
+                    value={templates[key].additionalContent}
+                    maxLength={4000}
+                    rows={4}
+                    onChange={(event) =>
+                      setTemplates({
+                        ...templates,
+                        [key]: { ...templates[key], additionalContent: event.currentTarget.value },
+                      })
+                    }
+                  />
+                </label>
+              </section>
+            ))}
+            <p>
+              Use {`{order_number}`} to include the order number. Additional content is plain text.
+            </p>
           </fieldset>
           {identity.safeParse(value).success ? (
             <p>
