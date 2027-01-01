@@ -267,6 +267,149 @@ it("lists the most-stocked published variants in descending quantity order", asy
   });
 });
 
+it("uses variant ID as a stable most-stocked tie-break across storage batches", async () => {
+  const product: IndexedDocumentRecord = {
+    collection: "product",
+    id: "stock-report-tie-parent",
+    doc: { title: "Tie report product", backorders: "no" },
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: "Tie report product",
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+  };
+  const variant = (id: string, inventory: number): IndexedDocumentRecord => ({
+    collection: "product_variant",
+    id,
+    doc: {
+      product: product.id,
+      sku: id.toUpperCase(),
+      trackInventory: true,
+      inventory,
+      backorders: "no",
+    },
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: id,
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+  });
+  const variants = [
+    variant("stock-report-tie-top", 8),
+    variant("2", 5),
+    variant("10", 5),
+    ...Array.from({ length: 120 }, (_, index) =>
+      variant(`stock-report-tie-${String(index).padStart(3, "0")}`, 5),
+    ).reverse(),
+  ];
+  const storage: Pick<StorageOps, "getDocuments" | "queryDocuments"> = {
+    async queryDocuments(query) {
+      if (query.where?.some((clause) => "field" in clause && clause.field === "stockSource")) {
+        return { items: [], total: 0 };
+      }
+      const sorted = [...variants].sort((a, b) => {
+        const quantityDifference = Number(b.doc.inventory) - Number(a.doc.inventory);
+        if (quantityDifference !== 0) {
+          return quantityDifference;
+        }
+        return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
+      });
+      const start = query.offset ?? 0;
+      return {
+        items: sorted.slice(start, start + (query.limit ?? sorted.length)),
+        total: sorted.length,
+      };
+    },
+    async getDocuments(_collection, ids) {
+      return ids.includes(product.id) ? [product] : [];
+    },
+  };
+
+  const first = await stockReportPage({
+    storage,
+    filter: "most-stocked",
+    limit: 2,
+    lowStockThreshold: 2,
+    outOfStockThreshold: 0,
+  });
+  expect(first.items.map((item) => item.variantId)).toEqual(["stock-report-tie-top", "2"]);
+  expect(first.nextCursor).toBe("2");
+
+  const second = await stockReportPage({
+    storage,
+    filter: "most-stocked",
+    cursor: first.nextCursor ?? undefined,
+    limit: 2,
+    lowStockThreshold: 2,
+    outOfStockThreshold: 0,
+  });
+  expect(second.items.map((item) => item.variantId)).toEqual(["10", "stock-report-tie-000"]);
+  expect(second.nextCursor).toBe("4");
+});
+
+it("uses numeric ID order for equal-quantity shared-stock variants", async () => {
+  const product: IndexedDocumentRecord = {
+    collection: "product",
+    id: "stock-report-shared-tie-parent",
+    doc: {
+      title: "Shared tie report product",
+      backorders: "no",
+      productType: "variable",
+      sharedStockEnabled: true,
+      sharedStockQuantity: 5,
+    },
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: "Shared tie report product",
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+  };
+  const variants = (["10", "2"] as const).map((id) => ({
+    collection: "product_variant",
+    id,
+    doc: { product: product.id, sku: `SHARED-${id}`, stockSource: "product" },
+    updatedAt: "2026-12-20T00:00:00.000Z",
+    published: true,
+    locale: "en",
+    slug: null,
+    title: id,
+    publishAt: null,
+    unpublishAt: null,
+    deletedAt: null,
+  })) satisfies Array<IndexedDocumentRecord>;
+  const storage: Pick<StorageOps, "getDocuments" | "queryDocuments"> = {
+    async queryDocuments(query) {
+      const start = query.offset ?? 0;
+      const records = query.sort?.field === "id" ? variants : variants.slice(0, 1);
+      return {
+        items: records.slice(start, start + (query.limit ?? records.length)),
+        total: records.length,
+      };
+    },
+    async getDocuments(_collection, ids) {
+      return ids.includes(product.id) ? [product] : [];
+    },
+  };
+
+  const result = await stockReportPage({
+    storage,
+    filter: "most-stocked",
+    limit: 2,
+    lowStockThreshold: 2,
+    outOfStockThreshold: 0,
+  });
+  expect(result.items.map((item) => item.variantId)).toEqual(["2", "10"]);
+});
+
 it("rejects malformed stock report filters, cursors and page sizes", async () => {
   for (const input of [
     { filter: "unknown" },

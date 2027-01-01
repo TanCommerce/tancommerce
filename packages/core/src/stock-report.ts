@@ -45,6 +45,20 @@ type StockReportItem = {
   stockStatus: "in_stock" | "out_of_stock" | "on_backorder";
 };
 
+function compareVariantIds(a: string, b: string) {
+  const aNumeric = /^\d+$/.test(a);
+  const bNumeric = /^\d+$/.test(b);
+  if (aNumeric && bNumeric) {
+    const numericOrder = BigInt(a) - BigInt(b);
+    if (numericOrder !== 0n) {
+      return numericOrder < 0n ? -1 : 1;
+    }
+  } else if (aNumeric !== bNumeric) {
+    return aNumeric ? -1 : 1;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function requireStaffStockReportAccess(context: CmsOpContext) {
   const { request, session } = context;
   if (
@@ -121,7 +135,8 @@ export async function stockReportPage(input: {
   if (shared.items.length) {
     return sharedStockReportPage(input);
   }
-  let offset = parseCursor(input.cursor);
+  const start = parseCursor(input.cursor);
+  let offset = filter === "most-stocked" ? 0 : start;
   const normalizedSearch = search?.toLocaleLowerCase();
   const where = [
     { field: "trackInventory", op: "eq" as const, value: true, scalar: true },
@@ -132,6 +147,20 @@ export async function stockReportPage(input: {
         : []),
   ];
   const items: Array<StockReportItem> = [];
+  let mostStockedBoundary: number | undefined;
+
+  const mostStockedResult = () => {
+    items.sort((a, b) => {
+      if (a.quantity !== b.quantity) {
+        return b.quantity - a.quantity;
+      }
+      return compareVariantIds(a.variantId, b.variantId);
+    });
+    return {
+      items: items.slice(start, start + limit),
+      nextCursor: items.length > start + limit ? String(start + limit) : null,
+    };
+  };
 
   while (true) {
     let page: Awaited<ReturnType<typeof storage.queryDocuments>>;
@@ -151,7 +180,7 @@ export async function stockReportPage(input: {
       throw new CmsError("The stock report inventory query is unavailable.", "INTERNAL");
     }
     if (page.items.length === 0) {
-      return { items, nextCursor: null };
+      return filter === "most-stocked" ? mostStockedResult() : { items, nextCursor: null };
     }
 
     const parsedVariants = page.items.map((record) => {
@@ -161,6 +190,7 @@ export async function stockReportPage(input: {
       }
       return { record, variant: parsed.data };
     });
+    let passedMostStockedBoundary = false;
     const productIds = [...new Set(parsedVariants.map(({ variant }) => variant.product))];
     let productRows: Array<IndexedDocumentRecord>;
     try {
@@ -172,6 +202,14 @@ export async function stockReportPage(input: {
 
     for (let index = 0; index < parsedVariants.length; index += 1) {
       const { record, variant } = parsedVariants[index];
+      if (
+        filter === "most-stocked" &&
+        mostStockedBoundary !== undefined &&
+        variant.inventory < mostStockedBoundary
+      ) {
+        passedMostStockedBoundary = true;
+        break;
+      }
       const productRow = products.get(variant.product);
       const product = productRow ? productSchema.safeParse(productRow.doc) : null;
       if (!productRow || productRow.deletedAt || productRow.published !== true) {
@@ -205,12 +243,26 @@ export async function stockReportPage(input: {
           : null),
         stockStatus: stockStatus(variant.inventory, effectiveBackorders),
       });
+      if (filter === "most-stocked" && items.length === start + limit + 1) {
+        mostStockedBoundary = variant.inventory;
+      }
       if (items.length > limit) {
+        if (filter === "most-stocked") {
+          continue;
+        }
         return {
           items: items.slice(0, limit),
           nextCursor: String(offset + index),
         };
       }
+    }
+
+    if (filter === "most-stocked") {
+      if (passedMostStockedBoundary || page.items.length < batchSize) {
+        return mostStockedResult();
+      }
+      offset += page.items.length;
+      continue;
     }
 
     offset += page.items.length;
@@ -320,7 +372,9 @@ async function sharedStockReportPage(input: {
       }
     }
     if (filter === "most-stocked") {
-      candidates.sort((a, b) => b.quantity - a.quantity || a.variantId.localeCompare(b.variantId));
+      candidates.sort(
+        (a, b) => b.quantity - a.quantity || compareVariantIds(a.variantId, b.variantId),
+      );
       candidates.splice(start + limit + 1);
     }
     offset += page.items.length;
