@@ -322,7 +322,7 @@
         "INT-09"
       ],
       "boundary": "TanCommerce owns product schemas and CSV contracts; CMS owns authoring; hosts own upload and filesystem policy.",
-      "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped reports support SKU search on sold variations. The staff-only TanCommerce variation-search operation supports global and product-scoped lookup by SKU, parent title, or published attribute value, with a 30-result cap. The starter bundle editor uses the scoped operation. WooCommerce REST compatibility and paginated result equivalence remain open. CSV batch validation has a 5,000-row cap and supported-subset limitations. A category/brand preview/apply API and focused starter selection workflow have local tests for mixed-state preservation, paging, security, and storage-mode failures. Host-scale transaction evidence remains open.",
+      "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped reports support SKU search on sold variations. The staff-only TanCommerce variation-search operation supports global and product-scoped lookup by SKU, parent title, or published attribute value, with a 30-result cap. The starter bundle editor uses the scoped operation. WooCommerce REST compatibility and suggestion-label/ranking equivalence remain open. CSV batch validation has a 5,000-row cap and supported-subset limitations. A category/brand preview/apply API and focused starter selection workflow have local tests for mixed-state preservation, paging, security, and storage-mode failures. Host-scale transaction evidence remains open.",
       "tancommerceEvidence": {
         "files": [
           "docs/woocommerce-parity/m02-product-csv-import.md",

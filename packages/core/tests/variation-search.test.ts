@@ -121,6 +121,18 @@ it("rejects malformed variation search input", async () => {
       })
     ).status,
   ).toBe(400);
+  const traversal = await call("coat", "x/../../../wp/v2/settings");
+  expect(traversal.status, await traversal.clone().text()).toBe(200);
+  expect(await traversal.json()).toMatchObject({ result: { items: [] } });
+  const override = await call("10?_method=POST&title=x");
+  expect(override.status, await override.clone().text()).toBe(200);
+  expect(await override.json()).toMatchObject({ result: { items: [] } });
+  const multipleProducts = await op("tancommerceSearchProductVariations", {
+    token: staff,
+    method: "POST",
+    input: { search: "coat", productId: ["one", "two"] },
+  });
+  expect(multipleProducts.status).toBe(400);
 });
 
 it("bounds suggestions to the WooCommerce autocompleter page size", async () => {

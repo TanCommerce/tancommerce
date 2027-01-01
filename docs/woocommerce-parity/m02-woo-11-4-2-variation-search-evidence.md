@@ -11,7 +11,7 @@ WooCommerce 11.4.2's variation autocompleter supports a product-scoped variation
 
 The `tancommerceSearchProductVariations` CMS operation requires an authenticated staff session and CMS read permission for the product, variant, attribute, and attribute-term collections. It returns only active, published variations under a published variable product. It supports global search and a product-scoped lookup, matching parent product titles, variation SKUs, and published attribute values. The starter bundle editor uses the scoped lookup, shows formatted product and variation attributes, and preserves selections while merchants filter results.
 
-The operation returns at most 30 suggestions. A product-scoped request without a search phrase lists the first supported suggestions. The operation does not expose WooCommerce REST routes or response shapes, and it does not provide additional result pages.
+The operation returns at most 30 suggestions, matching the reference request size. A product-scoped request without a search phrase lists the first supported suggestions. The operation does not expose WooCommerce REST routes or response shapes. TanCommerce accepts one opaque product ID and rejects array-valued selectors. It formats labels with attribute names, while the reference suggestion keyword uses attribute option strings. Search ranking and the serialized API shape remain different.
 
 ## Independent acceptance evidence
 
@@ -33,4 +33,4 @@ The operation returns at most 30 suggestions. A product-scoped request without a
 | Merged                 | This implementation remains on the parity work branch.                                                                        |
 | Released               | No released artifact evidence is claimed.                                                                                     |
 
-The implementation provides the merchant search behavior used by the TanCommerce bundle editor. It does not claim WooCommerce REST compatibility, identical query ranking, or paginated search equivalence.
+The implementation provides the merchant search behavior used by the TanCommerce bundle editor. It does not claim WooCommerce REST compatibility, identical query ranking, or identical suggestion labels.
