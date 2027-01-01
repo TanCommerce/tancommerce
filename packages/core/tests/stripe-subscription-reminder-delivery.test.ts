@@ -137,6 +137,12 @@ it("cancels due work when Stripe reports a changed period or manual collection",
       collectionMethod: "send_invoice",
       currentPeriodEnd: renewalSeconds,
     },
+    sub_disabled: {
+      signupId: "0ef9274b-55d8-4c3b-809e-13faf7417043",
+      customer: "cus_disabled",
+      collectionMethod: "charge_automatically",
+      currentPeriodEnd: renewalSeconds,
+    },
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
     const path = new URL(String(request)).pathname;
@@ -182,6 +188,16 @@ it("cancels due work when Stripe reports a changed period or manual collection",
       policy: { yearly: [7] },
     });
   }
+  await syncStripeSubscriptionReminderSchedule({
+    scope,
+    subscriptionId: "sub_disabled",
+    customerId: fixtures.sub_disabled.customer,
+    signupId: fixtures.sub_disabled.signupId,
+    email: "shopper@example.test",
+    recurring: { interval: "year", intervalCount: 1 },
+    renewalAt: renewalSeconds,
+    policy: {},
+  });
   await expect(
     processDueStripeSubscriptionReminders({
       stripe,
@@ -192,4 +208,13 @@ it("cancels due work when Stripe reports a changed period or manual collection",
     }),
   ).resolves.toMatchObject({ sent: 0, skipped: 2 });
   expect(send).not.toHaveBeenCalled();
+  const disabled = await (
+    await getCheckoutStorage()
+  ).queryDocuments({
+    collections: [subscriptionRenewalReminderCollection.name],
+    where: [{ field: "stripeSubscriptionId", value: "sub_disabled", scalar: true }],
+    limit: 2,
+  });
+  expect(disabled.items).toHaveLength(1);
+  expect(disabled.items[0]?.doc.status).toBe("cancelled");
 });

@@ -439,7 +439,7 @@ export async function processDueStripeSubscriptionReminders(input: {
       ) {
         throw new Error("Stripe renewal preview does not match the subscription reminder.");
       }
-      const paymentMethod = subscription.default_payment_method;
+      const paymentMethod = preview.default_payment_method ?? subscription.default_payment_method;
       const method =
         typeof paymentMethod === "string"
           ? await input.stripe.paymentMethods.retrieve(paymentMethod)
