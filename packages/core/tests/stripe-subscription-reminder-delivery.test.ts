@@ -247,11 +247,15 @@ it("states a recurring increase only when prior and preview Stripe lines match",
       data: [{ id: "si_priceincrease", current_period_end: renewalSeconds }],
     },
   };
-  const line = (subtotal: number) => ({
+  const line = (subtotal: number, discountAmount = 0) => ({
     currency: "usd",
     subtotal,
-    discount_amounts: [],
-    pretax_credit_amounts: [],
+    discount_amounts: discountAmount
+      ? [{ amount: discountAmount, discount: "di_priceincrease" }]
+      : [],
+    pretax_credit_amounts: discountAmount
+      ? [{ amount: discountAmount, discount: "di_priceincrease", type: "discount" }]
+      : [],
     parent: {
       subscription_item_details: {
         subscription: subscription.id,
@@ -286,7 +290,7 @@ it("states a recurring increase only when prior and preview Stripe lines match",
         customer: subscription.customer,
         parent: { subscription_details: { subscription: subscription.id } },
         discounts: [],
-        lines: { has_more: false, data: [line(1000)] },
+        lines: { has_more: false, data: [line(1500, 750)] },
       });
     }
     if (path === "/v1/payment_methods/pm_priceincrease") {
@@ -324,7 +328,7 @@ it("states a recurring increase only when prior and preview Stripe lines match",
       now,
     }),
   ).resolves.toMatchObject({ sent: 1 });
-  expect(send.mock.calls[0]?.[0].text).toContain("increased from $10.00 to $15.00");
+  expect(send.mock.calls[0]?.[0].text).toContain("increased from $7.50 to $15.00");
   previewHasMore = true;
   await expect(
     processDueStripeSubscriptionReminders({

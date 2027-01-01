@@ -102,12 +102,18 @@ function reminderRecurringLine(
     source.proration ||
     !/^[a-z]{3}$/.test(line.currency) ||
     !Number.isSafeInteger(line.subtotal) ||
-    line.subtotal < 0 ||
-    (line.pretax_credit_amounts?.length ?? 0) > 0
+    line.subtotal < 0
   ) {
     return null;
   }
   const discount = (line.discount_amounts ?? []).reduce((sum, item) => sum + item.amount, 0);
+  const pretaxCredits = line.pretax_credit_amounts ?? [];
+  if (
+    pretaxCredits.some((item) => item.type !== "discount") ||
+    pretaxCredits.reduce((sum, item) => sum + item.amount, 0) !== discount
+  ) {
+    return null;
+  }
   const amount = line.subtotal - discount;
   return Number.isSafeInteger(amount) && amount >= 0 ? { amount, currency: line.currency } : null;
 }
