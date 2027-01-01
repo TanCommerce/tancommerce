@@ -134,6 +134,18 @@ signed webhook was observed and the TanCommerce order stayed pending. This confi
 charge only. It does not change the two-seller gate or the requirement for eligible verified
 subaccounts.
 
+On 2027-01-01, with explicit sandbox authorization, the current Paystack checkout harness completed
+another NGN 100.00 hosted test payment. Paystack transaction verification returned HTTP 200 with
+`status=success`, `amount=10000`, `currency=NGN`, and `domain=test`. TanCommerce remained pending
+because no signed webhook reached the temporary local endpoint. An authorized NGN 50.00 test refund
+request was accepted and read back as `pending`, so it is not counted as a completed refund. The
+NGN test subaccount remained active but unverified. The temporary HTTPS tunnel and local checkout
+artifacts were removed. These results establish a single-merchant provider charge and pending refund
+only. They do not establish order settlement, signed notification, a marketplace split, or seller
+recovery. The focused Paystack suite passed 69 tests. Flutterwave still has only v3 credentials in
+the local configuration and lacks the v4 OAuth pair required by the marketplace spec. See the
+[dated Paystack and Flutterwave sandbox evidence](./docs/woocommerce-parity/m09-paystack-flutterwave-checkout-initiation-2027-01-01.md).
+
 Flutterwave support targets v4 OAuth. The available `FLUTTERWAVE_SECRET_KEY` is v3-only; no v4 OAuth pair is configured and no v4 request was made with that credential. Keep Flutterwave seller transfers disabled until one v4 sandbox account proves seller ownership, sender funding, two-seller fulfillment payouts, notification, refund, and recovery behavior. The provider-backed acceptance gates for Paystack and Flutterwave remain open. See the [current provider account observations](./docs/woocommerce-parity/m09-provider-account-observation-2026-12-26.md).
 
 A focused static security review of checkout, provider, webhook, marketplace, and staff/seller access code found no confirmed reachable vulnerability. It did not assess deployed configuration; the managed diff scanner could not start in the current worktree. Keep authorization, raw-body signature verification, replay protection, durable provider-call recovery, and manual review of uncertain seller recovery as release requirements.
