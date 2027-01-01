@@ -1450,9 +1450,9 @@
       "id": "MAIL-01",
       "reference": "Transactional email sender, reply-to and template presentation",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.1",
       "milestones": ["M12"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce event contracts; host mail adapter and dispatch",
@@ -1460,7 +1460,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender and reply identity and a recording adapter are locally verified. Host provider authorization and delivery, message templates, per-event enablement and visual preview remain unverified or unimplemented.",
+      "remainingGaps": "Staff sender/reply identity and enablement of the customer payment-confirmation and completed-order notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1468,7 +1468,7 @@
       "id": "MAIL-02",
       "reference": "Order lifecycle email event set",
       "sourceUrls": ["https://woocommerce.com/document/configuring-woocommerce-settings/emails/"],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.1",
       "milestones": ["M12"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce event contracts; host mail adapter and dispatch",
@@ -1484,9 +1484,9 @@
       "id": "MAIL-03",
       "reference": "Email content, sender, reply-to, enablement and preview/configuration",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.1",
       "milestones": ["M12"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce event contracts; host mail adapter and dispatch",
@@ -1494,7 +1494,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender and reply identity and a recording adapter are locally verified. Host provider authorization and delivery, message templates, per-event enablement and visual preview remain unverified or unimplemented.",
+      "remainingGaps": "Staff sender/reply identity and enablement of the customer payment-confirmation and completed-order notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

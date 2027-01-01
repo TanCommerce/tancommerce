@@ -2,18 +2,26 @@
 
 The [WooCommerce email settings guide](https://woocommerce.com/document/configuring-woocommerce-settings/emails/)
 and [11.4.1 settings source](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/admin/settings/class-wc-settings-emails.php)
-describe sender identity and email presentation. Reference checked 2026-12-27.
+describe sender identity, per-email enablement and presentation. References checked 2027-01-01.
 
 CMS staff can save a sender name, sender address and reply address. Empty values
-leave host defaults in place. The starter wraps its injected mail adapter with
-`withStoreMailIdentity`. Other hosts must opt in to the same wrapper before
-calling `setMailAdapter`. The settings screen reports whether the wrapper is
-active. Explicit per-message fields take precedence.
+leave host defaults in place. Staff can independently enable or disable the
+existing customer payment-confirmation and order-completed notices. Both are
+enabled by default, including for legacy identity records without notification
+settings. A disabled notice is skipped when its order event occurs and is not
+sent later merely because the event is re-enabled.
+
+The starter wraps its injected mail adapter with `withStoreMailIdentity`. Other
+hosts must opt in to the same wrapper before calling `setMailAdapter`. The
+settings screen reports whether the wrapper is active. Explicit per-message
+sender and reply fields take precedence.
 
 The host owns provider credentials, domain authorization and delivery.
-Configuration and preview do not send email. Message templates, per-event
-enablement, visual styling and provider delivery remain separate acceptance work.
-The local tests exercise staff access, invalid headers, revision conflicts,
-private settings, delivery arguments and invalid stored data.
+Configuration and sender preview do not send email. Event switches currently
+cover only the two customer order notices named above. WooCommerce's remaining
+order, account, refund, review-request and customer-note notifications, editable
+templates and visual email preview remain open. Local tests exercise staff
+access, invalid headers, revision conflicts, private settings, disabled-event
+skips, delivery arguments, legacy defaults and invalid stored data.
 
 The built-package CMS HTTP check runs with `pnpm --dir packages/starter mail-identity:verify-host` using a recording adapter and simulated staff. It does not verify provider delivery.
