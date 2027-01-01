@@ -18,8 +18,10 @@ vp test packages/core/tests/product-sales-csv.test.ts packages/core/tests/catego
 
 Vitest reported 3 files and 15 tests passed. This verifies the named local report serializers. It does not verify every Analytics report, browser spreadsheet application, host route or released package.
 
+The matching WooCommerce 11.4.2 report-view change checks that URL-selected report names are registered before a report name becomes a REST path. TanCommerce uses named report routes and a fixed `tancommerceGetProductSalesReport` CMS operation. A loader test passes crafted `report` and `endpoint` values through the report loader and verifies that neither is forwarded as operation input. The test file reported 8 passing tests. This is local code evidence for the product-sales loader, not a representative-host test of every report route.
+
 ## Remaining D1142-05 gaps
 
 - The full 11.4.2 Analytics source-to-capability mapping still requires review and approval.
-- The 11.4.2 REST request-construction changes still need crafted URL and filter acceptance at the starter/admin seam.
+- The crafted URL acceptance covers the product-sales loader only. Other report routes and filter combinations still need review and testing.
 - The supported report inventory, representative-host access controls and released-package behavior remain separate parity gates.

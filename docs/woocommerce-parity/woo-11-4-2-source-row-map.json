@@ -488,9 +488,11 @@
         "files": [
           "docs/woocommerce-parity/m13-product-sales-report.md",
           "docs/woocommerce-parity/m13-category-report-csv.md",
-          "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md"
+          "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
+          "packages/core/tests/product-sales-csv.test.ts",
+          "packages/starter/tests/product-sales-report-period-comparison.test.ts"
         ],
-        "status": "Bounded local product/category/order serializer tests pass, including semicolon and embedded-line-break formula guards added for the 11.4.2 delta. Remaining report and request-construction gaps are listed in the evidence note."
+        "status": "Bounded product-sales, category-sales and order serializer tests pass, including semicolon and embedded-line-break formula guards. The product-sales loader test confirms crafted URL report/endpoint values are not forwarded. Remaining report routes, request construction, host and released-package gaps are listed in the evidence note."
       },
       "acceptance": "Test formula prefixes after separators, quotes, CR/LF, tabs and whitespace in values, headers and metadata. Verify crafted report parameters cannot trigger unintended admin requests.",
       "sourceFiles": [
