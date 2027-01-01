@@ -9,7 +9,7 @@ const report = {
   endDate: "2026-12-21",
   timeZone: "Africa/Lagos",
   dateBasis: "order_placement" as const,
-  refundAttribution: "original_order_placement" as const,
+  refundAttribution: "refund_event_date" as const,
   ordersIncluded: 3,
   ordersMissingSalesSnapshot: 1,
   ordersMissingRefundAllocation: 1,
@@ -58,7 +58,7 @@ it("exports deterministic CRLF CSV with report scope, completeness, and escaped 
   expect(result.csv).toBe(repeated.csv);
   expect(result.csv.startsWith("record_type,start_date,end_date,time_zone")).toBe(true);
   expect(result.csv).toContain(
-    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,,,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,refund_event_date,false,3,1,1,widget,product-1,,,netSales,desc,variant-1,product-1,"Widget, ""blue""\nsecond line",WIDGET-1,USD,2,4500,2',
   );
   expect(result.csv.endsWith("\r\n")).toBe(true);
   expect(result.csv.match(/\r\n/g)).toHaveLength(3);
@@ -109,7 +109,7 @@ it("exports product-group rows without fabricating variant IDs or product SKUs",
     "product_id,product_title,currency,variations_sold,items_sold,net_sales_minor_units,orders,stock_state,stock_status,stock_quantity",
   );
   expect(result.csv).toContain(
-    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,original_order_placement,false,3,1,1,widget,product-1,"[""category-a""]",any,variationsSold,desc,product-1,"Widget, ""blue""",USD,2,3,4100,2,tracked,in_stock,7',
+    'product,2026-12-20,2026-12-21,Africa/Lagos,order_placement,refund_event_date,false,3,1,1,widget,product-1,"[""category-a""]",any,variationsSold,desc,product-1,"Widget, ""blue""",USD,2,3,4100,2,tracked,in_stock,7',
   );
   expect(result.csv).not.toContain("variant_id");
   expect(result.csv).not.toContain("sku");
@@ -217,7 +217,7 @@ it("keeps report metadata when there are no matching product rows", () => {
     "2026-12-21",
     "Africa/Lagos",
     "order_placement",
-    "original_order_placement",
+    "refund_event_date",
     "false",
     "3",
     "1",

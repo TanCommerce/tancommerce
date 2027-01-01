@@ -53,8 +53,10 @@ existing CMS interfaces; it requires no TanStack CMS change.
 - The current CMS variant model exposes SKU but does not store variation option labels. The chart
   uses SKU when present and a numbered variation label when it is absent; it does not claim option
   attribute labels or historical SKU snapshots.
-- TanCommerce attributes refunds to the original order-placement cohort. WooCommerce Analytics
-  records refunds on the date they occur; the date semantics remain different.
+- Recorded product item refunds are attributed by refund event date in the variation chart, as
+  specified in the [M13 refund-date increment](./m13-product-sales-refund-date.md). Refunds without
+  a usable timestamp and marketplace allocations remain gaps. This increment is not merged or
+  host-verified yet.
 - The existing report's supported filters, sorting, and chart bucket bound remain in force. This
   increment does not establish full WooCommerce Single Product report parity, M13 completion, the
   M08 core-parity gate, or WooCommerce core parity.

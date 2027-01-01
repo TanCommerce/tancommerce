@@ -6,7 +6,7 @@ const makeReport = (startDate: string, endDate: string) => ({
   endDate,
   timeZone: "UTC",
   dateBasis: "order_placement" as const,
-  refundAttribution: "original_order_placement" as const,
+  refundAttribution: "refund_event_date" as const,
   groupBy: "variant" as const,
   ordersIncluded: 1,
   ordersMissingSalesSnapshot: 0,

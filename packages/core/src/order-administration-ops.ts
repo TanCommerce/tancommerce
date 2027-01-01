@@ -717,7 +717,6 @@ async function runProductSalesReport(
             ...staff,
             cursor,
             limit: 50,
-            placedAtFrom: range.startInclusive,
             placedAtBefore: range.endExclusive,
           }),
         );
@@ -753,11 +752,7 @@ async function runProductSalesReport(
         throw error;
       }
       const placedAt = Date.parse(result.placedAt);
-      if (
-        !Number.isFinite(placedAt) ||
-        placedAt < Date.parse(range.startInclusive) ||
-        placedAt >= Date.parse(range.endExclusive)
-      ) {
+      if (!Number.isFinite(placedAt) || placedAt >= Date.parse(range.endExclusive)) {
         throw new CmsError("Authorized product report discovery is unavailable.", "INTERNAL");
       }
       orders.push({
