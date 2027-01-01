@@ -34,6 +34,7 @@ const customerOrdersReportSchema = z.object({
       guestOrders: z.int().nonnegative(),
       unclassifiedOrders: z.int().nonnegative(),
       ordersWithEmail: z.int().nonnegative(),
+      uniqueEmailAddresses: z.int().nonnegative(),
     }),
   ),
   complete: z.boolean(),
@@ -152,6 +153,11 @@ function CustomerOrdersReportScreen() {
                 id: "ordersWithEmail",
                 label: "Orders with email",
                 render: (row) => row.ordersWithEmail,
+              },
+              {
+                id: "uniqueEmailAddresses",
+                label: "Distinct email addresses",
+                render: (row) => row.uniqueEmailAddresses,
               },
               {
                 id: "unclassifiedOrders",

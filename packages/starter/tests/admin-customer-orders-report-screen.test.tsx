@@ -47,6 +47,7 @@ it("shows aggregate account and guest order counts in the CMS admin shell", asyn
           guestOrders: 1,
           unclassifiedOrders: 1,
           ordersWithEmail: 2,
+          uniqueEmailAddresses: 2,
         },
       ],
       complete: false,

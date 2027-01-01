@@ -1015,6 +1015,7 @@ it("reports account and guest orders by store-local date without exposing custom
         guestOrders: 1,
         unclassifiedOrders: 2,
         ordersWithEmail: 4,
+        uniqueEmailAddresses: 3,
       },
     ],
     complete: false,

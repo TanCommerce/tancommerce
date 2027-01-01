@@ -20,7 +20,10 @@ export type CustomerOrdersReportInput = {
 };
 
 type ShopperCounts = { accountOrders: number; guestOrders: number; unclassifiedOrders: number };
-type DailyShopperCounts = ShopperCounts & { ordersWithEmail: number };
+type DailyShopperCounts = ShopperCounts & {
+  ordersWithEmail: number;
+  uniqueEmailAddresses: number;
+};
 
 function localDate(placedAt: string, timeZone: string) {
   const date = new Date(placedAt);
@@ -83,6 +86,7 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
   const totals: ShopperCounts = { accountOrders: 0, guestOrders: 0, unclassifiedOrders: 0 };
   const daily = new Map<string, DailyShopperCounts>();
   const uniqueEmails = new Set<string>();
+  const uniqueEmailsByDate = new Map<string, Set<string>>();
   let ordersWithEmail = 0;
   let ordersIncluded = 0;
 
@@ -111,6 +115,9 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
       .data?.toLowerCase();
     if (normalizedEmail) {
       uniqueEmails.add(normalizedEmail);
+      const emailsForDate = uniqueEmailsByDate.get(date) ?? new Set<string>();
+      emailsForDate.add(normalizedEmail);
+      uniqueEmailsByDate.set(date, emailsForDate);
       ordersWithEmail += 1;
       if (!Number.isSafeInteger(ordersWithEmail)) {
         throw new CmsError("Customer order report totals exceed supported bounds.", "CONFLICT");
@@ -121,6 +128,7 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
       guestOrders: 0,
       unclassifiedOrders: 0,
       ordersWithEmail: 0,
+      uniqueEmailAddresses: 0,
     };
     addOrder(counts, order.shopperKind);
     if (normalizedEmail) {
@@ -130,6 +138,10 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
       }
     }
     daily.set(date, counts);
+  }
+
+  for (const [date, counts] of daily) {
+    counts.uniqueEmailAddresses = uniqueEmailsByDate.get(date)?.size ?? 0;
   }
 
   return {
