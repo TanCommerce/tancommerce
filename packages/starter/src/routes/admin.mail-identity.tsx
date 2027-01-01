@@ -29,6 +29,7 @@ const identity = z
 const notificationsSchema = z.object({
   customerOrderConfirmation: z.boolean(),
   customerOrderCompleted: z.boolean(),
+  customerOrderNote: z.boolean(),
 });
 const saved = z.object({
   identity,
@@ -58,7 +59,11 @@ function MailIdentity() {
   const { session } = Route.useRouteContext();
   const [value, setValue] = useState(current?.identity ?? { name: "", from: "", replyTo: "" });
   const [notifications, setNotifications] = useState(
-    current?.notifications ?? { customerOrderConfirmation: true, customerOrderCompleted: true },
+    current?.notifications ?? {
+      customerOrderConfirmation: true,
+      customerOrderCompleted: true,
+      customerOrderNote: true,
+    },
   );
   const [version, setVersion] = useState(current?.version);
   const [busy, setBusy] = useState(false);
@@ -147,6 +152,19 @@ function MailIdentity() {
                 }
               />
               Order completed
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={notifications.customerOrderNote}
+                onChange={(event) =>
+                  setNotifications({
+                    ...notifications,
+                    customerOrderNote: event.currentTarget.checked,
+                  })
+                }
+              />
+              Customer note
             </label>
             <p>Disabled notifications are skipped when their order event occurs.</p>
           </fieldset>
