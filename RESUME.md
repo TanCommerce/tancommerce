@@ -32,6 +32,8 @@ for the remaining sandbox host and licensed-reference gates.
 
 The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-seller-recovery-sandbox-2026-12-30.md) verified a two-seller checkout, partial refund and one recorded reversal. Bank payout, production scheduling and released-artifact verification remain open.
 
+The [marketplace provider verification refresh](./docs/woocommerce-parity/m09-marketplace-provider-verification-2027-01-01.md) records current package verification, provider account observations, and the remaining provider acceptance gates. Public package installation succeeds, while importing core still requires the unpublished `@tanstack/cms-core@0.1.0` peer.
+
 See the [versioned evidence index](./docs/woocommerce-parity/core-11-4-1-evidence-index.json)
 for remaining core gaps.
 
@@ -140,28 +142,28 @@ The create CLI can build a checkout candidate using an explicitly selected local
 
 ## Progress snapshot
 
-| Phase                                                             | State                                                                                                                  |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                                               |
-| 2 Catalog                                                         | alpha                                                                                                                  |
-| 3 Cart ops                                                        | private cart and optional quantity rules                                                                               |
-| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                                     |
-| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                                |
-| 6 Customers + portal                                              | todo                                                                                                                   |
-| 7 Subscriptions + dunning                                         | todo                                                                                                                   |
-| 8 Digital downloads                                               | todo                                                                                                                   |
-| 9 Reviews                                                         | todo                                                                                                                   |
-| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                                 |
-| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                                 |
-| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                                   |
-| 13 Storefront Start components                                    | todo                                                                                                                   |
-| 14 Transactional email (injected mail adapter)                    | todo                                                                                                                   |
-| 15 Reports                                                        | todo                                                                                                                   |
-| 16 Install / seed DX                                              | catalog preview                                                                                                        |
-| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                                    |
-| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                                        |
-| 19 Gateway packages (Paystack / Flutterwave)                      | core 0.13.0 and both 0.3.2 adapters published; source-prepared CMS peer needed for imports, provider evidence pending. |
-| 20 Marketplace payments                                           | experimental workspace support; provider acceptance open                                                               |
+| Phase                                                             | State                                                                                                                 |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 1 Scaffold (monorepo, core shell, stubs, money, payment registry) | **done**                                                                                                              |
+| 2 Catalog                                                         | alpha                                                                                                                 |
+| 3 Cart ops                                                        | private cart and optional quantity rules                                                                              |
+| 4 Pricing pipeline (coupons / shipping / tax)                     | trusted adjustment hook; complete pipeline pending                                                                    |
+| 5 Checkout + Stripe + raw-body webhooks + inventory decrement     | workspace checkout; test-mode marketplace also verified                                                               |
+| 6 Customers + portal                                              | todo                                                                                                                  |
+| 7 Subscriptions + dunning                                         | todo                                                                                                                  |
+| 8 Digital downloads                                               | todo                                                                                                                  |
+| 9 Reviews                                                         | todo                                                                                                                  |
+| 10 Stripe Connect                                                 | experimental marketplace transfers; test-mode verified                                                                |
+| 11 Abandoned cart                                                 | todo; paid guest order recovery implemented separately                                                                |
+| 12 Admin UI (`adminRoutes` + primitives)                          | todo                                                                                                                  |
+| 13 Storefront Start components                                    | todo                                                                                                                  |
+| 14 Transactional email (injected mail adapter)                    | todo                                                                                                                  |
+| 15 Reports                                                        | todo                                                                                                                  |
+| 16 Install / seed DX                                              | catalog preview                                                                                                       |
+| 17 Tests (expand seam suite)                                      | workspace, package consumer and PostgreSQL coverage                                                                   |
+| 18 Create CLI + starter app                                       | published catalog CLI; local checkout candidate                                                                       |
+| 19 Gateway packages (Paystack / Flutterwave)                      | core 0.16.3, adapters 0.3.8 published. Install and package checks pass. CMS peer and provider acceptance remain open. |
+| 20 Marketplace payments                                           | experimental workspace support; provider acceptance open                                                              |
 
 The quantity extension validates product and variant minimums, maximums and purchase multiples. Checkout confirmation coordinates with CMS rule edits using PostgreSQL transaction and collection locks; unsupported storage fails closed. The published `@tancommerce/min-max-quantity@0.1.0-alpha.4` requires `tancommerce >=0.1.0-alpha.11`. Both current core tags satisfy that peer requirement. The `latest` tag points to `0.11.0`, and `alpha` points to `0.1.0-alpha.15`. See the [extension guide](./packages/min-max-quantity/README.md).
 
