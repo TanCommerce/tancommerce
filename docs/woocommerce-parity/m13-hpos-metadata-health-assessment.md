@@ -1,9 +1,10 @@
 # WooCommerce 11.4 HPOS metadata health assessment
 
-**Reviewed:** 2027-01-01  
-**WooCommerce target:** 11.4.1, stable 2026-12-17  
-**TanCommerce source:** `f5833671efe21527a7d16c9265c50ac561c232d7`  
-**TanStack CMS source:** `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`
+| Reviewed            | 2027-01-01                                 |
+| ------------------- | ------------------------------------------ |
+| WooCommerce target  | 11.4.1, stable 2026-12-17                  |
+| TanCommerce source  | `f5833671efe21527a7d16c9265c50ac561c232d7` |
+| TanStack CMS source | `41e86d5baadbfb75f15354a5ce45a790b9bb54e6` |
 
 ## Decision
 
