@@ -1,0 +1,49 @@
+# Marketplace provider verification refresh
+
+This refresh was completed on 2027-01-01 against `origin/main` at
+`48026d1ca6d3ed8c1d062f41e2e5507da8074bd8`.
+
+## Published package and local checks
+
+The npm `latest` tags resolve to `tancommerce@0.16.3`,
+`@tancommerce/paystack@0.3.8`, and `@tancommerce/flutterwave@0.3.8`. A fresh
+temporary npm consumer installed those exact versions with lifecycle scripts
+disabled. `npm ls --depth=0` passed, and `npm audit signatures` verified five
+registry signatures and five attestations.
+
+The clean install does not establish runtime compatibility with a blank host.
+Importing `tancommerce` fails because npm does not provide the required
+`@tanstack/cms-core@0.1.0` peer. A registry lookup for that version returned 404. The CMS peer remains upstream-controlled.
+
+On this main revision, the Paystack adapter suite passed 13 files and 69 tests.
+The Flutterwave adapter suite passed 12 files and 59 tests. Both adapter builds
+passed. The core payment and marketplace selection passed 55 files, with 451
+tests passed, 14 skipped, and no type errors. The core build passed with
+ineffective dynamic-import warnings.
+
+## Provider account observations
+
+A read-only Paystack test-account refresh returned HTTP 200 for the subaccount
+list and both detailed reads. Both NGN subaccounts are active and unverified.
+Each detail record reports the same integration and managing integration. No
+payment, payout, or account mutation was attempted. These account records do
+not meet the marketplace seller eligibility gate.
+
+No Flutterwave v4 OAuth client pair is configured locally, and no v4 request or
+account-backed test was made. The existing v3 credential cannot establish v4
+OAuth or marketplace acceptance.
+
+## Acceptance still open
+
+Paystack still needs two eligible, verified test sellers and provider-backed
+two-seller checkout, signed notification, settlement, refund, and recovery
+evidence. Flutterwave still needs a v4 sandbox sender and two eligible sellers
+to exercise checkout, fulfillment transfers, notification, refund, and
+recovery. Stripe's current seller-recovery evidence remains in the
+[December 30 sandbox report](./m09-stripe-seller-recovery-sandbox-2026-12-30.md).
+That report records one seller transfer reversal after a partial refund. It
+does not establish bank payout, automatic production scheduling, or released
+artifact behavior.
+
+Package installability, source tests, and build results do not close these
+provider-backed acceptance gates.
