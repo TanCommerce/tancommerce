@@ -13,8 +13,13 @@ import {
 
 export type StorefrontStripeBillingOptions = Parameters<typeof createStorefrontStripeBilling>[0] & {
   planLabel: string;
-  /** Return the Stripe customer and verified billing email belonging to this host account. */
-  resolveCustomer: (owner: string) => Promise<{ customerId: string; email: string } | null>;
+  /** Resolve private Stripe and billing identity only from the authenticated host account. */
+  resolveCustomer: (owner: string) => Promise<{
+    customerId: string;
+    email: string;
+    /** Server-verified two-letter billing country; never read this value from the signup form. */
+    billingCountry?: string;
+  } | null>;
   /** Provide the host sign-in URL and preserve the local subscription return path. */
   signInUrl?: (returnTo: string) => string;
   /** Link to the host account recovery flow with the local subscription return path. */
@@ -306,8 +311,17 @@ export async function submitSubscription(request: Request) {
     if (!id.success) {
       return new Response(null, { status: 400 });
     }
+    const billingCountry = z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{2}$/)
+      .optional()
+      .parse(customer.billingCountry);
     const checkout = await config.billing.signup({
-      ...customer,
+      customerId: customer.customerId,
+      email: customer.email,
+      ...(billingCountry ? { billingCountrySnapshot: billingCountry } : null),
       owner: identity.owner,
       requestId: id.data,
       successUrl: `${url}?signup=${id.data}`,
