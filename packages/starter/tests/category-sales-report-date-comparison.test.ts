@@ -140,4 +140,19 @@ describe("getCategorySalesComparisonDateRange", () => {
       ),
     ).toEqual({ startDate: "2025-12-01", endDate: "2025-12-22" });
   });
+
+  it("keeps date-only leap-year boundaries stable west of UTC", () => {
+    expect(
+      getSalesReportComparisonDateRange(
+        { startDate: "2024-01-01", endDate: "2024-01-01" },
+        "previous_year",
+      ),
+    ).toEqual({ startDate: "2023-01-01", endDate: "2023-01-01" });
+    expect(
+      getSalesReportComparisonDateRange(
+        { startDate: "2025-01-01", endDate: "2025-01-01" },
+        "previous_year",
+      ),
+    ).toEqual({ startDate: "2024-01-01", endDate: "2024-01-01" });
+  });
 });
