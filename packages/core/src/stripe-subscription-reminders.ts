@@ -71,6 +71,7 @@ const reminderDocument = z.object({
   stripeCustomerId: z.string().regex(/^cus_[A-Za-z0-9]{1,128}$/),
   signupId: z.uuid(),
   email: z.email().max(254),
+  billingCountrySnapshot: z.union([z.string().regex(/^[A-Z]{2}$/), z.literal("")]).optional(),
   renewalAt: z.number().int().positive(),
   dueAt: z.number().int(),
   leadDays: z.number().int().positive().max(365),
@@ -81,6 +82,7 @@ const reminderDocument = z.object({
   nextAttemptAt: z.number().int().nonnegative().optional(),
   leaseUntil: z.number().int().nonnegative().optional(),
   sentAt: z.number().int().nonnegative().optional(),
+  coolingOffDeadlineAt: z.number().int().nonnegative().optional(),
 });
 type ReminderDocument = z.infer<typeof reminderDocument>;
 
@@ -115,7 +117,9 @@ function reminderRecurringLine(
     return null;
   }
   const amount = line.subtotal - discount;
-  return Number.isSafeInteger(amount) && amount >= 0 ? { amount, currency: line.currency } : null;
+  return Number.isSafeInteger(amount) && amount >= 0
+    ? { amount, discount, currency: line.currency }
+    : null;
 }
 
 async function stripeRecurringPriceIncrease(input: {
@@ -153,7 +157,12 @@ async function stripeRecurringPriceIncrease(input: {
     nextLine &&
     priorLine.currency === nextLine.currency &&
     nextLine.amount > priorLine.amount
-    ? { previousAmount: priorLine.amount, amount: nextLine.amount, currency: nextLine.currency }
+    ? {
+        previousAmount: priorLine.amount,
+        previousDiscount: priorLine.discount,
+        amount: nextLine.amount,
+        currency: nextLine.currency,
+      }
     : null;
 }
 
@@ -189,7 +198,13 @@ async function writeReminder(
   value: ReminderDocument,
 ) {
   const normalized = { ...value };
-  for (const key of ["nextAttemptAt", "leaseUntil", "sentAt"] as const) {
+  for (const key of [
+    "nextAttemptAt",
+    "leaseUntil",
+    "sentAt",
+    "coolingOffDeadlineAt",
+    "billingCountrySnapshot",
+  ] as const) {
     if (normalized[key] === undefined) {
       delete normalized[key];
     }
@@ -287,6 +302,7 @@ export async function syncStripeSubscriptionReminderSchedule(input: {
   customerId: string;
   signupId: string;
   email: string;
+  billingCountrySnapshot?: string;
   recurring: { interval: unknown; intervalCount: unknown };
   renewalAt: unknown;
   policy: StripeSubscriptionReminderPolicy;
@@ -355,6 +371,7 @@ export async function syncStripeSubscriptionReminderSchedule(input: {
         stripeCustomerId: input.customerId,
         signupId: input.signupId,
         email: email.success ? email.data : parsed.data.email,
+        billingCountrySnapshot: input.billingCountrySnapshot,
         dueAt: replacement.dueAt,
         leadDays: replacement.leadDays,
         idempotencyKey: replacement.idempotencyKey,
@@ -380,6 +397,7 @@ export async function syncStripeSubscriptionReminderSchedule(input: {
         stripeCustomerId: input.customerId,
         signupId: input.signupId,
         email: validEmail,
+        billingCountrySnapshot: input.billingCountrySnapshot,
         renewalAt: reminder.renewalAt,
         dueAt: reminder.dueAt,
         leadDays: reminder.leadDays,
@@ -398,6 +416,7 @@ export async function processDueStripeSubscriptionReminders(input: {
   stripe: Pick<Stripe, "subscriptions" | "invoices" | "paymentMethods">;
   scope: { account: string; livemode: boolean };
   contactEmail: string;
+  ukCoolingOffEnabled?: boolean;
   manageSubscriptionUrl: (signupId: string) => string | Promise<string>;
   now?: number;
   limit?: number;
@@ -549,6 +568,21 @@ export async function processDueStripeSubscriptionReminders(input: {
         : "";
       const trialEnding =
         subscription.status === "trialing" && subscription.trial_end === claim.renewalAt / 1000;
+      const annualRenewal =
+        item.price?.recurring?.interval === "year" ||
+        (item.price?.recurring?.interval === "week" &&
+          (item.price.recurring.interval_count ?? 0) >= 52) ||
+        (item.price?.recurring?.interval === "day" &&
+          (item.price.recurring.interval_count ?? 0) >= 365) ||
+        (item.price?.recurring?.interval === "month" &&
+          (item.price.recurring.interval_count ?? 0) >= 12);
+      const coolingOffEligible =
+        input.ukCoolingOffEnabled === true &&
+        claim.billingCountrySnapshot === "GB" &&
+        claim.sequence === 1 &&
+        subscription.start_date >= Date.UTC(2027, 0, 1) / 1000 &&
+        Boolean(method.card) &&
+        (annualRenewal || trialEnding || Boolean(increase && increase.previousDiscount > 0));
       const latestClaim = reminderDocument.safeParse(
         (await storage.getDocument(collection, candidate.id))?.doc,
       );
@@ -566,21 +600,33 @@ export async function processDueStripeSubscriptionReminders(input: {
       if (adapter === noopMailAdapter) {
         throw new Error("Subscription reminder mail adapter is unavailable.");
       }
+      const deliveryAt = input.now ?? Date.now();
+      const coolingOffDeadlineAt = coolingOffEligible
+        ? claim.coolingOffDeadlineAt || deliveryAt + 14 * 86_400_000
+        : undefined;
+      const coolingOffText = coolingOffDeadlineAt
+        ? ` UK cooling-off notice: the 14-day period ends ${input.formatDate?.(coolingOffDeadlineAt) ?? new Date(coolingOffDeadlineAt).toISOString()}.`
+        : "";
       await adapter.send({
         to: claim.email,
         subject: trialEnding ? "Your free trial is ending" : "Upcoming subscription payment",
         text: trialEnding
-          ? `Your free trial ends on ${nextPaymentDate}. Your first subscription payment of ${amount} is scheduled for that date. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`
-          : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}.${increaseText} Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
+          ? `Your free trial ends on ${nextPaymentDate}. Your first subscription payment of ${amount} is scheduled for that date. Payment method: ${methodLabel}.${coolingOffText} Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`
+          : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}.${increaseText} Payment method: ${methodLabel}.${coolingOffText} Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
         idempotencyKey: claim.idempotencyKey,
       });
-      await finishReminder(storage, candidate.id, key, claim, { status: "sent", sentAt: now });
+      await finishReminder(storage, candidate.id, key, claim, {
+        status: "sent",
+        sentAt: deliveryAt,
+        coolingOffDeadlineAt,
+      });
       result.sent += 1;
     } catch {
       const delay = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(claim.attempts - 1, 6));
       await finishReminder(storage, candidate.id, key, claim, {
         status: "queued",
         nextAttemptAt: now + delay,
+        coolingOffDeadlineAt: claim.coolingOffDeadlineAt,
       });
       result.retried += 1;
     }

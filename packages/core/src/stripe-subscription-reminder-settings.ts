@@ -10,6 +10,11 @@ import type { StripeSubscriptionReminderPolicy } from "./stripe-subscription-rem
 
 export const STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_ID = "stripe-subscription-reminder-settings";
 export const STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_KEY = "stripe_subscription_reminder_settings";
+export type StripeSubscriptionReminderSettings = {
+  policy: StripeSubscriptionReminderPolicy;
+  ukCoolingOffEnabled: boolean;
+  version: string;
+};
 const writeContext = systemContext("save authorized Stripe subscription reminder settings");
 type StoreRecord = Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null;
 
@@ -26,7 +31,11 @@ function revision(record: StoreRecord) {
 
 export function readStripeSubscriptionReminderSettings(record: StoreRecord) {
   if (!record) {
-    return { policy: {} satisfies StripeSubscriptionReminderPolicy, version: "0" };
+    return {
+      policy: {} satisfies StripeSubscriptionReminderPolicy,
+      ukCoolingOffEnabled: false,
+      version: "0",
+    };
   }
   try {
     if (
@@ -37,8 +46,15 @@ export function readStripeSubscriptionReminderSettings(record: StoreRecord) {
       throw new Error("Invalid Stripe subscription reminder settings");
     }
     const value: unknown = JSON.parse(z.string().parse(record.doc.valueJson));
+    const wrapped = z
+      .strictObject({
+        policy: z.unknown(),
+        ukCoolingOffEnabled: z.boolean().optional(),
+      })
+      .safeParse(value);
     return {
-      policy: parseStripeSubscriptionReminderPolicy(value),
+      policy: parseStripeSubscriptionReminderPolicy(wrapped.success ? wrapped.data.policy : value),
+      ukCoolingOffEnabled: wrapped.success ? (wrapped.data.ukCoolingOffEnabled ?? false) : false,
       version: String(revision(record)),
     };
   } catch {
@@ -54,6 +70,15 @@ export async function loadStripeSubscriptionReminderPolicy() {
     STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_ID,
   );
   return record ? readStripeSubscriptionReminderSettings(record).policy : null;
+}
+
+export async function loadStripeSubscriptionReminderSettings() {
+  const storage = await getStorage();
+  const record = await storage.getDocument(
+    storeSettingsCollection.name,
+    STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_ID,
+  );
+  return readStripeSubscriptionReminderSettings(record);
 }
 
 async function requireStaff(context: CmsOpContext, action: "read" | "update") {
@@ -104,6 +129,7 @@ export function stripeSubscriptionReminderSettingsOps() {
       description: "Save private Stripe subscription reminder policy as CMS staff.",
       input: z.strictObject({
         policy: z.unknown(),
+        ukCoolingOffEnabled: z.boolean().default(false),
         expectedVersion: z.string().regex(/^(0|[1-9]\d{0,15})$/),
       }),
       async run(input, context) {
@@ -137,7 +163,7 @@ export function stripeSubscriptionReminderSettingsOps() {
             STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_ID,
             {
               key: STRIPE_SUBSCRIPTION_REMINDER_SETTINGS_KEY,
-              valueJson: JSON.stringify(policy),
+              valueJson: JSON.stringify({ policy, ukCoolingOffEnabled: input.ukCoolingOffEnabled }),
               published: false,
             },
             {

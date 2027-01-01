@@ -18,6 +18,7 @@ const policySchema = z.object({
 });
 const settingsSchema = z.object({
   policy: policySchema,
+  ukCoolingOffEnabled: z.boolean(),
   version: z.string().regex(/^(0|[1-9]\d{0,15})$/),
 });
 const load = createServerFn({ method: "GET" }).handler(async () => {
@@ -52,6 +53,9 @@ function SubscriptionReminders() {
     },
   );
   const [version, setVersion] = useState(current?.version);
+  const [ukCoolingOffEnabled, setUkCoolingOffEnabled] = useState(
+    current?.ukCoolingOffEnabled ?? false,
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const safeSession = !session.agent && !session.scope?.apiKeyId && !session.scope?.collections;
@@ -84,10 +88,11 @@ function SubscriptionReminders() {
     try {
       const saved = await checkoutCommand(
         "tancommerceSaveStripeSubscriptionReminderSettings",
-        { policy: parsed.data, expectedVersion: version },
+        { policy: parsed.data, ukCoolingOffEnabled, expectedVersion: version },
         settingsSchema,
       );
       setPolicy(saved.policy);
+      setUkCoolingOffEnabled(saved.ukCoolingOffEnabled);
       setVersion(saved.version);
       setMessage("Subscription reminder settings saved.");
       await router.invalidate();
@@ -110,8 +115,9 @@ function SubscriptionReminders() {
       <p>
         TanCommerce verifies Stripe subscription, invoice preview, and payment method before
         sending. A host scheduler and mail adapter must be configured. These settings do not enable
-        Paystack or Flutterwave reminders and do not configure trial-ending or UK cooling-off
-        notices.
+        Paystack or Flutterwave reminders. Trial-ending notices are sent with a verified first
+        payment reminder. UK cooling-off notices require the host to supply a server-validated UK
+        billing country; enabling this option does not certify legal compliance.
       </p>
       {current && canRead ? (
         <form onSubmit={(event) => void save(event)} className="grid max-w-xl gap-5">
@@ -140,6 +146,23 @@ function SubscriptionReminders() {
               />
             </label>
           ))}
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              checked={ukCoolingOffEnabled}
+              disabled={!canManage || busy}
+              onChange={(event) => setUkCoolingOffEnabled(event.currentTarget.checked)}
+            />
+            <span>
+              <span className="block font-medium">Enable eligible UK cooling-off notices</span>
+              <span className="block text-muted-foreground">
+                Notices are sent only for eligible Stripe card renewals when the host provides a
+                server-validated GB billing country. The 14-day period starts when the notice is
+                sent. Review your legal obligations; this setting is not legal advice or a
+                compliance certification.
+              </span>
+            </span>
+          </label>
           <p role="status" aria-live="polite">
             {message}
           </p>

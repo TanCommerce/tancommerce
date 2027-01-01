@@ -9,7 +9,7 @@ import {
   syncStripeSubscriptionReminderSchedule,
 } from "./stripe-subscription-reminders.ts";
 import type { StripeSubscriptionReminderPolicy } from "./stripe-subscription-reminders.ts";
-import { loadStripeSubscriptionReminderPolicy } from "./stripe-subscription-reminder-settings.ts";
+import { loadStripeSubscriptionReminderSettings } from "./stripe-subscription-reminder-settings.ts";
 import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
@@ -452,8 +452,11 @@ export function createStripeBillingReconciler(
       );
     }
     await save(id, state, saved ? z.int().positive().parse(saved.doc._revision) : 0);
-    const configuredReminderPolicy = await loadStripeSubscriptionReminderPolicy();
-    const activeReminderPolicy = configuredReminderPolicy ?? reminderPolicy;
+    const configuredReminderSettings = await loadStripeSubscriptionReminderSettings();
+    const activeReminderPolicy =
+      configuredReminderSettings.version === "0"
+        ? reminderPolicy
+        : configuredReminderSettings.policy;
     if (activeReminderPolicy) {
       const plan = current.items.data[0];
       await syncStripeSubscriptionReminderSchedule({
@@ -462,6 +465,7 @@ export function createStripeBillingReconciler(
         customerId: signup.data.customerId,
         signupId: requestId.data,
         email: signup.data.email,
+        billingCountrySnapshot: signup.data.billingCountrySnapshot,
         recurring: {
           interval: plan?.price.recurring?.interval,
           intervalCount: plan?.price.recurring?.interval_count,
@@ -1481,6 +1485,7 @@ export function createStorefrontStripeBilling(options: {
         stripe,
         scope: await scope(),
         contactEmail: subscriptionReminders.contactEmail,
+        ukCoolingOffEnabled: (await loadStripeSubscriptionReminderSettings()).ukCoolingOffEnabled,
         manageSubscriptionUrl: subscriptionReminders.manageSubscriptionUrl,
         formatDate: subscriptionReminders.formatDate,
         ...input,

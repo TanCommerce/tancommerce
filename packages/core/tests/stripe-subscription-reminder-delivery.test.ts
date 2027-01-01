@@ -21,13 +21,19 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     livemode: false,
     metadata: { tancommerceSignup: "0ef9274b-55d8-4c3b-809e-13faf7417041" },
     customer: "cus_reminderfixture",
+    start_date: Date.UTC(2027, 0, 1) / 1000,
     collection_method: "charge_automatically",
     status: "trialing",
     trial_end: renewalSeconds + 1,
     default_payment_method: "pm_reminderfixture",
     items: {
       has_more: false,
-      data: [{ current_period_end: renewalSeconds }],
+      data: [
+        {
+          current_period_end: renewalSeconds,
+          price: { recurring: { interval: "year", interval_count: 1 } },
+        },
+      ],
     },
   };
   let paymentMethodCustomer = "cus_someone_else";
@@ -71,6 +77,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     customerId: subscription.customer,
     signupId: subscription.metadata.tancommerceSignup,
     email: "shopper@example.test",
+    billingCountrySnapshot: "GB",
     recurring: { interval: "year", intervalCount: 1 },
     renewalAt: renewalSeconds,
     policy: { yearly: [30] },
@@ -85,12 +92,19 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     limit: 5,
   });
   expect(scheduled.items.map(({ doc }) => doc)).toMatchObject([
-    { status: "queued", dueAt: now - 23 * 86_400_000, renewalAt: renewalSeconds * 1000 },
+    {
+      status: "queued",
+      billingCountrySnapshot: "GB",
+      sequence: 1,
+      dueAt: now - 23 * 86_400_000,
+      renewalAt: renewalSeconds * 1000,
+    },
   ]);
   const deliver = (at: number) =>
     processDueStripeSubscriptionReminders({
       stripe,
       scope,
+      ukCoolingOffEnabled: true,
       contactEmail: "support@example.test",
       manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
       now: at,
@@ -111,6 +125,10 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     idempotencyKey: expect.stringMatching(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
   });
   expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
+  expect(send.mock.calls[1]?.[0].text).toContain("UK cooling-off notice");
+  expect(send.mock.calls[1]?.[0].text).toContain(
+    new Date(now + 180_000 + 14 * 86_400_000).toISOString(),
+  );
   expect(send.mock.calls[1]?.[0]).toMatchObject({ subject: "Your free trial is ending" });
   expect(send.mock.calls[1]?.[0].text).toContain("Your first subscription payment");
   expect(send.mock.calls[0]?.[0].text).toContain("visa ending in 4242");
@@ -124,7 +142,13 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     limit: 5,
   });
   expect(reminders.items).toHaveLength(1);
-  expect(reminders.items[0]?.doc).toMatchObject({ published: false, status: "sent", attempts: 3 });
+  expect(reminders.items[0]?.doc).toMatchObject({
+    published: false,
+    status: "sent",
+    attempts: 3,
+    billingCountrySnapshot: "GB",
+    coolingOffDeadlineAt: now + 180_000 + 14 * 86_400_000,
+  });
 });
 
 it("cancels due work when Stripe reports a changed period or manual collection", async () => {

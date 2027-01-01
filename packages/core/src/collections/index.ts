@@ -4461,6 +4461,7 @@ export const subscriptionRenewalReminderCollection = defineCollection({
     { name: "stripeCustomerId", label: "Stripe Customer ID", type: "text", required: true },
     { name: "signupId", label: "Subscription Signup ID", type: "text", required: true },
     { name: "email", label: "Private Shopper Email", type: "email", required: true },
+    { name: "billingCountrySnapshot", label: "Billing Country Snapshot", type: "text" },
     { name: "renewalAt", label: "Renewal Time", type: "number", required: true, index: true },
     { name: "dueAt", label: "Scheduled Time", type: "number", required: true, index: true },
     { name: "leadDays", label: "Reminder Lead Days", type: "number", required: true },
@@ -4477,6 +4478,7 @@ export const subscriptionRenewalReminderCollection = defineCollection({
     { name: "nextAttemptAt", label: "Next Attempt", type: "number", index: true },
     { name: "leaseUntil", label: "Delivery Lease", type: "number" },
     { name: "sentAt", label: "Sent Time", type: "number" },
+    { name: "coolingOffDeadlineAt", label: "Cooling-Off Deadline", type: "number" },
   ],
 });
 
