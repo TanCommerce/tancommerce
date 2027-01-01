@@ -3088,7 +3088,13 @@ it("returns parent-product rollups with order counts deduplicated across variant
   await commitDocument(
     "product",
     "mug",
-    { title: "Mug", categories: ["mug-category"], published: true },
+    {
+      title: "Mug",
+      productType: "variable",
+      sku: "MUG-PARENT",
+      categories: ["mug-category"],
+      published: true,
+    },
     { ctx: context },
   );
   await writeVariant("mug-blue", { product: "mug" });
@@ -3131,6 +3137,7 @@ it("returns parent-product rollups with order counts deduplicated across variant
       {
         productId: "mug",
         productTitle: "Mug",
+        sku: "MUG-PARENT",
         categories: [{ categoryId: "mug-category", categoryName: "Drinkware" }],
         currency: "USD",
         variationsSold: 2,
@@ -3141,12 +3148,60 @@ it("returns parent-product rollups with order counts deduplicated across variant
     ],
   });
   expect(JSON.stringify(result)).not.toContain("mug-parent-order");
-  await expect(
-    operation.run(
-      { startDate: today, endDate: today, groupBy: "product", sortBy: "sku" },
-      staffContext(),
-    ),
-  ).rejects.toThrow("The selected product report sort field is not available for this row type.");
+  const skuSorted = await operation.run(
+    { startDate: today, endDate: today, groupBy: "product", sortBy: "sku" },
+    staffContext(),
+  );
+  expect(skuSorted).toMatchObject({
+    items: [{ productId: "mug", sku: "MUG-PARENT" }],
+  });
+});
+
+it("sorts product totals by their effective SKU", async () => {
+  const placedAt = new Date().toISOString();
+  const today = placedAt.slice(0, 10);
+  await commitDocument(
+    "product",
+    "sku-sort-z-product",
+    { title: "Zed", productType: "variable", sku: "ZED-001", published: true },
+    { ctx: context },
+  );
+  await commitDocument(
+    "product",
+    "sku-sort-a-product",
+    { title: "Alpha", productType: "variable", sku: "ALPHA-001", published: true },
+    { ctx: context },
+  );
+  await writeVariant("sku-sort-z-variant", { product: "sku-sort-z-product" });
+  await writeVariant("sku-sort-a-variant", { product: "sku-sort-a-product" });
+  await order("sku-sort-order", {
+    placedAt,
+    amount: 300,
+    items: [
+      { variantId: "sku-sort-z-variant", quantity: 1, unitAmount: 200 },
+      { variantId: "sku-sort-a-variant", quantity: 1, unitAmount: 100 },
+    ],
+    pricingSnapshot: { currency: "USD" },
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({ orderIds: ["sku-sort-order"], nextCursor: null }),
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const result = await operation.run(
+    { startDate: today, endDate: today, groupBy: "product", sortBy: "sku", direction: "asc" },
+    staffContext(),
+  );
+
+  expect(result).toMatchObject({
+    items: [
+      { productId: "sku-sort-a-product", sku: "ALPHA-001" },
+      { productId: "sku-sort-z-product", sku: "ZED-001" },
+    ],
+  });
 });
 
 it("reports current product stock from every active variant, including unsold variants", async () => {
@@ -4162,16 +4217,15 @@ it("exports a staff-authorized product sales CSV without order, customer, or pro
   ) {
     throw new Error("Expected a product totals CSV response");
   }
-  expect(productResult.csv).toContain("product_id,product_title,currency,variations_sold");
-  expect(productResult.csv).toContain("mug,Mug,USD,1,2,4500,1");
+  expect(productResult.csv).toContain("product_id,product_title,sku,currency,variations_sold");
+  expect(productResult.csv).toContain("mug,Mug,CSV-WIDGET-BLUE,USD,1,2,4500,1");
   expect(productResult.csv).not.toContain("csv-widget-blue");
-  expect(productResult.csv).not.toContain("CSV-WIDGET-BLUE");
   expect(productResult.csv).not.toContain("csv-private-order");
   expect(productResult.csv).not.toContain("csv-private-order@example.test");
   expect(productResult.csv).not.toContain("pi_private_csv-private-order");
 });
 
-it("rejects product sales CSV grouping and sort mismatches before order discovery", async () => {
+it("accepts product SKU sorting and rejects product sales CSV grouping mismatches", async () => {
   const listAuthorizedOrders = vi.fn(async () => ({ orderIds: [], nextCursor: null }));
   const operation = orderAdministrationOps({
     authorize: async () => true,
@@ -4182,17 +4236,17 @@ it("rejects product sales CSV grouping and sort mismatches before order discover
     throw new Error("Product sales CSV export operation was not registered");
   }
 
-  await expect(
-    operation.run(
-      {
-        startDate: "2026-12-20",
-        endDate: "2026-12-20",
-        groupBy: "product",
-        sortBy: "sku",
-      },
-      staffContext(),
-    ),
-  ).rejects.toThrow();
+  const productSkuExport = await operation.run(
+    {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      groupBy: "product",
+      sortBy: "sku",
+    },
+    staffContext(),
+  );
+  expect(productSkuExport).toMatchObject({ status: "ready" });
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(1);
   await expect(
     operation.run(
       {
@@ -4204,7 +4258,7 @@ it("rejects product sales CSV grouping and sort mismatches before order discover
       staffContext(),
     ),
   ).rejects.toThrow();
-  expect(listAuthorizedOrders).not.toHaveBeenCalled();
+  expect(listAuthorizedOrders).toHaveBeenCalledTimes(1);
 });
 
 it("exports every matching product-group row across the table page boundary", async () => {

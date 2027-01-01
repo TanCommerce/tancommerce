@@ -35,7 +35,8 @@ type ProductSalesCsvVariantReport = ProductSalesCsvReportBase & {
 
 type ProductSalesCsvProductReport = ProductSalesCsvReportBase & {
   items: ReadonlyArray<
-    ProductSalesCsvProductFields & ProductSalesCsvStockFields & { variationsSold: number }
+    ProductSalesCsvProductFields &
+      ProductSalesCsvStockFields & { sku?: string | null; variationsSold: number }
   >;
 };
 
@@ -56,7 +57,7 @@ type ProductSalesCsvVariantExportInput = ProductSalesCsvExportInputBase & {
 type ProductSalesCsvProductExportInput = ProductSalesCsvExportInputBase & {
   report: ProductSalesCsvProductReport;
   groupBy: "product";
-  sortBy: "product" | "itemsSold" | "netSales" | "orders" | "variationsSold";
+  sortBy: "product" | "sku" | "itemsSold" | "netSales" | "orders" | "variationsSold";
 };
 
 type ProductSalesCsvExportInput =
@@ -126,6 +127,7 @@ const productHeaders = [
   "direction",
   "product_id",
   "product_title",
+  "sku",
   "currency",
   "variations_sold",
   "items_sold",
@@ -190,6 +192,7 @@ export function buildProductSalesCsvExport(
           input.direction,
           item.productId,
           item.productTitle,
+          item.sku,
           item.currency,
           item.variationsSold,
           item.itemsSold,
