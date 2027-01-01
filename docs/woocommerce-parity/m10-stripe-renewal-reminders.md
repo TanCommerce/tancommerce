@@ -36,6 +36,7 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Changed renewal period and manual collection are suppressed                                                        | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
+| Host-sourced billing-country snapshot is stored on signup and cannot change on idempotent retry                    | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
 | Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price               | `m10-stripe-price-increase-research.md`                                                                                 |
 | Existing Stripe billing and webhook behavior                                                                       | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
@@ -57,8 +58,10 @@ sandbox account or a representative deployed host.
   local fixtures plus a Stripe sandbox provider observation; additional
   ambiguity/failure cases remain open.
   See the [Stripe price comparison research](m10-stripe-price-increase-research.md).
-- UK cooling-off eligibility, address evidence, the 14-day deadline and safe
-  manual resend are not implemented. This code does not certify legal compliance.
+- Core stores an optional host-sourced billing-country snapshot on signup, but
+  no host-provided country verification, UK eligibility logic, cooling-off
+  notice, 14-day deadline or safe manual resend is implemented. This code does
+  not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
   unsupported and have not been inferred from Stripe behavior.
 - The configured scheduler and mail adapter have not been verified in a
