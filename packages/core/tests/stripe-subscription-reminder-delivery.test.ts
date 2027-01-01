@@ -21,7 +21,8 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     metadata: { tancommerceSignup: "0ef9274b-55d8-4c3b-809e-13faf7417041" },
     customer: "cus_reminderfixture",
     collection_method: "charge_automatically",
-    status: "active",
+    status: "trialing",
+    trial_end: renewalSeconds,
     default_payment_method: "pm_reminderfixture",
     items: {
       has_more: false,
@@ -103,10 +104,11 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0]?.[0]).toMatchObject({
     to: "shopper@example.test",
-    subject: "Upcoming subscription payment",
+    subject: "Your free trial is ending",
     idempotencyKey: expect.stringMatching(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
   });
   expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
+  expect(send.mock.calls[0]?.[0].text).toContain("Your first subscription payment");
   expect(send.mock.calls[0]?.[0].text).toContain("visa ending in 4242");
   expect(send.mock.calls[0]?.[0].text).toContain("support@example.test");
   expect(send.mock.calls[0]?.[0].idempotencyKey).toBe(send.mock.calls[1]?.[0].idempotencyKey);

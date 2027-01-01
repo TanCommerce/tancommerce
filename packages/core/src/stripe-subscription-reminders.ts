@@ -464,6 +464,8 @@ export async function processDueStripeSubscriptionReminders(input: {
         amount: preview.amount_due,
         currency: preview.currency.toUpperCase(),
       });
+      const trialEnding =
+        subscription.status === "trialing" && subscription.trial_end === claim.renewalAt / 1000;
       const latestClaim = reminderDocument.safeParse(
         (await storage.getDocument(collection, candidate.id))?.doc,
       );
@@ -483,8 +485,10 @@ export async function processDueStripeSubscriptionReminders(input: {
       }
       await adapter.send({
         to: claim.email,
-        subject: "Upcoming subscription payment",
-        text: `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
+        subject: trialEnding ? "Your free trial is ending" : "Upcoming subscription payment",
+        text: trialEnding
+          ? `Your free trial ends on ${nextPaymentDate}. Your first subscription payment of ${amount} is scheduled for that date. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`
+          : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
         idempotencyKey: claim.idempotencyKey,
       });
       await finishReminder(storage, candidate.id, key, claim, { status: "sent", sentAt: now });
