@@ -329,9 +329,13 @@
           "docs/woocommerce-parity/m02-product-csv-export.md",
           "docs/woocommerce-parity/m02-m03-catalog-local-evidence.md",
           "docs/woocommerce-parity/m02-woo-11-4-2-product-csv-path-safety.md",
-          "packages/core/tests/product-csv-ops.test.ts"
+          "docs/woocommerce-parity/m02-woo-11-4-2-filter-request-evidence.md",
+          "packages/core/tests/product-csv-ops.test.ts",
+          "packages/core/tests/catalog-attributes.test.ts",
+          "packages/starter/tests/catalog-collection-state.test.ts",
+          "packages/starter/tests/catalog-collection-filters.test.tsx"
         ],
-        "status": "Product CSV filesystem/path boundary locally verified for hostile Images values. WooCommerce filesystem API behavior is inapplicable to this record-based importer. Other D1142-03 variation search/filter and bulk-edit cases remain unverified."
+        "status": "Product CSV path boundary and hostile collection-query encoding have focused local evidence. WooCommerce filesystem and REST behavior are not claimed as compatible. Variation autocomplete and large bulk-edit request behavior remain unverified."
       },
       "acceptance": "Test invalid variation properties and filter requests. For record-based imports, prove traversal, absolute, NUL and symlink-like paths cannot cause filesystem access or arbitrary fetches. Verify unknown properties and atomic bulk changes.",
       "sourceFiles": [

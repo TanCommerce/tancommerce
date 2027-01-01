@@ -41,6 +41,25 @@ it("keeps multiple collections independent across URL round trips", () => {
   expect(parseCollectionSearch(result)).toEqual(result);
 });
 
+it("keeps crafted attribute values inside their encoded collection parameter", () => {
+  const crafted = "red&all.q=attacker#fragment?attributeTermIds=blue";
+  const initial = parseCollectionSearch({});
+  const recent = { ...initial.recent, attributeTermIds: [crafted] };
+  const all = { ...initial.all, q: "ceramic plate" };
+  const params = new URLSearchParams([
+    ...collectionSearchParams("recent", recent),
+    ...collectionSearchParams("all", all),
+  ]);
+
+  expect(params.getAll("recent.attributeTermIds")).toEqual([crafted]);
+  expect(params.get("all.q")).toBe("ceramic plate");
+  expect(params.has("recent.q")).toBe(false);
+  expect(parseCollectionSearch(defaultParseSearch(`?${params.toString()}`))).toEqual({
+    recent,
+    all,
+  });
+});
+
 it("forwards attribute selections and rejects unsupported older catalog APIs", async () => {
   const browseCatalog = vi.fn(async () => ({
     items: [],
