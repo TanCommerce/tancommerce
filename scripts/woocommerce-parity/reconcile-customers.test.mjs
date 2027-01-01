@@ -30,6 +30,15 @@ void test("compares explicit mappings and verified host observations without dis
   assert.equal(JSON.stringify(report).includes("@"), false);
 });
 
+void test("reconciles 11.4.2 customer identity and reports the actual source version", () => {
+  const [source, mapping, targets] = fixture();
+  source.woocommerceVersion = "11.4.2";
+  const report = reconcileCustomers(source, mapping, targets);
+  assert.equal(report.matches, true);
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.canCutOver, false);
+});
+
 void test("reports missing, unverified, mismatched and ambiguous identities", () => {
   const [source, mapping, targets] = fixture();
   targets[0].emailVerified = false;

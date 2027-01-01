@@ -60,6 +60,15 @@ void test("previews identities, relationships and exact per-currency money witho
   assert.doesNotMatch(JSON.stringify(report), /private@example|SHIRT|MUG/);
 });
 
+void test("reports the reviewed WooCommerce 11.4.2 source version", () => {
+  const input = snapshot();
+  input.woocommerceVersion = "11.4.2";
+  const report = previewWooMigration(input);
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.canCutOver, false);
+  assert.equal(report.counts.customers.planned, 1);
+});
+
 void test("reports duplicate identities, invalid links and excess refund amounts", () => {
   const input = snapshot();
   input.products.push({ id: 8, type: "simple", name: "Duplicate", sku: "MUG" });
@@ -101,7 +110,9 @@ void test("requires the pinned version and explicit currency precision", () => {
   input.woocommerceVersion = "11.3.2";
   assert.throws(() => previewWooMigration(input), /11\.4\.1/);
   input.woocommerceVersion = "11.4.2";
-  assert.throws(() => previewWooMigration(input), /11\.4\.1/);
+  assert.equal(previewWooMigration(input).referenceVersion, "11.4.2");
+  input.woocommerceVersion = "11.5.0";
+  assert.throws(() => previewWooMigration(input), /11\.4\.1 or 11\.4\.2/);
   input.woocommerceVersion = "11.4.1";
   input.currencyDecimals.USD = -1;
   assert.throws(() => previewWooMigration(input), /currency decimal/);

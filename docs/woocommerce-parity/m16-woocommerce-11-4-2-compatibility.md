@@ -6,15 +6,17 @@
 
 ## Current behavior
 
-The combined migration rehearsal and its planners/reconcilers require a source
-snapshot whose `woocommerceVersion` is exactly `11.4.1`. Planner reports also
-write `referenceVersion: "11.4.1"`. Therefore M16 migration evidence currently
-applies to the pinned 11.4.1 input contract only. It does not establish support
-for the 11.4.2 core parity target.
+The identity-and-money preview and customer identity reconciliation now accept
+11.4.1 and 11.4.2 snapshots and report the actual source version. Their
+11.4.2 coverage is limited to the fields each tool consumes. The combined
+migration rehearsal and remaining M16 planners/reconcilers still require
+11.4.1, and their reports remain pinned to 11.4.1. M16 migration evidence as a
+whole therefore does not establish support for the 11.4.2 core parity target.
 
-The preview and combined rehearsal now have regression tests that explicitly
-reject an 11.4.2 snapshot. This prevents a 11.4.2 export from passing through
-the 11.4.1 version guard and being reported under the wrong reference version.
+The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview and
+customer reconciliation have 11.4.2 fixtures and report `referenceVersion`
+from the input snapshot. The preview still marks cutover unavailable and
+redacts private source values from its output.
 
 ## Why the version gate remains closed
 
@@ -26,11 +28,14 @@ handling. The tagged source comparison is recorded in the
 [delta review](./core-11-4-2-delta.md).
 
 M16 consumes exported products, variations, customers, orders, refunds and tax
-rates. The 11.4.2 tagged source areas touching products and customers, together
-with order and authentication changes, require a field-level review against
-those exact migration inputs before the planners can accept 11.4.2. Merely
-changing the version guard would leave the accepted report pinned to 11.4.1
-and would overstate what the fixture validates.
+rates. The tagged diff adds password exclusion from customer metadata, cleans
+customer address values on writes, and filters variation defaults to variation
+data keys. The preview uses customer IDs and product/variation identities, and
+customer reconciliation uses customer IDs and email only. These two tools
+report the actual version and do not copy customer metadata or authorize
+cutover. This bounded review supports only their tested fields. It does not
+review every planner's input and output contract, so the combined rehearsal
+remains 11.4.1-only.
 
 The TanCommerce coordinator does not run WooCommerce or WordPress database
 updates. WooCommerce's database migration procedure remains outside the
@@ -41,12 +46,12 @@ rehearsal.
 
 ## Evidence needed to open the 11.4.2 gate
 
-- Compare 11.4.1 and 11.4.2 tagged product, variation, customer, order, refund
-  and tax export fields used by every planner and reconciler.
-- Add bounded fixtures derived from 11.4.2 exports, including the changed
-  customer, product and order source areas that intersect migration inputs.
-- Make each output report the actual source version and verify that mixed or
-  unsupported versions fail closed.
+- Compare 11.4.1 and 11.4.2 tagged fields consumed by every remaining product,
+  variation, customer, order, refund and tax planner and reconciler.
+- Add bounded 11.4.2 fixtures for each reviewed source contract, including
+  missing, malformed, private, duplicate and unsupported values.
+- Make each output report the actual source version and verify mixed or
+  unsupported versions fail closed before enabling 11.4.2 in the coordinator.
 - Run the complete M16 planner/reconciliation suite against those fixtures,
   then separately rehearse host authorization, backup, restore, rollback and
   released artifacts.

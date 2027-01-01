@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const maxRows = 100_000;
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const sourceId = (value) => Number.isSafeInteger(value) && value > 0;
 const targetId = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(value);
@@ -64,7 +65,7 @@ function repeatedEmails(rows) {
 
 /** Compare supplied customer mappings with independently collected host observations. */
 export function reconcileCustomers(snapshot, mapping, observations) {
-  if (snapshot?.woocommerceVersion !== "11.4.1") {
+  if (!supportedReferenceVersions.has(snapshot?.woocommerceVersion)) {
     throw new Error("Unsupported reference version.");
   }
   const sources = index(snapshot.customers, "id", sourceId);
@@ -123,7 +124,7 @@ export function reconcileCustomers(snapshot, mapping, observations) {
   }
   const unmappedTargets = [...targets.keys()].filter((id) => !mappedTargets.has(id));
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: snapshot.woocommerceVersion,
     canCutOver: false,
     counts: { source: sources.size, mappings: mappings.size, observations: targets.size },
     matches: rows.every((row) => !row.differences.length) && !unmappedTargets.length,
