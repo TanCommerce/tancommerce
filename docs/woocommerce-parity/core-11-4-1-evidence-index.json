@@ -138,7 +138,10 @@
       "acceptance": "A virtual item does not require shipping; access to downloads is governed by paid-order grants. Confirm release-specific source and digital inventory.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-m03-catalog-local-evidence.md", "m03-customer-backorder-email-settings.md"],
+      "evidenceFiles": [
+        "m02-m03-catalog-local-evidence.md",
+        "m03-customer-backorder-email-settings.md"
+      ],
       "remainingGaps": "Low/out threshold inheritance and backorder notification controls have bounded local evidence. Verify all authoring and stock-state edge cases with an independent host and released consumer; parent-managed shared inventory and negative stock remain open.",
       "countingRole": "capability",
       "coveredBy": []
@@ -354,7 +357,10 @@
       "acceptance": "With stock tracking enabled, competing checkouts for the last unit cannot both settle; managed-stock backorder policy and hold expiry are honored and observable. A persisted permitted notify backorder sends one private notice to the saved customer, stable adapter failures retry safely, and a disabled queued notice is terminal without changing payment state.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m02-m03-catalog-local-evidence.md", "m03-customer-backorder-email-settings.md"],
+      "evidenceFiles": [
+        "m02-m03-catalog-local-evidence.md",
+        "m03-customer-backorder-email-settings.md"
+      ],
       "remainingGaps": "Backorder notification defaults, custom content, idempotent delivery and disabled queue outcomes have local evidence. Zero-minute holds, parent-managed shared inventory, negative stock, independent host and provider behavior, and released-artifact proof remain open.",
       "countingRole": "capability",
       "coveredBy": []
@@ -1460,7 +1466,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md", "m03-customer-backorder-email-settings.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Staff-requested order-details emails also have settings and templates, but remain limited to confirmed paid orders and do not include WooCommerce's unpaid invoice payment link. Focused local tests exercise all six events. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1475,8 +1481,12 @@
       "acceptance": "M12: configured order, refund, customer note, backorder, account and reset events route to intended recipients; send failure is retryable and cannot change payment state.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
-      "evidenceFiles": ["m06-m07-operations-local-evidence.md", "m12-mail-identity.md", "m03-customer-backorder-email-settings.md"],
-      "remainingGaps": "Customer confirmation, completion, customer-note, recorded-refund and backorder settings are locally covered. Remaining WooCommerce core email events, visual preview, independent host behavior and released artifacts remain open.",
+      "evidenceFiles": [
+        "m06-m07-operations-local-evidence.md",
+        "m12-mail-identity.md",
+        "m03-customer-backorder-email-settings.md"
+      ],
+      "remainingGaps": "Customer confirmation, completion, customer-note, recorded-refund and backorder settings are locally covered. Staff-requested order-details emails also have local settings and template coverage for confirmed paid orders, without an unpaid invoice payment link. Remaining WooCommerce core email events, previews with real order data, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1494,7 +1504,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md", "m03-customer-backorder-email-settings.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Staff-requested order-details emails also have settings and templates, but remain limited to confirmed paid orders and do not include WooCommerce's unpaid invoice payment link. Focused local tests exercise all six events. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

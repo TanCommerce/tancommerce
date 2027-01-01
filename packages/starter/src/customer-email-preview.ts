@@ -3,7 +3,8 @@ export type CustomerEmailPreviewEvent =
   | "customerOrderCompleted"
   | "customerOrderNote"
   | "customerOrderRefund"
-  | "customerBackorder";
+  | "customerBackorder"
+  | "customerOrderDetails";
 
 export type CustomerEmailPreviewTemplate = {
   subject: string;
@@ -32,6 +33,10 @@ const samples: Record<CustomerEmailPreviewEvent, { subject: string; text: string
   customerBackorder: {
     subject: `Backorder update for order ${sampleOrderNumber}`,
     text: `Some items in order ${sampleOrderNumber} are on backorder:\n\n- 1 × Sample mug\n\nThese quantities are recorded as backordered. This notice does not provide an estimated dispatch date.`,
+  },
+  customerOrderDetails: {
+    subject: `Order details for ${sampleOrderNumber}`,
+    text: `Order ${sampleOrderNumber}\n\nItem 1: 1 × Sample mug\nOrder total: $24.00`,
   },
 };
 

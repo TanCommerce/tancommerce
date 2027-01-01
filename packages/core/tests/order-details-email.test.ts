@@ -76,6 +76,34 @@ it("queues one authorized order-details email per request and rechecks the recip
       return {};
     },
   });
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: true,
+        customerOrderRefund: true,
+        customerBackorder: true,
+        customerOrderDetails: true,
+      },
+      templates: {
+        customerOrderConfirmation: { subject: "", additionalContent: "" },
+        customerOrderCompleted: { subject: "", additionalContent: "" },
+        customerOrderNote: { subject: "", additionalContent: "" },
+        customerOrderRefund: { subject: "", additionalContent: "" },
+        customerBackorder: { subject: "", additionalContent: "" },
+        customerOrderDetails: {
+          subject: "Details for {order_number}",
+          additionalContent: "Contact us if you need help.",
+        },
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
   expect((await call(viewer)).status).toBe(403);
   expect((await call(staff, { ...input, confirmSend: false })).status).toBe(400);
   const queued = await call(staff);
@@ -105,8 +133,10 @@ it("queues one authorized order-details email per request and rechecks the recip
   expect(copies).toHaveLength(1);
   expect(copies[0]).toMatchObject({
     to: "shopper@example.test",
+    subject: `Details for TC-${checkout.id}`,
     text: expect.stringContaining("Order total:"),
   });
+  expect(copies[0]?.text).toContain("Contact us if you need help.");
   const noteId = hash(
     JSON.stringify(["order-details-email", "tancommerce", checkout.id, "staff", requestId]),
   );
@@ -129,4 +159,41 @@ it("queues one authorized order-details email per request and rechecks the recip
       authorize: () => false,
     }),
   ).rejects.toThrow("Order not found");
+  const disabledSettings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: true,
+        customerOrderRefund: true,
+        customerBackorder: true,
+        customerOrderDetails: false,
+      },
+      expectedVersion: "1",
+    },
+  });
+  expect(disabledSettings.status, await disabledSettings.clone().text()).toBe(200);
+  await expect(
+    deliverRequestedOrderDetailsEmail(
+      {
+        noteId,
+        storeId: "tancommerce",
+        recipientHash: hash("shopper@example.test"),
+      },
+      "tancommerce",
+    ),
+  ).resolves.toEqual({ sent: false, disabled: true });
+  const disabledRequestId = randomUUID();
+  const disabled = await queueAuthorizedOrderDetailsEmail({
+    storeId: "tancommerce",
+    orderId: checkout.id,
+    authorId: "staff",
+    requestId: disabledRequestId,
+    authorize: () => true,
+  });
+  expect(disabled.status).toBe("disabled");
+  expect(copies).toHaveLength(1);
 });

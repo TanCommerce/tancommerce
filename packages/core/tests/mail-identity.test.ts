@@ -11,6 +11,7 @@ const notifications = {
   customerOrderNote: true,
   customerOrderRefund: true,
   customerBackorder: true,
+  customerOrderDetails: true,
 };
 const templates = {
   customerOrderConfirmation: { subject: "", additionalContent: "" },
@@ -18,6 +19,7 @@ const templates = {
   customerOrderNote: { subject: "", additionalContent: "" },
   customerOrderRefund: { subject: "", additionalContent: "" },
   customerBackorder: { subject: "", additionalContent: "" },
+  customerOrderDetails: { subject: "", additionalContent: "" },
 };
 const save = (token: string, value: object, expectedVersion = "0") =>
   op("tancommerceSaveMailIdentitySettings", {
@@ -99,6 +101,7 @@ it("defaults customer-backorder email settings when reading the previous four-ev
     notifications: { customerOrderCompleted: false, customerBackorder: true },
     templates: {
       customerBackorder: { subject: "", additionalContent: "" },
+      customerOrderDetails: { subject: "", additionalContent: "" },
     },
     version: "2",
   });
@@ -144,6 +147,7 @@ it("preserves notification choices when an older client updates sender identity"
     customerOrderNote: false,
     customerOrderRefund: false,
     customerBackorder: false,
+    customerOrderDetails: false,
   };
   const customizedTemplates = {
     ...templates,

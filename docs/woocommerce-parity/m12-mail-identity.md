@@ -7,7 +7,7 @@ describe sender identity, per-email enablement and presentation. References chec
 CMS staff can save a sender name, sender address and reply address. Empty values
 leave host defaults in place. Staff can independently enable or disable the
 existing customer payment-confirmation, order-completed, customer-note,
-recorded-refund and customer-backorder notices. All are enabled by default,
+recorded-refund, customer-backorder, and manually requested order-details notices. All are enabled by default,
 including for legacy identity records without notification settings. A disabled
 notice is skipped when its order event occurs and is not sent later merely
 because the event is re-enabled. Disabling a queued backorder notice records a
@@ -28,15 +28,16 @@ Configuration and previews do not send email. The starter shows synthetic
 sample messages for each configured event at desktop and mobile widths. The
 sample uses a fixed order number and representative body, so it does not render
 real order values or product-specific purchase notes. Event switches and editable
-subjects/additional content currently cover only the five customer notices
-named above. Template delivery for each of the five event types has focused
+subjects/additional content cover the five lifecycle notices and manual order-details messages.
+The order-details message only applies to confirmed paid orders and does not
+include an unpaid invoice payment link. Template delivery for all six event types has focused
 tests. Confirmation and refund tests also cover HTML escaping. A disabled
 backorder notice becomes terminal and remains unsent after settings are enabled
 again.
 The host check verifies the settings HTTP
 round-trip using the built core package and a recording adapter. WooCommerce's
-remaining order, account, refund and review-request notifications, visual email
-full rendered email templates, richer HTML editing, external provider delivery,
+remaining order, account, refund and review-request notifications, actual-order
+preview data, full rendered email templates, richer HTML editing, external provider delivery,
 independent host behavior and released-package verification remain open. Local tests also
 exercise staff access, invalid headers and placeholders, revision conflicts,
 private settings, disabled-event skips, delivery arguments and legacy defaults.

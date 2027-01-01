@@ -19,3 +19,15 @@ it("uses generated defaults when the configured subject and additional text are 
     buildCustomerEmailPreview("customerBackorder", { subject: "", additionalContent: "" }),
   ).toMatchObject({ subject: "Backorder update for order TC-SAMPLE-1042" });
 });
+
+it("previews order details with its synthetic order number", () => {
+  expect(
+    buildCustomerEmailPreview("customerOrderDetails", {
+      subject: "Details for {order_number}",
+      additionalContent: "Questions? Reply to this email.",
+    }),
+  ).toMatchObject({
+    subject: "Details for TC-SAMPLE-1042",
+    text: expect.stringContaining("Questions? Reply to this email."),
+  });
+});

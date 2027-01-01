@@ -21,12 +21,12 @@ export const bulkOrderDetailsInput = z.strictObject({
 });
 
 type Request = z.infer<typeof bulkOrderDetailsInput>["requests"][number];
-type Status = "queued" | "already_queued" | "not_found" | "ineligible" | "unconfirmed";
+type Status = "queued" | "already_queued" | "disabled" | "not_found" | "ineligible" | "unconfirmed";
 
 /** Retry unconfirmed requests with the same IDs to avoid duplicate messages. */
 export async function runBulkOrderDetails(
   input: z.input<typeof bulkOrderDetailsInput>,
-  queue: (request: Request) => Promise<{ status: "queued" | "already_queued" }>,
+  queue: (request: Request) => Promise<{ status: "queued" | "already_queued" | "disabled" }>,
 ) {
   const { requests } = bulkOrderDetailsInput.parse(input);
   const results: Array<{ orderId: string; requestId: string; status: Status }> = [];

@@ -15,8 +15,9 @@ import {
   orderNoteCollection,
 } from "./collections/index.ts";
 import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
-import { safeOrderNumber } from "./customer-order-email.ts";
+import { applyOrderEmailTemplate, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { MAIL_IDENTITY_ID, loadMailIdentity, readMailIdentity } from "./mail-identity.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { formatMoney } from "./money.ts";
 
@@ -122,6 +123,12 @@ export async function queueAuthorizedOrderDetailsEmail(input: {
       }
       return { status: "already_queued" as const };
     }
+    const settings = readMailIdentity(
+      await transaction.getDocument("store_settings", MAIL_IDENTITY_ID),
+    );
+    if (!settings.notifications.customerOrderDetails) {
+      return { status: "disabled" as const };
+    }
     if (getMailAdapter() === noopMailAdapter) {
       throw new CmsError("Order email delivery is not configured.", "NOT_CONFIGURED");
     }
@@ -172,6 +179,10 @@ export async function deliverRequestedOrderDetailsEmail(payload: unknown, storeI
   if (parsed.storeId !== storeId) {
     throw new Error("Order details email store does not match.");
   }
+  const { notifications, templates } = await loadMailIdentity();
+  if (!notifications.customerOrderDetails) {
+    return { sent: false, disabled: true };
+  }
   const storage = await getCheckoutStorage();
   const message = await storage.transaction(async (tx) => {
     const note = await tx.getDocument(orderNoteCollection.name, parsed.noteId);
@@ -192,8 +203,12 @@ export async function deliverRequestedOrderDetailsEmail(payload: unknown, storeI
     const body = [`Order ${number}`, ...lines, `Order total: ${total}`].join("\n");
     return {
       to: order.customerEmail,
-      subject: `Order details for ${number}`,
-      ...productPurchaseEmailBody(body, await readProductPurchaseNotes(tx, order.noteItems)),
+      ...applyOrderEmailTemplate({
+        defaultSubject: `Order details for ${number}`,
+        orderNumber: number,
+        template: templates.customerOrderDetails,
+        ...productPurchaseEmailBody(body, await readProductPurchaseNotes(tx, order.noteItems)),
+      }),
       idempotencyKey: `tancommerce-order-details-${parsed.noteId}`,
     };
   });
@@ -202,4 +217,5 @@ export async function deliverRequestedOrderDetailsEmail(payload: unknown, storeI
     throw new Error("Order details email delivery is not configured.");
   }
   await adapter.send(message);
+  return { sent: true };
 }

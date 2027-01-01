@@ -35,11 +35,12 @@ The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-se
 The [marketplace provider verification refresh](./docs/woocommerce-parity/m09-marketplace-provider-verification-2027-01-01.md) records current package verification, provider account observations, and the remaining provider acceptance gates. Public package installation succeeds, while importing core still requires the unpublished `@tanstack/cms-core@0.1.0` peer.
 
 M12 email settings support staff-managed subjects and appended plain-text
-content for payment confirmation, completion, customer notes, recorded refunds
-and customer backorders. `{order_number}` is the only placeholder. Focused tests
-cover all five delivery paths, including a durable disabled outcome for queued
+content for payment confirmation, completion, customer notes, recorded refunds,
+backorders and manually requested order-details emails. `{order_number}` is the only placeholder. Focused tests
+cover all six delivery paths, including a durable disabled outcome for queued
 backorder notices. The starter also renders synthetic no-send desktop and mobile
-previews. A built-core CMS HTTP host check covers settings persistence.
+previews. The manually requested order-details message is limited to confirmed
+paid orders. A built-core CMS HTTP host check covers settings persistence.
 These checks do not verify external mail delivery, the rest of WooCommerce's
 email inventory, actual-order or fully rendered email previews, host browser behavior
 or released artifacts. The changes are pushed

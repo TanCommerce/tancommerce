@@ -27,6 +27,7 @@ export const mailNotificationSettingsSchema = z.strictObject({
   customerOrderNote: z.boolean(),
   customerOrderRefund: z.boolean(),
   customerBackorder: z.boolean().optional(),
+  customerOrderDetails: z.boolean().optional(),
 });
 
 export const defaultMailNotificationSettings = {
@@ -35,6 +36,7 @@ export const defaultMailNotificationSettings = {
   customerOrderNote: true,
   customerOrderRefund: true,
   customerBackorder: true,
+  customerOrderDetails: true,
 } as const;
 
 const hasUnsafeControlCharacters = (value: string) => {
@@ -74,6 +76,7 @@ export const mailTemplateSettingsSchema = z.strictObject({
   customerOrderNote: mailMessageTemplateSchema,
   customerOrderRefund: mailMessageTemplateSchema,
   customerBackorder: mailMessageTemplateSchema.optional(),
+  customerOrderDetails: mailMessageTemplateSchema.optional(),
 });
 
 const emptyMailMessageTemplate = { subject: "", additionalContent: "" } as const;
@@ -84,6 +87,7 @@ export const defaultMailTemplateSettings = {
   customerOrderNote: emptyMailMessageTemplate,
   customerOrderRefund: emptyMailMessageTemplate,
   customerBackorder: emptyMailMessageTemplate,
+  customerOrderDetails: emptyMailMessageTemplate,
 } as const;
 
 const storedMailSettingsSchema = mailIdentitySchema.extend({
