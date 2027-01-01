@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 import {
   buildFilteredProductSalesDailyTotals,
   buildFilteredProductSalesDailyTotalsByProduct,
+  buildFilteredProductSalesDailyTotalsByVariant,
   buildFilteredProductSalesHourlyTotals,
   buildFilteredProductSalesHourlyTotalsByProduct,
   buildFilteredProductSalesHourlyTotalsByVariant,
@@ -426,8 +427,8 @@ it("keeps skipped and repeated daylight-saving hours distinct in the store time 
   ]);
 });
 
-it("fails closed when report discovery returns an order outside the requested local date", () => {
-  expect(() =>
+it("does not include a sale outside the requested local date in hourly totals", () => {
+  expect(
     buildProductSalesHourlyTotals({
       date: "2026-12-20",
       timeZone: "UTC",
@@ -445,7 +446,9 @@ it("fails closed when report discovery returns an order outside the requested lo
         },
       ],
     }),
-  ).toThrow("Authorized product report discovery is unavailable.");
+  ).toEqual(
+    expect.arrayContaining([expect.objectContaining({ hour: "12:00", totalsByCurrency: [] })]),
+  );
 });
 
 it("groups category sales by currency, expands parent categories, and counts orders and products once", () => {
@@ -549,7 +552,7 @@ it("reports product units and net sales after saved coupon allocation", () => {
     endDate: "2026-12-20",
     timeZone: "UTC",
     dateBasis: "order_placement",
-    refundAttribution: "original_order_placement",
+    refundAttribution: "refund_event_date",
     ordersIncluded: 1,
     ordersMissingSalesSnapshot: 0,
     ordersMissingRefundAllocation: 0,
@@ -901,5 +904,260 @@ it("rolls variant sales up to parent products with distinct orders and currency-
       netSales: 3500,
       orders: 2,
     },
+  ]);
+});
+
+it("attributes a product refund to its recorded local date after the sale period", () => {
+  const report = buildProductSalesReport({
+    startDate: "2027-02-01",
+    endDate: "2027-02-28",
+    timeZone: "UTC",
+    orders: [
+      {
+        orderId: "order-refunded-in-february",
+        placedAt: "2027-01-20T10:00:00.000Z",
+        status: "refunded",
+        paymentStatus: "refunded",
+        currency: "USD",
+        refundedAmount: 2250,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 2250 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: {
+          orderId: "order-refunded-in-february",
+          entries: [
+            {
+              requestId: "89a9813d-1281-4f6b-9840-0c63a06e83c6",
+              digest: "f".repeat(64),
+              actor: "staff-1",
+              amount: 2250,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  { variantId: "mug-blue", quantity: 1, amount: 2250, taxAmount: 0, taxes: [] },
+                ],
+                fees: [],
+              },
+              status: "recorded",
+              externalReference: "refund-late",
+              createdAt: Date.parse("2027-02-03T12:00:00.000Z"),
+              refundedAt: Date.parse("2027-02-03T12:00:00.000Z"),
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toEqual([
+    { currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
+  ]);
+  expect(report.items).toEqual([
+    { variantId: "mug-blue", currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
+  ]);
+});
+
+it("attributes hourly product refunds to the refund event slot", () => {
+  const report = buildProductSalesHourlyTotals({
+    date: "2027-02-03",
+    timeZone: "UTC",
+    orders: [
+      {
+        orderId: "order-refunded-hourly",
+        placedAt: "2027-01-20T10:00:00.000Z",
+        status: "refunded",
+        paymentStatus: "refunded",
+        currency: "USD",
+        refundedAmount: 2250,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 2250 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: {
+          orderId: "order-refunded-hourly",
+          entries: [
+            {
+              requestId: "d98979e7-0cd9-494a-ad79-7a590bf3762c",
+              digest: "e".repeat(64),
+              actor: "staff-1",
+              amount: 2250,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  { variantId: "mug-blue", quantity: 1, amount: 2250, taxAmount: 0, taxes: [] },
+                ],
+                fees: [],
+              },
+              status: "recorded",
+              externalReference: "refund-hourly",
+              createdAt: Date.parse("2027-02-03T12:34:00.000Z"),
+              refundedAt: Date.parse("2027-02-03T12:34:00.000Z"),
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.find(({ hour }) => hour === "12:00")?.totalsByCurrency).toEqual([
+    { currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
+  ]);
+});
+
+it("marks an undated Stripe refund incomplete even when its order predates the range", () => {
+  const report = buildProductSalesReport({
+    startDate: "2027-02-01",
+    endDate: "2027-02-28",
+    timeZone: "UTC",
+    orders: [
+      {
+        orderId: "order-undated-stripe-refund",
+        placedAt: "2027-01-20T10:00:00.000Z",
+        status: "refunded",
+        paymentStatus: "refunded",
+        currency: "USD",
+        refundedAmount: 2250,
+        items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 2250 }],
+        pricingSnapshot: { currency: "USD" },
+        refundLedger: {
+          orderId: "order-undated-stripe-refund",
+          entries: [
+            {
+              requestId: "a876f4e7-f0e4-4c30-b581-9c7a08d48030",
+              digest: "a".repeat(64),
+              actor: "staff-1",
+              amount: 2250,
+              currency: "USD",
+              method: "stripe",
+              components: {
+                items: [
+                  { variantId: "mug-blue", quantity: 1, amount: 2250, taxAmount: 0, taxes: [] },
+                ],
+                fees: [],
+              },
+              status: "recorded",
+              externalReference: "re_undated",
+              createdAt: Date.parse("2027-02-03T12:00:00.000Z"),
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.complete).toBe(false);
+  expect(report.ordersMissingRefundAllocation).toBe(1);
+  expect(report.totalsByCurrency).toEqual([]);
+});
+
+it("keeps refund-date attribution in filtered product and variation charts", () => {
+  const order = {
+    orderId: "order-filtered-refund-date",
+    placedAt: "2027-01-20T10:00:00.000Z",
+    status: "refunded",
+    paymentStatus: "refunded",
+    currency: "USD",
+    refundedAmount: 2250,
+    items: [{ variantId: "mug-blue", quantity: 1, unitAmount: 2250 }],
+    pricingSnapshot: { currency: "USD" },
+    refundLedger: {
+      orderId: "order-filtered-refund-date",
+      entries: [
+        {
+          requestId: "e48c4bbb-4a0f-4de3-a4f3-592855932c5f",
+          digest: "d".repeat(64),
+          actor: "staff-1",
+          amount: 2250,
+          currency: "USD",
+          method: "manual",
+          components: {
+            items: [{ variantId: "mug-blue", quantity: 1, amount: 2250, taxAmount: 0, taxes: [] }],
+            fees: [],
+          },
+          status: "recorded",
+          externalReference: "refund-filtered",
+          createdAt: Date.parse("2027-02-03T12:34:00.000Z"),
+          refundedAt: Date.parse("2027-02-03T12:34:00.000Z"),
+        },
+      ],
+    },
+  };
+  const productByVariant = new Map([["mug-blue", "product-a"]]);
+  const dateRange = { startDate: "2027-02-03", endDate: "2027-02-03", timeZone: "UTC" };
+
+  expect(
+    buildFilteredProductSalesDailyTotals({
+      ...dateRange,
+      orders: [order],
+      productByVariant,
+      includeVariant: () => true,
+    }),
+  ).toEqual([{ date: "2027-02-03", currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 }]);
+  expect(
+    buildFilteredProductSalesDailyTotalsByProduct({
+      ...dateRange,
+      orders: [order],
+      productByVariant,
+      includeProduct: () => true,
+    }),
+  ).toEqual([
+    {
+      date: "2027-02-03",
+      productId: "product-a",
+      currency: "USD",
+      itemsSold: -1,
+      netSales: -2250,
+      orders: 0,
+    },
+  ]);
+  expect(
+    buildFilteredProductSalesDailyTotalsByVariant({
+      ...dateRange,
+      orders: [order],
+      productId: "product-a",
+      productByVariant,
+      includeVariant: () => true,
+    }),
+  ).toEqual([
+    {
+      date: "2027-02-03",
+      variantId: "mug-blue",
+      currency: "USD",
+      itemsSold: -1,
+      netSales: -2250,
+      orders: 0,
+    },
+  ]);
+
+  expect(
+    buildFilteredProductSalesHourlyTotals({
+      date: "2027-02-03",
+      timeZone: "UTC",
+      orders: [order],
+      productByVariant,
+      includeVariant: () => true,
+    }).find(({ hour }) => hour === "12:00")?.totalsByCurrency,
+  ).toEqual([{ currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 }]);
+  expect(
+    buildFilteredProductSalesHourlyTotalsByProduct({
+      date: "2027-02-03",
+      timeZone: "UTC",
+      orders: [order],
+      productByVariant,
+      includeProduct: () => true,
+    }).find(({ hour }) => hour === "12:00")?.totalsByProductCurrency,
+  ).toEqual([
+    { productId: "product-a", currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
+  ]);
+  expect(
+    buildFilteredProductSalesHourlyTotalsByVariant({
+      date: "2027-02-03",
+      timeZone: "UTC",
+      orders: [order],
+      productId: "product-a",
+      productByVariant,
+      includeVariant: () => true,
+    }).find(({ hour }) => hour === "12:00")?.totalsByVariantCurrency,
+  ).toEqual([
+    { variantId: "mug-blue", currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
   ]);
 });

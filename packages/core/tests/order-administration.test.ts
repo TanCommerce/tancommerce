@@ -103,9 +103,11 @@ it("resolves product report presets with the store time zone and week-start sett
     });
     expect(listAuthorizedOrders).toHaveBeenCalledWith(
       expect.objectContaining({
-        placedAtFrom: "2026-03-02T05:00:00.000Z",
         placedAtBefore: "2026-03-09T04:00:00.000Z",
       }),
+    );
+    expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+      expect.objectContaining({ placedAtFrom: expect.anything() }),
     );
   } finally {
     vi.useRealTimers();
@@ -2842,9 +2844,12 @@ it("reports host-authorized product sales with store date filtering and catalog 
 
   expect(listAuthorizedOrders).toHaveBeenCalledWith(
     expect.objectContaining({
-      placedAtFrom: `${today}T00:00:00.000Z`,
+      placedAtBefore: expect.any(String),
       limit: 50,
     }),
+  );
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtFrom: expect.anything() }),
   );
   expect(result).toMatchObject({
     startDate: today,
@@ -2852,7 +2857,7 @@ it("reports host-authorized product sales with store date filtering and catalog 
     timeZone: "UTC",
     weekStartsOn: 1,
     dateBasis: "order_placement",
-    refundAttribution: "original_order_placement",
+    refundAttribution: "refund_event_date",
     complete: true,
     totalsByCurrency: [{ currency: "USD", itemsSold: 2, netSales: 4500, orders: 1 }],
     dailyTotalsByCurrency: [
@@ -4067,7 +4072,7 @@ it("filters product sales rows and CSV by exact product ID when titles collide",
   expect(csv.csv).toContain("same-title-variant-a");
   expect(csv.csv).not.toContain("same-title-variant-b");
   expect(csv.csv).toContain(
-    `report,${today},${today},UTC,order_placement,original_order_placement,true,2,0,0,,same-title-product-a,,,itemsSold,desc`,
+    `report,${today},${today},UTC,order_placement,refund_event_date,true,2,0,0,,same-title-product-a,,,itemsSold,desc`,
   );
   expect(csv.csv).not.toContain("same-title-order-a");
   expect(csv.csv).not.toContain("same-title-order-b");
@@ -4124,7 +4129,7 @@ it("exports a staff-authorized product sales CSV without order, customer, or pro
   }
   const csv = result.csv;
   expect(csv).toContain(
-    `product,${today},${today},UTC,order_placement,original_order_placement,true,1,0,0,Mug,,,,product,asc`,
+    `product,${today},${today},UTC,order_placement,refund_event_date,true,1,0,0,Mug,,,,product,asc`,
   );
   expect(csv).toContain("csv-widget-blue,mug,Mug,CSV-WIDGET-BLUE,USD,2,4500,1");
   expect(csv).not.toContain("csv-private-order");
@@ -6220,3 +6225,75 @@ it("queues filtered order CSVs and rechecks every grant when downloading", async
     code: "NOT_FOUND",
   });
 }, 20_000);
+
+it("discovers prior orders so product refunds enter their own report period", async () => {
+  await writeVariant("mug-refunded-later");
+  await order("product-sales-refund-prior-order", {
+    placedAt: "2027-01-20T10:00:00.000Z",
+    status: "refunded",
+    paymentStatus: "refunded",
+    amount: 0,
+    refundedAmount: 2250,
+    items: [{ variantId: "mug-refunded-later", quantity: 1, unitAmount: 2250 }],
+    pricingSnapshot: { currency: "USD" },
+    refundLedger: {
+      orderId: "product-sales-refund-prior-order",
+      entries: [
+        {
+          requestId: "9c849d49-8d3f-4f57-9bb8-af33f47b60c1",
+          digest: "c".repeat(64),
+          actor: "staff-1",
+          amount: 2250,
+          currency: "USD",
+          method: "manual",
+          components: {
+            items: [
+              {
+                variantId: "mug-refunded-later",
+                quantity: 1,
+                amount: 2250,
+                taxAmount: 0,
+                taxes: [],
+              },
+            ],
+            fees: [],
+          },
+          status: "recorded",
+          externalReference: "refund-prior-order",
+          createdAt: Date.parse("2027-02-03T12:00:00.000Z"),
+          refundedAt: Date.parse("2027-02-03T12:00:00.000Z"),
+        },
+      ],
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["product-sales-refund-prior-order"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetProductSalesReport");
+  if (!operation || operation.name !== "tancommerceGetProductSalesReport") {
+    throw new Error("Product sales report operation was not registered");
+  }
+
+  const report = await operation.run(
+    { startDate: "2027-02-01", endDate: "2027-02-28" },
+    staffContext(),
+  );
+
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtBefore: "2027-03-01T00:00:00.000Z", limit: 50 }),
+  );
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ placedAtFrom: expect.anything() }),
+  );
+  expect(report).toMatchObject({
+    refundAttribution: "refund_event_date",
+    totalsByCurrency: [{ currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 }],
+    dailyTotalsByCurrency: [
+      { date: "2027-02-03", currency: "USD", itemsSold: -1, netSales: -2250, orders: 0 },
+    ],
+  });
+});

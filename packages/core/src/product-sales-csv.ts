@@ -7,7 +7,7 @@ type ProductSalesCsvReportBase = {
   endDate: string;
   timeZone: string;
   dateBasis: "order_placement";
-  refundAttribution: "original_order_placement";
+  refundAttribution: "refund_event_date";
   ordersIncluded: number;
   ordersMissingSalesSnapshot: number;
   ordersMissingRefundAllocation: number;
