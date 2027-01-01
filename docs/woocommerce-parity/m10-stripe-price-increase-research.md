@@ -47,9 +47,33 @@ mismatch, or invalid amount suppresses increase wording. The routine payment
 amount still comes from Stripe's upcoming invoice preview.
 
 Local fixtures verify an increase from a previous line amount of 10.00 to an
-upcoming line amount of 15.00. They also verify that an incomplete upcoming
-line page suppresses increase wording. Provider sandbox evidence has not yet
-confirmed the discount-expiry transition. More local cases are still required
-for tax changes, additional invoice items, mismatched subscription items, and
-unchanged or lower prices before the implementation can be treated as complete
-for this extension behavior.
+upcoming line amount of 15.00. A second local case uses the 7.50-to-15.00
+discount transition observed in Stripe's sandbox and verifies that an
+incomplete upcoming line page suppresses increase wording.
+
+## Stripe sandbox observation
+
+On 2027-01-01, an authenticated Stripe CLI sandbox was used to create a test
+clock, a monthly USD 15.00 price, a two-month 50% coupon, a test customer and a
+subscription with a Visa test payment method. The clock advanced from 2027-01-01
+to 2027-02-15. Stripe returned the previous paid `subscription_cycle` line with
+subtotal 1500 cents and a 750-cent line discount. It represented that same
+discount in `pretax_credit_amounts` as type `discount`. The upcoming invoice
+preview returned one matching, non-proration subscription-item line with
+subtotal 1500 cents and no discounts; amount due was 1500 cents. No tax or
+additional invoice items were present.
+
+Sandbox record references: test clock `clock_1Ut5OOBvO5oIVpSjXIieVXU1`,
+subscription `sub_1Ut5PNBvO5oIVpSjDFcEbI1t`, customer
+`cus_VuvFBkt9YIIeYJ`, price `price_1Ut5OnBvO5oIVpSjy5XVh5LX`, and coupon
+`FsYKqNji`. The clock is sandbox-only and Stripe returned its `deletes_after`
+timestamp with the test clock record.
+
+This confirms the provider's discount-expiry response shape and the local
+calculation of 750 cents previously billed versus 1500 cents upcoming. It does
+not verify the TanCommerce worker against a deployed host or released package.
+
+More local failure cases are still required for tax changes, additional invoice
+items, mismatched subscription items, non-discount pretax credits, and unchanged
+or lower prices before the implementation can be treated as complete for this
+extension behavior.

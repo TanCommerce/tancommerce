@@ -37,21 +37,25 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Changed renewal period and manual collection are suppressed                                                        | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
 | Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price               | `m10-stripe-price-increase-research.md`                                                                                 |
 | Existing Stripe billing and webhook behavior                                                                       | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
 | Starter job reports explicit unconfigured state                                                                    | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                                       |
 | Changed-file lint, formatting, types, tests and core package build                                                 | Passed locally on 2027-01-01                                                                                            |
 | Starter production build                                                                                           | Passed locally after building the workspace Product Add-Ons and Product Bundles packages                                |
 
-The recording adapter tests do not prove delivery by a provider or a real host.
-No live or sandbox Stripe API calls were made for this increment.
+Recording adapter tests do not prove delivery by a provider or a real host. A
+Stripe sandbox test clock confirmed the discount-expiry invoice-line shape used
+by the comparison, but the TanCommerce worker has not been run against that
+sandbox account or a representative deployed host.
 
 ## Remaining Subscriptions 9.6.0 gaps
 
 - Reminder lead times can be read and revision-saved by CMS staff in the
   starter admin page. These settings govern Stripe reminders only.
 - A verified Stripe trial ending on the scheduled payment date now receives a
-  first-payment notice. A like-for-like increase comparison has local fixture
-  coverage; provider sandbox and additional ambiguity/failure cases remain open.
+  first-payment notice. Like-for-like recurring price increase comparison has
+  local fixtures plus a Stripe sandbox provider observation; additional
+  ambiguity/failure cases remain open.
   See the [Stripe price comparison research](m10-stripe-price-increase-research.md).
 - UK cooling-off eligibility, address evidence, the 14-day deadline and safe
   manual resend are not implemented. This code does not certify legal compliance.
@@ -62,5 +66,6 @@ No live or sandbox Stripe API calls were made for this increment.
   released TanCommerce artifact or licensed WooCommerce extension artifact.
 
 Status: implemented and locally verified for the Stripe renewal reminder slice;
-host/provider verified, merged, released, and WooCommerce Subscriptions 9.6.0
-parity remain unproven.
+the discount-expiry provider behavior is observed in Stripe sandbox. Host
+verification, merge, release, and WooCommerce Subscriptions 9.6.0 parity remain
+unproven.
