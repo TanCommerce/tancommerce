@@ -1183,6 +1183,8 @@ export type OrderAdministrationConfig = {
   listAuthorizedOrders: (input: {
     session: CmsSession;
     request: Request;
+    /** Analytics callers require imported-order exclusion to be applied or rejected as unknown. */
+    purpose?: "analytics-report";
     cursor?: string;
     limit: number;
     status?: OrderStatus;
@@ -1468,6 +1470,8 @@ export type OrderAdministrationConfig = {
     resolveStaffSession: (userId: string) => Promise<CmsSession | null>;
     listAuthorizedOrders: (input: {
       session: CmsSession;
+      /** Present for product/category analytics exports; omit for ordinary order exports. */
+      purpose?: "analytics-report";
       cursor?: string;
       limit: number;
       placedAtFrom: string;
