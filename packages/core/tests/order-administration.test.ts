@@ -1341,6 +1341,48 @@ it("fails closed when the host cannot resolve analytics order inclusion", async 
   );
 });
 
+it("uses the host analytics inclusion result without counting excluded orders", async () => {
+  const taxBreakdown = {
+    lines: [],
+    shipping: { taxes: [] },
+    taxAmount: 125,
+  };
+  await order("analytics-included-order", {
+    pricingSnapshot: { adjustments: { taxBreakdown } },
+  });
+  await order("analytics-excluded-import", {
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: { ...taxBreakdown, taxAmount: 890 },
+      },
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async (input: { purpose?: "analytics-report" }) => ({
+    orderIds:
+      input.purpose === "analytics-report"
+        ? ["analytics-included-order"]
+        : ["analytics-included-order", "analytics-excluded-import"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetOrderTaxReport");
+  if (!operation || operation.name !== "tancommerceGetOrderTaxReport") {
+    throw new Error("The tax report operation was not registered.");
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const result = await operation.run({ startDate: today, endDate: today }, staffContext());
+  expect(result).toMatchObject({
+    ordersIncluded: 1,
+    totalsByCurrency: [{ currency: "USD", taxAmount: 125 }],
+  });
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ purpose: "analytics-report" }),
+  );
+});
+
 it("finds an older host-authorized order to report its refund tax on the recorded date", async () => {
   await commitDocument(
     "store_settings",
