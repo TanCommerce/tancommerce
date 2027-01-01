@@ -8,6 +8,7 @@ import { getMailAdapter, noopMailAdapter, storeMailIdentityEnabled } from "./mai
 import {
   MAIL_IDENTITY_ID,
   mailIdentitySchema,
+  mailTemplateSettingsSchema,
   mailNotificationSettingsSchema,
   readMailIdentity,
 } from "./mail-identity.ts";
@@ -58,6 +59,7 @@ export function mailIdentityOps() {
       input: z.strictObject({
         identity: mailIdentitySchema,
         notifications: mailNotificationSettingsSchema.optional(),
+        templates: mailTemplateSettingsSchema.optional(),
         expectedVersion: z.string().regex(/^(0|[1-9]\d{0,15})$/),
       }),
       async run(input, context) {
@@ -81,6 +83,7 @@ export function mailIdentityOps() {
             throw new CmsError("Mail identity changed. Reload and try again.", "CONFLICT");
           }
           const notifications = input.notifications ?? current.notifications;
+          const templates = input.templates ?? current.templates;
           await putTransactionalDocument({
             tx,
             collection: "store_settings",
@@ -90,7 +93,7 @@ export function mailIdentityOps() {
             expectedRevision: Number(current.version),
             document: {
               key: "mail_identity",
-              valueJson: JSON.stringify({ ...input.identity, notifications }),
+              valueJson: JSON.stringify({ ...input.identity, notifications, templates }),
               published: false,
               updatedBy: actor,
             },

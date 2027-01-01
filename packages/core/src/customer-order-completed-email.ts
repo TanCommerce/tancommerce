@@ -6,7 +6,7 @@ import { checkoutAttemptCollection, orderCollection } from "./collections/index.
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
 import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
-import { safeOrderNumber } from "./customer-order-email.ts";
+import { applyOrderEmailTemplate, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { loadMailIdentity } from "./mail-identity.ts";
 
@@ -47,7 +47,7 @@ export async function deliverCustomerOrderCompletedEmail(
     return { sent: false };
   }
   const orderId = parsedId.data;
-  const { notifications } = await loadMailIdentity();
+  const { notifications, templates } = await loadMailIdentity();
   if (!notifications.customerOrderCompleted) {
     return { sent: false, disabled: true };
   }
@@ -119,11 +119,15 @@ export async function deliverCustomerOrderCompletedEmail(
   try {
     await adapter.send({
       to: recipient.email,
-      subject: `Your order ${orderNumber} is complete`,
-      ...productPurchaseEmailBody(
-        `Order ${orderNumber} has been completed. Thank you for shopping with us.`,
-        recipient.notes,
-      ),
+      ...applyOrderEmailTemplate({
+        defaultSubject: `Your order ${orderNumber} is complete`,
+        orderNumber,
+        template: templates.customerOrderCompleted,
+        ...productPurchaseEmailBody(
+          `Order ${orderNumber} has been completed. Thank you for shopping with us.`,
+          recipient.notes,
+        ),
+      }),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {

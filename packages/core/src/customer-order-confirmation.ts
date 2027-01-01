@@ -5,7 +5,7 @@ import { z } from "zod";
 import { checkoutAttemptCollection, orderCollection } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import { productPurchaseEmailBody, readProductPurchaseNotes } from "./product-purchase-notes.ts";
-import { safeOrderNumber } from "./customer-order-email.ts";
+import { applyOrderEmailTemplate, safeOrderNumber } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { loadMailIdentity } from "./mail-identity.ts";
 
@@ -57,7 +57,7 @@ export async function deliverCustomerOrderConfirmation(
   }
 
   const orderId = parsedId.data;
-  const { notifications } = await loadMailIdentity();
+  const { notifications, templates } = await loadMailIdentity();
   if (!notifications.customerOrderConfirmation) {
     return { sent: false, disabled: true };
   }
@@ -127,8 +127,12 @@ export async function deliverCustomerOrderConfirmation(
   try {
     await adapter.send({
       to: email.data,
-      subject: `Order confirmation for ${orderNumber}`,
-      ...productPurchaseEmailBody(text, notes),
+      ...applyOrderEmailTemplate({
+        defaultSubject: `Order confirmation for ${orderNumber}`,
+        orderNumber,
+        template: templates.customerOrderConfirmation,
+        ...productPurchaseEmailBody(text, notes),
+      }),
       idempotencyKey: deliveryKey(storeId, orderId),
     });
   } catch {

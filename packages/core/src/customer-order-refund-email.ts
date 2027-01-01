@@ -4,7 +4,11 @@ import type { CmsEventEnvelope, EventHandlerDefinition } from "@tanstack/cms-cor
 import { z } from "zod";
 import { getCheckoutStorage } from "./checkout-store.ts";
 import { orderCollection } from "./collections/index.ts";
-import { orderEmailBody, safeOrderNumber } from "./customer-order-email.ts";
+import {
+  applyOrderEmailTemplate,
+  orderEmailBody,
+  safeOrderNumber,
+} from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { loadMailIdentity } from "./mail-identity.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
@@ -46,7 +50,7 @@ async function deliverRefunds(storeId: string, event: CmsEventEnvelope) {
   if (addedIds.size === 0) {
     return;
   }
-  const { notifications } = await loadMailIdentity();
+  const { notifications, templates } = await loadMailIdentity();
   if (!notifications.customerOrderRefund) {
     return;
   }
@@ -80,8 +84,12 @@ async function deliverRefunds(storeId: string, event: CmsEventEnvelope) {
     try {
       await adapter.send({
         to: order.customerEmail,
-        subject: `Refund for order ${orderNumber}`,
-        ...orderEmailBody(text),
+        ...applyOrderEmailTemplate({
+          defaultSubject: `Refund for order ${orderNumber}`,
+          orderNumber,
+          template: templates.customerOrderRefund,
+          ...orderEmailBody(text),
+        }),
         idempotencyKey: `tancommerce-order-refund-${digest}`,
       });
     } catch {

@@ -93,11 +93,35 @@ async function createOrderWithoutEmail(orderId: string) {
 
 it("queues customer notes to the saved order contact and exposes them only to the owner", async () => {
   const orderId = await createOrder(owner, "TC-CUSTOMER-NOTE");
+  const templateSettings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      templates: {
+        customerOrderConfirmation: { subject: "", additionalContent: "" },
+        customerOrderCompleted: { subject: "", additionalContent: "" },
+        customerOrderNote: {
+          subject: "Update for {order_number}",
+          additionalContent: "Contact support if needed.",
+        },
+        customerOrderRefund: { subject: "", additionalContent: "" },
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(templateSettings.status, await templateSettings.clone().text()).toBe(200);
   const sent = new Map<string, string>();
-  const messages: Array<{ to: string | Array<string>; text: string; idempotencyKey?: string }> = [];
+  const messages: Array<{
+    to: string | Array<string>;
+    subject: string;
+    text: string;
+    html?: string;
+    idempotencyKey?: string;
+  }> = [];
   setMailAdapter({
     async send(message) {
-      if (message.subject !== "A note about your order") {
+      if (!message.idempotencyKey?.startsWith("tancommerce-order-note-")) {
         return { id: "order-confirmation" };
       }
       const key = message.idempotencyKey ?? "missing-key";
@@ -128,8 +152,9 @@ it("queues customer notes to the saved order contact and exposes them only to th
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({
       to: "private-shopper@example.test",
-      subject: "A note about your order",
-      text: "A note has been added to your order:\n\nYour parcel is ready for collection.",
+      subject: "Update for TC-CUSTOMER-NOTE",
+      text: "A note has been added to your order:\n\nYour parcel is ready for collection.\n\nContact support if needed.",
+      html: expect.stringContaining("Contact support if needed."),
       idempotencyKey: `tancommerce-order-note-${createdBody.note.noteId}`,
     });
 

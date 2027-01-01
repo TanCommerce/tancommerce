@@ -16,6 +16,11 @@ import {
 } from "./collections/index.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
 import { loadMailIdentity } from "./mail-identity.ts";
+import {
+  applyOrderEmailTemplate,
+  orderEmailBody,
+  safeOrderNumber,
+} from "./customer-order-email.ts";
 
 const orderNoteContext = systemContext("record an authorized private order note");
 const customerNoteContext = systemContext("record an authorized customer-visible order note");
@@ -360,7 +365,7 @@ export async function deliverCustomerOrderNote(payload: unknown) {
   if (!parsed.success) {
     throw new Error("Customer order note delivery failed.");
   }
-  const { notifications } = await loadMailIdentity();
+  const { notifications, templates } = await loadMailIdentity();
   if (!notifications.customerOrderNote) {
     return { sent: false, disabled: true };
   }
@@ -388,10 +393,18 @@ export async function deliverCustomerOrderNote(payload: unknown) {
     if (!order || order.deletedAt || order.doc.published === true) {
       throw new Error("Customer order note order is unavailable.");
     }
+    const orderNumber = safeOrderNumber(order.doc.orderNumber, document.data.orderId);
+    const text = `A note has been added to your order:\n\n${document.data.note}`;
+    const body = orderEmailBody(text);
+    const message = applyOrderEmailTemplate({
+      defaultSubject: "A note about your order",
+      orderNumber,
+      template: templates.customerOrderNote,
+      ...body,
+    });
     await adapter.send({
       to: document.data.recipientEmail,
-      subject: "A note about your order",
-      text: `A note has been added to your order:\n\n${document.data.note}`,
+      ...message,
       idempotencyKey: `tancommerce-order-note-${document.data.noteId}`,
     });
   } catch {

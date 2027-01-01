@@ -316,6 +316,49 @@ it("skips a refund email when its notification is disabled", async () => {
   expect(sent).toEqual([]);
 });
 
+it("applies the safe subject and plain-text content template to confirmation email", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      sent.push(message);
+      return {};
+    },
+  });
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: true,
+        customerOrderRefund: true,
+      },
+      templates: {
+        customerOrderConfirmation: {
+          subject: "Thanks for order {order_number}",
+          additionalContent: "Read <this> & keep it.",
+        },
+        customerOrderCompleted: { subject: "", additionalContent: "" },
+        customerOrderNote: { subject: "", additionalContent: "" },
+        customerOrderRefund: { subject: "", additionalContent: "" },
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
+
+  const orderId = await createOrder({ paymentStatus: "paid", email: "template@example.test" });
+  await runEventDispatch();
+  expect(sent.find((message) => message.subject.startsWith("Thanks"))).toMatchObject({
+    to: "template@example.test",
+    subject: `Thanks for order TC-${orderId}`,
+    text: expect.stringContaining("Read <this> & keep it."),
+    html: expect.stringContaining("Read &lt;this&gt; &amp; keep it."),
+  });
+});
+
 it("does not resend a receipt when a fulfillment update also changes the saved email", async () => {
   const sent: Array<MailMessage> = [];
   setMailAdapter({

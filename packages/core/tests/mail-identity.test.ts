@@ -11,17 +11,24 @@ const notifications = {
   customerOrderNote: true,
   customerOrderRefund: true,
 };
+const templates = {
+  customerOrderConfirmation: { subject: "", additionalContent: "" },
+  customerOrderCompleted: { subject: "", additionalContent: "" },
+  customerOrderNote: { subject: "", additionalContent: "" },
+  customerOrderRefund: { subject: "", additionalContent: "" },
+};
 const save = (token: string, value: object, expectedVersion = "0") =>
   op("tancommerceSaveMailIdentitySettings", {
     token,
     method: "POST",
-    input: { identity: value, notifications, expectedVersion },
+    input: { identity: value, notifications, templates, expectedVersion },
   });
 
 it("restricts sender settings to staff and rejects unsafe, stale and private reads", async () => {
   expect(await loadMailIdentity()).toEqual({
     identity: { name: "", from: "", replyTo: "" },
     notifications,
+    templates,
   });
   expect(
     readMailIdentity({
@@ -33,7 +40,7 @@ it("restricts sender settings to staff and rejects unsafe, stale and private rea
       },
       deletedAt: null,
     }),
-  ).toEqual({ identity, notifications, version: "1" });
+  ).toEqual({ identity, notifications, templates, version: "1" });
   expect((await op("tancommerceGetMailIdentitySettings", { token: viewer })).status).toBe(403);
   expect((await save(viewer, identity)).status).toBe(403);
   for (const invalid of [
@@ -45,7 +52,7 @@ it("restricts sender settings to staff and rejects unsafe, stale and private rea
     expect((await save(staff, invalid)).status).toBe(400);
   }
   expect((await save(staff, identity)).status).toBe(200);
-  expect(await loadMailIdentity()).toEqual({ identity, notifications });
+  expect(await loadMailIdentity()).toEqual({ identity, notifications, templates });
   expect((await save(staff, identity)).status).toBe(409);
   expect(
     await getAs(publicContext(), { collection: "store_settings", id: "mail-identity" }).catch(
@@ -100,10 +107,22 @@ it("preserves notification choices when an older client updates sender identity"
     customerOrderNote: false,
     customerOrderRefund: false,
   };
+  const customizedTemplates = {
+    ...templates,
+    customerOrderCompleted: {
+      subject: "Order {order_number} is ready",
+      additionalContent: "Thank you for your order.",
+    },
+  };
   const first = await op("tancommerceSaveMailIdentitySettings", {
     token: staff,
     method: "POST",
-    input: { identity, notifications: disabled, expectedVersion: "0" },
+    input: {
+      identity,
+      notifications: disabled,
+      templates: customizedTemplates,
+      expectedVersion: "0",
+    },
   });
   expect(first.status, await first.clone().text()).toBe(200);
   const legacySave = await op("tancommerceSaveMailIdentitySettings", {
@@ -118,5 +137,37 @@ it("preserves notification choices when an older client updates sender identity"
   expect(await loadMailIdentity()).toEqual({
     identity: { name: "Updated store", from: "store@example.test", replyTo: "" },
     notifications: disabled,
+    templates: customizedTemplates,
   });
+});
+
+it("rejects unsafe subjects, unsupported placeholders and control characters in templates", async () => {
+  const invalidTemplates = [
+    {
+      ...templates,
+      customerOrderConfirmation: {
+        subject: `Order${String.fromCharCode(13, 10)}Bcc: victim@example.test`,
+        additionalContent: "",
+      },
+    },
+    {
+      ...templates,
+      customerOrderConfirmation: { subject: "Order {customer_email}", additionalContent: "" },
+    },
+    {
+      ...templates,
+      customerOrderConfirmation: {
+        subject: "",
+        additionalContent: `Unsafe${String.fromCharCode(0)}content`,
+      },
+    },
+  ];
+  for (const invalid of invalidTemplates) {
+    const result = await op("tancommerceSaveMailIdentitySettings", {
+      token: staff,
+      method: "POST",
+      input: { identity, templates: invalid, expectedVersion: "0" },
+    });
+    expect(result.status, await result.clone().text()).toBe(400);
+  }
 });

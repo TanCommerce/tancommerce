@@ -35,8 +35,56 @@ export const defaultMailNotificationSettings = {
   customerOrderRefund: true,
 } as const;
 
+const hasUnsafeControlCharacters = (value: string) => {
+  for (let index = 0; index < value.length; index++) {
+    const codePoint = value.charCodeAt(index);
+    if ((codePoint < 32 && ![9, 10, 13].includes(codePoint)) || codePoint === 127) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export const mailMessageTemplateSchema = z
+  .strictObject({
+    subject: z
+      .string()
+      .trim()
+      .max(200)
+      .refine((value) => !/[\r\n]/.test(value), "Email subjects cannot contain line breaks."),
+    additionalContent: z
+      .string()
+      .trim()
+      .max(4000)
+      .refine((value) => !hasUnsafeControlCharacters(value)),
+  })
+  .refine((template) => {
+    const remaining = `${template.subject}\n${template.additionalContent}`.replaceAll(
+      "{order_number}",
+      "",
+    );
+    return !/[{}]/.test(remaining);
+  }, "Only the {order_number} placeholder is supported.");
+
+export const mailTemplateSettingsSchema = z.strictObject({
+  customerOrderConfirmation: mailMessageTemplateSchema,
+  customerOrderCompleted: mailMessageTemplateSchema,
+  customerOrderNote: mailMessageTemplateSchema,
+  customerOrderRefund: mailMessageTemplateSchema,
+});
+
+const emptyMailMessageTemplate = { subject: "", additionalContent: "" } as const;
+
+export const defaultMailTemplateSettings = {
+  customerOrderConfirmation: emptyMailMessageTemplate,
+  customerOrderCompleted: emptyMailMessageTemplate,
+  customerOrderNote: emptyMailMessageTemplate,
+  customerOrderRefund: emptyMailMessageTemplate,
+} as const;
+
 const storedMailSettingsSchema = mailIdentitySchema.extend({
   notifications: mailNotificationSettingsSchema.optional(),
+  templates: mailTemplateSettingsSchema.optional(),
 });
 
 export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "deletedAt"> | null) {
@@ -44,6 +92,7 @@ export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "de
     return {
       identity: { name: "", from: "", replyTo: "" },
       notifications: defaultMailNotificationSettings,
+      templates: defaultMailTemplateSettings,
       version: "0",
     };
   }
@@ -71,6 +120,7 @@ export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "de
       replyTo: settings.data.replyTo,
     },
     notifications: settings.data.notifications ?? defaultMailNotificationSettings,
+    templates: settings.data.templates ?? defaultMailTemplateSettings,
     version: String(revision.data),
   };
 }
@@ -78,5 +128,9 @@ export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "de
 export async function loadMailIdentity() {
   const storage = await getStorage();
   const settings = readMailIdentity(await storage.getDocument("store_settings", MAIL_IDENTITY_ID));
-  return { identity: settings.identity, notifications: settings.notifications };
+  return {
+    identity: settings.identity,
+    notifications: settings.notifications,
+    templates: settings.templates,
+  };
 }
