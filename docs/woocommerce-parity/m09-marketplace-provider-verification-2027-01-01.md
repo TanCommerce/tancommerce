@@ -92,3 +92,25 @@ script made account reads only and did not create or update provider objects.
 The local configuration still has no Flutterwave v4 OAuth client pair, so no
 v4 request was made. This keeps Paystack two-seller and Flutterwave v4
 marketplace acceptance gates open.
+
+## Stripe two-seller checkout and partial-refund recheck
+
+On 2027-01-02, the checked-in Stripe marketplace acceptance runner was run from
+the provider sandbox worktree based on `origin/main` at
+`aba8f02b2cab3a6cc13575d5b8f23c9da5d5ba51`. The runner reused two active US/USD
+Stripe test recipients, verified both seller bindings, created a TanCommerce
+two-seller checkout, and completed the hosted Checkout with a Stripe test card.
+The runner observed a paid USD 100.00 payment, a delivered signed webhook with
+HTTP 204, and two USD 45.00 seller transfers.
+
+The runner then requested a USD 50.00 partial refund. Stripe reported the
+refund as succeeded. TanCommerce recorded USD 45.00 seller recovery for the
+affected seller and a repeated recovery request returned the same recorded
+result. The runner exited successfully with `stripe_sandbox_acceptance=passed`.
+This is sandbox provider evidence for the tested partial-refund path and
+idempotent one-seller recovery outcome.
+
+This run does not establish full-refund recovery for both sellers, bank payout
+arrival, Stripe payout timing, live-mode behavior, or released-package behavior.
+It does not close the Paystack or Flutterwave gates. Those remain subject to
+their provider-specific credentials, eligibility and verification outcomes.
