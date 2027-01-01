@@ -1,0 +1,60 @@
+# Stripe renewal reminder implementation evidence
+
+## Comparison and evidence date
+
+Comparison target: WooCommerce Subscriptions 9.6.0, including the official
+[9.6.0 advisory](https://developer.woocommerce.com/2026/12/24/wc-subscriptions-9-6-0-uk-rules/).
+Local evidence recorded 2027-01-01. The licensed extension artifact and
+independent source inventory have not been inspected.
+
+## Implemented in TanCommerce
+
+`createStorefrontStripeBilling` accepts server-owned reminder lead times for
+yearly, multi-month, and monthly-or-shorter Stripe recurring prices. A second
+reminder is accepted only for yearly and multi-month plans. Signed Stripe
+subscription reconciliation replaces the private schedule for the current
+provider-confirmed renewal. A host-controlled scheduler calls
+`processDueRenewalReminders`; the starter exposes the corresponding
+`processStripeBillingReminderJob` function without mounting a public route.
+
+The worker leases due records in the private CMS collection, re-reads Stripe's
+subscription and upcoming invoice, checks account mode, signup/customer
+correlation, automatic collection, the current renewal date and payment method,
+and sends through the host mail adapter with a stable key for the reminder and
+renewal. When a configured reminder time has already passed but the renewal is
+still upcoming, it is due immediately. A changed or manual renewal is cancelled.
+
+## Local verification
+
+| Scenario                                                                    | Evidence                                                                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Recurring plan grouping and one/two reminder schedules                      | `packages/core/tests/stripe-subscription-reminders.test.ts`                                            |
+| Duplicate signed Stripe subscription event does not duplicate schedule rows | `packages/core/tests/stripe-billing-store.test.ts`                                                     |
+| Duplicate scheduling, late reminder, mail retry and stable delivery key     | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
+| Changed renewal period and manual collection are suppressed                 | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
+| Existing Stripe billing and webhook behavior                                | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts` |
+| Starter job reports explicit unconfigured state                             | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                      |
+| Changed-file lint, formatting, types, tests and core package build          | Passed locally on 2027-01-01                                                                           |
+| Starter production build                                                    | Passed locally after building the workspace Product Add-Ons and Product Bundles packages               |
+
+The recording adapter tests do not prove delivery by a provider or a real host.
+No live or sandbox Stripe API calls were made for this increment.
+
+## Remaining Subscriptions 9.6.0 gaps
+
+- Reminder lead times are server configuration; there is no merchant settings
+  screen, read-back operation, staff authorization check, or revision-conflict
+  behavior yet.
+- Email rendering does not distinguish trial-ending notices or explicitly state
+  an increased upcoming amount.
+- UK cooling-off eligibility, address evidence, the 14-day deadline and safe
+  manual resend are not implemented. This code does not certify legal compliance.
+- Paystack and Flutterwave subscription reminders and cooling-off behavior are
+  unsupported and have not been inferred from Stripe behavior.
+- The configured scheduler and mail adapter have not been verified in a
+  representative deployed host. The code has not been verified against a
+  released TanCommerce artifact or licensed WooCommerce extension artifact.
+
+Status: implemented and locally verified for the Stripe renewal reminder slice;
+host/provider verified, merged, released, and WooCommerce Subscriptions 9.6.0
+parity remain unproven.
