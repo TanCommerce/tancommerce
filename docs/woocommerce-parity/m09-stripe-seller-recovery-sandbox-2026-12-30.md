@@ -31,4 +31,12 @@ The batch implementation and failure-case tests are in
 and
 [`stripe-seller-recovery-batch.test.ts`](../../packages/starter/tests/stripe-seller-recovery-batch.test.ts).
 
+The 2026-12-30 table above is the historical partial-refund run. A later
+provider-backed full-refund run verified recovery for both seller allocations,
+with repeated recovery requests returning the recorded results. The
+[2027-01-02 marketplace provider recheck](./m09-marketplace-provider-verification-2027-01-01.md)
+contains the newer partial- and full-refund outcomes and the read-only payout
+observation. Fresh seller onboarding, successful payout settlement, live-mode
+behavior, and released-artifact behavior remain unverified.
+
 See the [recovery contract](./m09-stripe-manual-seller-recovery.md) and Stripe's [transfer reversal API](https://docs.stripe.com/api/transfer_reversals/create).
