@@ -338,7 +338,7 @@
           "packages/core/tests/product-csv-import.test.ts",
           "packages/core/tests/order-administration.test.ts"
         ],
-        "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped sales reports support SKU substring search for sold variations, while general variation autocomplete remains absent. CSV batch validation has a 5,000-row cap and supported-subset limitations. Direct mixed-state taxonomy bulk editing, WooCommerce REST compatibility, and host-scale transaction evidence remain open."
+        "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped sales reports support SKU substring search for sold variations, while general variation autocomplete remains absent. CSV batch validation has a 5,000-row cap and supported-subset limitations. A category/brand preview/apply API now has local tests for mixed-state preservation and security. Native CMS selection UI, WooCommerce REST compatibility, and host-scale transaction evidence remain open."
       },
       "acceptance": "Test invalid variation properties and filter requests. For record-based imports, prove traversal, absolute, NUL and symlink-like paths cannot cause filesystem access or arbitrary fetches. Verify unknown properties and atomic bulk changes.",
       "sourceFiles": [

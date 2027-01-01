@@ -11,12 +11,15 @@ WooCommerce 11.4.2's product-list bulk editor supports category and brand assign
 
 TanStack CMS's pinned content list provides bulk publish, unpublish, delete, restore, and purge. Those are generic document lifecycle operations. It does not provide product-field or taxonomy bulk editing, so TanCommerce should not label CMS lifecycle actions as product bulk-edit parity.
 
-TanCommerce's product CSV importer provides a different catalog batch workflow. It previews rows, caps import input at 5,000 records, supports revision-checked updates of eligible simple products by SKU, and writes categories and tags through one required atomic CMS storage transaction. A validation error in any row results in zero imported or updated products. The starter requires preview and explicit import confirmation. This workflow can perform supported catalog updates in batches, but it does not offer WooCommerce's selected-row mixed-state category/brand controls, does not cover every product type, and does not establish the 11.4.2 large-selection UI request behavior.
+TanCommerce's product CSV importer provides a different catalog batch workflow. It previews rows, caps import input at 5,000 records, supports revision-checked updates of eligible simple products by SKU, and writes categories and tags through one required atomic CMS storage transaction. A validation error in any row results in zero imported or updated products. The starter requires preview and explicit import confirmation.
+
+TanCommerce now also provides the `tancommerceBulkEditProductTaxonomies` operation. It previews selected product IDs, then applies category and brand add/remove deltas under one required atomic CMS transaction. The operation preserves each product's untouched and mixed assignments, checks collection access and published added terms, and requires the preview token to match current product revisions. The starter does not yet connect native CMS table selection to this operation, so the end-to-end merchant UI behavior remains incomplete.
 
 ## Local evidence
 
 - `packages/core/tests/product-csv-import.test.ts` verifies the 5,000-row limit and rejects oversized input.
 - `packages/core/tests/product-csv-ops.test.ts` verifies SKU-only update matching and that an invalid later row prevents earlier valid rows and newly resolved categories from being written.
+- `packages/core/tests/product-taxonomy-bulk-edit.test.ts` verifies preview/apply, mixed assignment preservation, draft-state preservation, stale-preview rejection, duplicate product rejection, unpublished-term rejection, and unauthorized access.
 - `docs/woocommerce-parity/m02-product-csv-import.md` records the starter preview flow, permissions, supported fields, and transaction contract.
 - The CMS UI's pinned `ui-react/README.md` describes content-list bulk lifecycle actions. `ui-react/src/components/content-list.tsx` applies collection-scoped authorization to those actions.
 
@@ -24,13 +27,13 @@ These tests establish validation atomicity for the CSV batch contract. They do n
 
 ## Evidence status and remaining gap
 
-| Stage                  | State                                                                                                                                                                                        |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | WooCommerce mixed-state taxonomy bulk editing, CMS lifecycle bulk actions, and TanCommerce CSV batch semantics are distinguished here.                                                       |
-| Implemented            | TanStack CMS supplies generic lifecycle bulk actions. TanCommerce supplies a reviewed CSV update flow for its supported subset. A direct TanCommerce product bulk-field operation is absent. |
-| Locally verified       | CSV row limit, preview/import behavior, SKU matching, permissions, and all-or-nothing validation are covered by the cited tests.                                                             |
-| Provider/host verified | Not established for a representative large catalog or host storage adapter.                                                                                                                  |
-| Merged                 | This evidence remains on the parity work branch pending a coherent PR batch.                                                                                                                 |
-| Released               | No released artifact evidence is claimed.                                                                                                                                                    |
+| Stage                  | State                                                                                                                                                                                                                                    |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | WooCommerce mixed-state taxonomy bulk editing, CMS lifecycle bulk actions, and TanCommerce CSV batch semantics are distinguished here.                                                                                                   |
+| Implemented            | TanStack CMS supplies generic lifecycle bulk actions. TanCommerce supplies a reviewed CSV update flow and a preview/apply core operation for category and brand deltas. The starter has no selection UI for the operation.               |
+| Locally verified       | CSV row limits and validation plus taxonomy preview/apply, mixed-state preservation, permissions, stale revisions, and invalid terms are covered by the cited tests. Transactional failure after a prior document write is not injected. |
+| Provider/host verified | Not established for a representative large catalog or host storage adapter.                                                                                                                                                              |
+| Merged                 | This evidence remains on the parity work branch pending a coherent PR batch.                                                                                                                                                             |
+| Released               | No released artifact evidence is claimed.                                                                                                                                                                                                |
 
-D1142-03 remains open for WooCommerce's selected-product mixed taxonomy editing, direct bulk request behavior, and host-scale transaction verification. A product-specific bulk action should use CMS authorization and storage transactions rather than reproduce WordPress list-table or taxonomy internals.
+D1142-03 remains open for native CMS product-row selection wiring, WooCommerce's exact selected-row UX, host-scale transaction verification, and WooCommerce REST compatibility. The operation uses CMS authorization and storage transactions rather than reproducing WordPress list-table or taxonomy internals.

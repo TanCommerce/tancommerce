@@ -33,6 +33,7 @@ import { taxClassTransferOps } from "../tax-class-transfer-ops.ts";
 import { taxRateCsvOps } from "../tax-rate-csv-ops.ts";
 import { productCsvOps } from "../product-csv-ops.ts";
 import { variationCsvUpdateOps } from "../variation-csv-update-ops.ts";
+import { productTaxonomyBulkEditOps } from "../product-taxonomy-bulk-edit-ops.ts";
 import { productMpnCsvOps } from "../product-mpn-csv-ops.ts";
 import { productCsvImportOps } from "../product-csv-import-ops.ts";
 import { variableCatalogImportOps } from "../variable-catalog-import-ops.ts";
@@ -203,6 +204,7 @@ export function createTancommerceRuntime(
             ...productCsvImportOps(productCsvExtensions),
             ...productMpnCsvOps(),
             ...variationCsvUpdateOps(),
+            ...productTaxonomyBulkEditOps(),
             ...variableCatalogImportOps(productCsvExtensions),
           ]
         : []),
