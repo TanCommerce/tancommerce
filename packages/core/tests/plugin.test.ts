@@ -46,6 +46,8 @@ it("registers the catalog through the upstream definition and runtime APIs", () 
     "tancommerceSaveStoreProfileSettings",
     "tancommerceGetPosStoreSettings",
     "tancommerceSavePosStoreSettings",
+    "tancommerceGetStripeSubscriptionReminderSettings",
+    "tancommerceSaveStripeSubscriptionReminderSettings",
     "tancommerceSearchPosCatalog",
     "tancommerceGetPosVariationChoices",
     "tancommerceScanPosBarcode",

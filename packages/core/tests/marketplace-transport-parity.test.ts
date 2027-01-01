@@ -312,6 +312,12 @@ const inputByName = {
   },
   tancommerceSaveStoreProfileSettings: { name: "Test store", expectedVersion: "0" },
   tancommerceSaveStoreCatalogSettings: { pageSize: 12, expectedVersion: "0" },
+  tancommerceGetStripeSubscriptionReminderSettings: {},
+  tancommerceSaveStripeSubscriptionReminderSettings: {
+    policy: {},
+    ukCoolingOffEnabled: false,
+    expectedVersion: "0",
+  },
   tancommerceRestockMarketplaceRefund: { orderId: "order-missing", requestId },
   tancommerceRequestMarketplaceRefundNotice: { orderId: "order-missing", requestId },
   tancommerceGetPaymentException: { orderId: checkoutId },
