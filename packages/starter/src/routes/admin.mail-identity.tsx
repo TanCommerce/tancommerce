@@ -8,6 +8,7 @@ import type { FormEvent } from "react";
 import { z } from "zod";
 import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { buildCustomerEmailPreview } from "../customer-email-preview.ts";
 import "../admin-commerce.css";
 
 const identity = z
@@ -113,6 +114,7 @@ function MailIdentity() {
     },
   );
   const [version, setVersion] = useState(current?.version);
+  const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">("desktop");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const staff =
@@ -244,6 +246,22 @@ function MailIdentity() {
           </fieldset>
           <fieldset disabled={!canWrite || busy}>
             <legend>Customer email content</legend>
+            <div aria-label="Email preview size" role="group">
+              <button
+                type="button"
+                aria-pressed={previewViewport === "desktop"}
+                onClick={() => setPreviewViewport("desktop")}
+              >
+                Desktop preview
+              </button>
+              <button
+                type="button"
+                aria-pressed={previewViewport === "mobile"}
+                onClick={() => setPreviewViewport("mobile")}
+              >
+                Mobile preview
+              </button>
+            </div>
             {(
               [
                 ["customerOrderConfirmation", "Payment confirmation"],
@@ -283,6 +301,41 @@ function MailIdentity() {
                     }
                   />
                 </label>
+                <details>
+                  <summary>Preview {label.toLowerCase()} email</summary>
+                  {(() => {
+                    const preview = buildCustomerEmailPreview(key, templates[key]);
+                    return (
+                      <article
+                        aria-label={`${label} email preview`}
+                        style={{
+                          boxSizing: "border-box",
+                          width:
+                            previewViewport === "mobile" ? "min(100%, 375px)" : "min(100%, 680px)",
+                          minHeight: "20rem",
+                          margin: "1rem auto",
+                          padding: "1.5rem",
+                          overflowWrap: "anywhere",
+                          border: "1px solid #d1d5db",
+                          borderRadius: "0.5rem",
+                          background: "#ffffff",
+                          color: "#111827",
+                          fontFamily: "Arial, sans-serif",
+                        }}
+                      >
+                        <p style={{ color: "#4b5563", fontSize: "0.875rem" }}>
+                          {value.name || "Your store"}
+                        </p>
+                        <h3 style={{ color: "#111827", fontSize: "1.25rem" }}>{preview.subject}</h3>
+                        <p style={{ whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{preview.text}</p>
+                        <small style={{ color: "#6b7280" }}>
+                          Sample order {preview.orderNumber}. This preview uses sample content and
+                          sends no email.
+                        </small>
+                      </article>
+                    );
+                  })()}
+                </details>
               </section>
             ))}
             <p>

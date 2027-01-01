@@ -38,9 +38,11 @@ M12 email settings support staff-managed subjects and appended plain-text
 content for payment confirmation, completion, customer notes, recorded refunds
 and customer backorders. `{order_number}` is the only placeholder. Focused tests
 cover all five delivery paths, including a durable disabled outcome for queued
-backorder notices. A built-core CMS HTTP host check covers settings persistence.
+backorder notices. The starter also renders synthetic no-send desktop and mobile
+previews. A built-core CMS HTTP host check covers settings persistence.
 These checks do not verify external mail delivery, the rest of WooCommerce's
-email inventory, visual preview or released artifacts. The changes are pushed
+email inventory, actual-order or fully rendered email previews, host browser behavior
+or released artifacts. The changes are pushed
 on `codex/subscription-reminders-20261231` and remain unmerged. See the [M12
 email evidence](./docs/woocommerce-parity/m12-mail-identity.md) and [M03
 backorder email evidence](./docs/woocommerce-parity/m03-customer-backorder-email-settings.md).

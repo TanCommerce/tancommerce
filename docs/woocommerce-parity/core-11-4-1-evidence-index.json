@@ -1460,7 +1460,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md", "m03-customer-backorder-email-settings.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1494,7 +1494,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md", "m03-customer-backorder-email-settings.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note, recorded-refund and backorder notices are implemented. Focused local tests exercise template application for all five events, and the built-package CMS HTTP check verifies template persistence. A synthetic no-send desktop/mobile sample preview is implemented in the starter. Other core email events, previews with real event data, full HTML templates, browser-rendered host verification, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
