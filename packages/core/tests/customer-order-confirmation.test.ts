@@ -181,6 +181,21 @@ it("notifies the shopper when authorized staff completes a paid order", async ()
       return { id: `mail-${sent.length}` };
     },
   });
+  const templates = {
+    customerOrderConfirmation: { subject: "", additionalContent: "" },
+    customerOrderCompleted: {
+      subject: "Order {order_number} has shipped",
+      additionalContent: "Track your parcel with the carrier.",
+    },
+    customerOrderNote: { subject: "", additionalContent: "" },
+    customerOrderRefund: { subject: "", additionalContent: "" },
+  };
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: { identity: { name: "", from: "", replyTo: "" }, templates, expectedVersion: "0" },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
 
   const orderId = await createOrder({ paymentStatus: "paid", email: "shopper@example.test" });
   await runEventDispatch();
@@ -196,11 +211,12 @@ it("notifies the shopper when authorized staff completes a paid order", async ()
   expect(completion.status, await completion.clone().text()).toBe(200);
   await runEventDispatch();
 
-  const completionMessage = sent.find((message) => message.subject.includes("complete"));
+  const completionMessage = sent.find((message) => message.subject.includes("has shipped"));
   expect(completionMessage).toMatchObject({
     to: "shopper@example.test",
-    subject: `Your order TC-${orderId} is complete`,
+    subject: `Order TC-${orderId} has shipped`,
     text: expect.stringContaining(`Order TC-${orderId} has been completed`),
+    html: expect.stringContaining("Track your parcel with the carrier."),
     idempotencyKey: expect.stringMatching(/^tancommerce-order-completed-/),
   });
 
@@ -212,7 +228,7 @@ it("notifies the shopper when authorized staff completes a paid order", async ()
     amount: expect.any(Number),
   });
   expect(await runEventDispatch()).toMatchObject({ delivered: 0, retried: 0 });
-  expect(sent.filter((message) => message.subject.includes("complete"))).toHaveLength(1);
+  expect(sent.filter((message) => message.subject.includes("has shipped"))).toHaveLength(1);
 });
 
 it("skips disabled customer confirmation and completion notifications", async () => {
@@ -800,12 +816,30 @@ it("claims a paid package once and reconciles an ambiguous booking without resen
 }, 20_000);
 
 it("notifies the saved customer when a refund is recorded and skips subsequent ledger edits", async () => {
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      templates: {
+        customerOrderConfirmation: { subject: "", additionalContent: "" },
+        customerOrderCompleted: { subject: "", additionalContent: "" },
+        customerOrderNote: { subject: "", additionalContent: "" },
+        customerOrderRefund: {
+          subject: "Refund update for {order_number}",
+          additionalContent: "Reply to this email with questions.",
+        },
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
   const orderId = await createOrder({ paymentStatus: "paid", email: "shopper@example.test" });
   const attempts: Array<MailMessage> = [];
   const accepted = new Set<string>();
   setMailAdapter({
     async send(message) {
-      if (message.subject.startsWith("Refund")) {
+      if (message.subject.startsWith("Refund update")) {
         attempts.push(message);
         const key = message.idempotencyKey ?? "missing-key";
         if (!accepted.has(key)) {
@@ -873,10 +907,12 @@ it("notifies the saved customer when a refund is recorded and skips subsequent l
   expect(attempts).toHaveLength(2);
   expect(attempts[0]).toMatchObject({
     to: "shopper@example.test",
+    subject: "Refund update for R<&>",
     text: expect.stringContaining("R<&>"),
-    html: expect.stringContaining("R&lt;&amp;&gt;"),
+    html: expect.stringContaining("Reply to this email with questions."),
     idempotencyKey: expect.stringMatching(/^tancommerce-order-refund-/),
   });
+  expect(attempts[0]?.html).toContain("R&lt;&amp;&gt;");
   expect(attempts[1]).toEqual(attempts[0]);
   expect(accepted.size).toBe(1);
 }, 20_000);

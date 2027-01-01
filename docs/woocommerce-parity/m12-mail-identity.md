@@ -24,8 +24,9 @@ HTML message. Empty subject and content retain the generated defaults.
 The host owns provider credentials, domain authorization and delivery.
 Configuration and sender preview do not send email. Event switches and editable
 subjects/additional content currently cover only the four customer notices
-named above. Confirmation and customer-note template delivery have focused
-tests, including HTML escaping. The host check verifies the settings HTTP
+named above. Template delivery for each of the four event types has focused
+tests. Confirmation and refund tests also cover HTML escaping.
+The host check verifies the settings HTTP
 round-trip using the built core package and a recording adapter. WooCommerce's
 remaining order, account, refund and review-request notifications, visual email
 preview, richer HTML template editing, external provider delivery, independent

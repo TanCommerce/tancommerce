@@ -1460,7 +1460,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note and recorded-refund notices are implemented. Focused local tests exercise confirmation and customer-note template application, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note and recorded-refund notices are implemented. Focused local tests exercise template application for all four events, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1494,7 +1494,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note and recorded-refund notices are implemented. Focused local tests exercise confirmation and customer-note template application, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity, enablement and subject/plain-text additional-content settings for customer payment-confirmation, completed-order, customer-note and recorded-refund notices are implemented. Focused local tests exercise template application for all four events, and the built-package CMS HTTP check verifies template persistence. Other core email events, visual preview, rich HTML editing, external provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
