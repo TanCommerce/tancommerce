@@ -23,6 +23,27 @@ payment reservations, offline unpaid `on-hold` orders, cancellation safety, and
 local-pickup selection and presentation. These behaviors are bounded by the
 named test files above.
 
+## 11.4.2 persistence-before-provider check
+
+A follow-up fault-injection case in `packages/core/tests/checkout-payment.test.ts`
+forces the trusted transaction that saves the Stripe account and idempotency
+identity to fail before the provider request. The operation returns an error,
+Stripe receives no create-session request, and a retry after storage recovery
+creates exactly one session. The named test passed in isolation. The same file's
+existing interrupted-settlement test injects failure after each durable order,
+inventory, checkout-attempt and payment-confirmation write and confirms
+transaction rollback plus convergence on retry.
+
+After adding the new case, the complete checkout-payment test file passed with
+64 tests passed and 3 skipped in 99.51 seconds.
+
+TanCommerce creates the order when verified payment settlement runs, rather than
+persisting an unpaid order before asking Stripe to start. These tests establish
+the relevant local failure boundary for TanCommerce's current architecture.
+They do not prove representative-host or released-package behavior, and they do
+not implement WooCommerce's customer payment page for a separately existing
+unpaid order (`PAY-21`).
+
 ## Required gaps
 
 - **Paying an existing unpaid order.** Inspection of the current core and
@@ -34,9 +55,11 @@ named test files above.
   required candidate capability `PAY-21`. Its acceptance must cover current
   server-derived totals, owner authorization, cancelled/expired/already-paid
   orders, changed totals, retries, and duplicate-charge prevention.
-- **Order-save failure before provider start.** The five suites above do not
-  contain a focused fault-injection case proving that a failed order or
-  reservation persistence step prevents any provider payment attempt.
+- **Provider-start persistence failure.** Stripe's pre-request identity write
+  and the checkout-payment test file now pass local fault-injection coverage.
+  Other provider/host combinations and released artifacts remain unverified.
+  Settlement order writes are covered by the interrupted-write test described
+  above.
 - **Coupon use on unpaid-order edits.** This test command does not exercise an
   equivalent TanCommerce edit flow or prove coupon usage/release behavior for
   an unpaid order edit. The source-to-row candidate remains open for separate
