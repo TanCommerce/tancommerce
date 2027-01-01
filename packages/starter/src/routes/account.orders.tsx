@@ -1,13 +1,14 @@
 import { shopperDownload, ShopperDownloadList } from "../shopper-downloads.tsx";
 import { DeliveryStatus, shopperDeliverySchema } from "../shopper-delivery.tsx";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
 import { z } from "zod";
 import { PresentedMoney } from "../currency-presentation.tsx";
 import { Card, CardContent } from "../components/ui/card.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
-import { privateHeaders } from "../checkout-client.ts";
+import { checkoutCommand, privateHeaders } from "../checkout-client.ts";
 import { StoreShell } from "../store-shell.tsx";
 import { getShopperIdentity } from "../shopper-session.ts";
 import "./storefront.css";
@@ -74,6 +75,15 @@ const orderNotePage = z.object({ items: z.array(orderNote), nextCursor: z.string
 const orderDownloads = z.object({
   orderId: checkoutId,
   items: z.array(shopperDownload),
+});
+const availableProvider = z.object({
+  id: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/),
+  label: z.string(),
+});
+const existingOrderPayment = z.object({
+  status: z.enum(["ready", "unknown"]),
+  checkoutId,
+  url: z.string().url().optional(),
 });
 
 const load = createServerFn({ method: "GET" })
@@ -242,6 +252,72 @@ export const Route = createFileRoute("/account/orders")({
 function ShopperOrders() {
   const result = Route.useLoaderData();
   const search = Route.useSearch();
+  const router = useRouter();
+  const [paymentOrderId, setPaymentOrderId] = useState<string>();
+  const [paymentProviders, setPaymentProviders] = useState<
+    Array<z.infer<typeof availableProvider>>
+  >([]);
+  const [selectedProviderId, setSelectedProviderId] = useState("");
+  const [paymentNotice, setPaymentNotice] = useState("");
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  async function choosePaymentMethod(orderId: string) {
+    setPaymentBusy(true);
+    setPaymentNotice("");
+    try {
+      const url = new URL(
+        "/api/cms/v1/ops/tancommerceListPaymentProviders",
+        window.location.origin,
+      );
+      url.searchParams.set("input", JSON.stringify({ checkoutId: orderId }));
+      const response = await fetch(url, {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+      });
+      const body: unknown = await response.json();
+      const providers = response.ok
+        ? z.object({ result: z.array(availableProvider) }).safeParse(body).data?.result
+        : undefined;
+      if (!providers?.length) {
+        setPaymentOrderId(orderId);
+        setPaymentProviders([]);
+        setPaymentNotice("No hosted payment method is available for this order right now.");
+        return;
+      }
+      setPaymentOrderId(orderId);
+      setPaymentProviders(providers);
+      setSelectedProviderId(providers[0]?.id ?? "");
+    } catch {
+      setPaymentNotice("Payment methods are unavailable right now. Try again later.");
+    } finally {
+      setPaymentBusy(false);
+    }
+  }
+  async function payForOrder(orderId: string) {
+    if (!selectedProviderId) {
+      return;
+    }
+    setPaymentBusy(true);
+    setPaymentNotice("");
+    try {
+      const payment = await checkoutCommand(
+        "tancommerceStartExistingOrderPayment",
+        { orderId, providerId: selectedProviderId },
+        existingOrderPayment,
+      );
+      if (payment.status === "ready" && payment.url) {
+        window.location.assign(payment.url);
+        return;
+      }
+      setPaymentNotice(
+        "Payment setup is still being confirmed. Refresh this order before retrying.",
+      );
+      await router.invalidate();
+    } catch (error) {
+      setPaymentNotice(error instanceof Error ? error.message : "Payment could not be started.");
+    } finally {
+      setPaymentBusy(false);
+    }
+  }
   const listLink = () => {
     const params = new URLSearchParams();
     if (search.cursor) {
@@ -374,6 +450,45 @@ function ShopperOrders() {
                     </section>
                   ) : null}
                   <DeliveryStatus delivery={result.detail} />
+                  {result.detail.status === "on-hold" &&
+                  result.detail.paymentStatus === "unpaid" ? (
+                    <section aria-labelledby="existing-order-payment-title">
+                      <h3 id="existing-order-payment-title">Complete payment</h3>
+                      {paymentOrderId !== result.detail.orderId ? (
+                        <button
+                          type="button"
+                          disabled={paymentBusy}
+                          onClick={() => void choosePaymentMethod(result.detail.orderId)}
+                        >
+                          {paymentBusy ? "Loading payment methods…" : "Choose payment method"}
+                        </button>
+                      ) : paymentProviders.length ? (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <label htmlFor="existing-order-payment-provider">Payment method</label>
+                          <select
+                            id="existing-order-payment-provider"
+                            value={selectedProviderId}
+                            disabled={paymentBusy}
+                            onChange={(event) => setSelectedProviderId(event.currentTarget.value)}
+                          >
+                            {paymentProviders.map((provider) => (
+                              <option key={provider.id} value={provider.id}>
+                                {provider.label}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={paymentBusy || !selectedProviderId}
+                            onClick={() => void payForOrder(result.detail.orderId)}
+                          >
+                            {paymentBusy ? "Starting payment…" : "Pay now"}
+                          </button>
+                        </div>
+                      ) : null}
+                      {paymentNotice ? <p role="status">{paymentNotice}</p> : null}
+                    </section>
+                  ) : null}
                   <a href={listLink()}>Back to your orders</a>
                   <section aria-labelledby="customer-order-downloads-title">
                     <h3 id="customer-order-downloads-title">Digital downloads</h3>

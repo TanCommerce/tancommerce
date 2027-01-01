@@ -162,6 +162,7 @@ const inputByName = {
   tancommerceRetryFulfillment: { orderId: "order-missing" },
   tancommerceListPaymentProviders: { checkoutId },
   tancommerceStartProviderCheckout: { checkoutId, customerEmail: "buyer@example.test" },
+  tancommerceStartExistingOrderPayment: { orderId: checkoutId, providerId: "fixture" },
   tancommerceReconcileProviderCheckout: { checkoutId },
   tancommerceListPaymentProviderConnections: {},
   tancommerceCheckPaymentProviderConnection: { providerId: "fixture" },

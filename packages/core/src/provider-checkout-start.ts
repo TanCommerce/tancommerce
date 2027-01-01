@@ -11,6 +11,7 @@ import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  orderCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import { submitHostedCheckoutOnce } from "./payment-provider/hosted-attempt.ts";
@@ -22,6 +23,7 @@ import type { createScopedPaymentProviderRegistry } from "./payment-provider/reg
 import { hasProviderIdentity } from "./payment-provider/stripe-identity.ts";
 import type { CheckoutRequirements, PaymentProviderScope } from "./payment-provider/types.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { readExistingOrderPaymentTarget } from "./existing-order-payment.ts";
 import {
   bindFlutterwaveMarketplaceDestinations,
   bindPaystackMarketplaceDestinations,
@@ -135,7 +137,8 @@ export async function startProviderCheckout(
   owner: string,
   checkoutId: string,
   options: Options,
-  customerEmail: string,
+  customerEmailInput: string | undefined,
+  paymentTarget: "checkout" | "existing_order" = "checkout",
 ) {
   const id = idSchema.parse(checkoutId);
   const scope = validatePaymentProviderScope(options.scope);
@@ -143,7 +146,12 @@ export async function startProviderCheckout(
     .string()
     .regex(/^[a-z][a-z0-9_-]{0,63}$/)
     .parse(options.providerId);
-  const email = z.email().max(254).parse(customerEmail);
+  const requestedEmail = customerEmailInput
+    ? z.email().max(254).parse(customerEmailInput)
+    : undefined;
+  if (paymentTarget === "checkout" && !requestedEmail) {
+    throw new CmsError("A checkout email is required.", "BAD_REQUEST");
+  }
   const successUrl = safeUrl(options.successUrl);
   const cancelUrl = safeUrl(options.cancelUrl);
   const provider = options.registry.requireCheckout(scope, providerId, options.requirements);
@@ -158,8 +166,32 @@ export async function startProviderCheckout(
   if (!initial || initial.deletedAt || initial.doc.cartKey !== key) {
     throw new CmsError("Checkout not found.", "NOT_FOUND");
   }
-  await requireReservedSellingCountry(initial.doc, storage);
-  if (hasMarketplaceState(initial.doc)) {
+  const initialOrder =
+    paymentTarget === "existing_order" ? await storage.getDocument(orderCollection.name, id) : null;
+  const initialTarget =
+    paymentTarget === "existing_order" && initialOrder && !initialOrder.deletedAt
+      ? readExistingOrderPaymentTarget(name, initialOrder, initial, {
+          allowPaymentAttempt:
+            initial.doc.providerAttempt !== undefined && initial.doc.providerAttempt !== null,
+        })
+      : undefined;
+  if (paymentTarget === "existing_order" && !initialTarget) {
+    throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+  }
+  const email = initialTarget?.customerEmail ?? requestedEmail;
+  if (!email) {
+    throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+  }
+  if (paymentTarget === "checkout") {
+    await requireReservedSellingCountry(initial.doc, storage);
+  }
+  if (paymentTarget === "existing_order" && hasMarketplaceState(initial.doc)) {
+    throw new CmsError("Order payment is unavailable for marketplace orders.", "NOT_CONFIGURED");
+  }
+  if (paymentTarget === "existing_order" && options.requirements.marketplace) {
+    throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+  }
+  if (paymentTarget === "checkout" && hasMarketplaceState(initial.doc)) {
     const marketplace = requirements.marketplace;
     if (
       !options.marketplace ||
@@ -195,23 +227,57 @@ export async function startProviderCheckout(
     if (!row || row.deletedAt || row.doc.cartKey !== key) {
       throw new CmsError("Checkout not found.", "NOT_FOUND");
     }
-    if (readCheckoutStripeTax(row.doc.stripeTaxCalculation)) {
+    if (paymentTarget === "checkout" && readCheckoutStripeTax(row.doc.stripeTaxCalculation)) {
       throw new CmsError("This checkout tax calculation requires Stripe payment.", "CONFLICT");
     }
     const reservation = readReservation(row.doc);
+    const existingOrder =
+      paymentTarget === "existing_order" ? await tx.getDocument(orderCollection.name, id) : null;
+    const existingTarget =
+      paymentTarget === "existing_order" && existingOrder && !existingOrder.deletedAt
+        ? readExistingOrderPaymentTarget(name, existingOrder, row, {
+            allowPaymentAttempt:
+              row.doc.providerAttempt !== undefined && row.doc.providerAttempt !== null,
+          })
+        : undefined;
+    if (paymentTarget === "existing_order" && !existingTarget) {
+      throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+    }
     if (
-      reservation.paymentStatus !== "pending" ||
-      reservation.reservationState !== "held" ||
-      reservation.expiresAt <= Date.now() ||
-      reservation.quote.payableAmount === undefined ||
-      !reservation.quote.adjustments
+      paymentTarget === "checkout" &&
+      (reservation.paymentStatus !== "pending" ||
+        reservation.reservationState !== "held" ||
+        reservation.expiresAt <= Date.now() ||
+        reservation.quote.payableAmount === undefined ||
+        !reservation.quote.adjustments)
     ) {
       throw new CmsError("Review and confirm an active checkout.", "CONFLICT");
     }
-    await requireReservedSellingCountry(row.doc, tx);
-    await assertCouponBillingEmail(reservation.couponCodes, email, tx);
+    const email = existingTarget?.customerEmail ?? requestedEmail;
+    if (!email) {
+      throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+    }
+    if (paymentTarget === "checkout") {
+      await requireReservedSellingCountry(row.doc, tx);
+      await assertCouponBillingEmail(reservation.couponCodes, email, tx);
+    }
+    const checkoutAmount = reservation.quote.payableAmount;
+    const amount =
+      existingTarget?.amount ??
+      (checkoutAmount === undefined
+        ? undefined
+        : { amount: checkoutAmount, currency: reservation.quote.currency });
+    if (!amount || amount.amount <= 0) {
+      throw new CmsError("Checkout amount is unavailable.", "CONFLICT");
+    }
     let marketplace;
-    if (hasMarketplaceState(row.doc)) {
+    if (
+      paymentTarget === "existing_order" &&
+      (hasMarketplaceState(row.doc) || requirements.marketplace)
+    ) {
+      throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
+    }
+    if (paymentTarget === "checkout" && hasMarketplaceState(row.doc)) {
       if (!options.marketplace || !requirements.marketplace) {
         throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
       }
@@ -240,10 +306,10 @@ export async function startProviderCheckout(
       } catch {
         throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
       }
-    } else if (requirements.marketplace) {
+    } else if (paymentTarget === "checkout" && requirements.marketplace) {
       throw new CmsError("Marketplace payment routing is unavailable.", "NOT_CONFIGURED");
     }
-    if (requirements.currency !== reservation.quote.currency) {
+    if (requirements.currency !== amount.currency) {
       throw new CmsError("Checkout currency is unsupported.", "CONFLICT");
     }
     const requestDigest = hash(
@@ -251,9 +317,10 @@ export async function startProviderCheckout(
         providerId,
         scope,
         reference,
+        paymentTarget,
         reservation.quote.version,
-        reservation.quote.payableAmount,
-        reservation.quote.currency,
+        amount.amount,
+        amount.currency,
         successUrl,
         cancelUrl,
         email,
@@ -295,12 +362,14 @@ export async function startProviderCheckout(
     ) {
       throw new CmsError("Checkout already has a payment request.", "CONFLICT");
     }
-    await tx.getDocuments(
-      productVariantCollection.name,
-      reservation.quote.items.map((item) => item.variantId),
-    );
-    if (reservation.expiresAt <= Date.now()) {
-      throw new CmsError("The checkout reservation expired.", "CONFLICT");
+    if (paymentTarget === "checkout") {
+      await tx.getDocuments(
+        productVariantCollection.name,
+        reservation.quote.items.map((item) => item.variantId),
+      );
+      if (reservation.expiresAt <= Date.now()) {
+        throw new CmsError("The checkout reservation expired.", "CONFLICT");
+      }
     }
     const record = {
       provider: providerId,
@@ -330,7 +399,7 @@ export async function startProviderCheckout(
           "reference",
         ),
       },
-      amount: { amount: reservation.quote.payableAmount, currency: reservation.quote.currency },
+      amount,
       marketplace,
     };
   });
@@ -424,15 +493,24 @@ export async function startProviderCheckout(
       });
     }
     const reservation = readReservation(row.doc);
+    const existingOrder =
+      paymentTarget === "existing_order" ? await tx.getDocument(orderCollection.name, id) : null;
+    if (paymentTarget === "existing_order" && (!existingOrder || existingOrder.deletedAt)) {
+      throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+    }
+    if (paymentTarget === "existing_order") {
+      readExistingOrderPaymentTarget(name, existingOrder!, row, { allowPaymentAttempt: true });
+    }
     return {
       changes,
       expectedRevision: z.int().positive().parse(row.doc._revision),
       ready: Boolean(
         ready &&
         url &&
-        reservation.expiresAt > Date.now() &&
-        reservation.paymentStatus === "pending" &&
-        reservation.reservationState === "held",
+        (paymentTarget === "existing_order" ||
+          (reservation.expiresAt > Date.now() &&
+            reservation.paymentStatus === "pending" &&
+            reservation.reservationState === "held")),
       ),
       url: url?.href,
     };
@@ -446,4 +524,28 @@ export async function startProviderCheckout(
   return result.ready && result.url
     ? { status: "ready" as const, checkoutId: id, url: result.url }
     : { status: "unknown" as const, checkoutId: id };
+}
+
+/** Start a server-priced hosted payment for an owned eligible offline order. */
+export async function startExistingOrderPayment(
+  name: string,
+  owner: string,
+  orderId: string,
+  options: Options,
+) {
+  const id = idSchema.parse(orderId);
+  const storage = await getCheckoutStorage();
+  const attempt = await storage.getDocument(checkoutAttemptCollection.name, id);
+  if (!attempt || attempt.deletedAt || attempt.doc.cartKey !== cartId(name, owner)) {
+    throw new CmsError("Order not found.", "NOT_FOUND");
+  }
+  const order = await storage.getDocument(orderCollection.name, id);
+  if (!order || order.deletedAt) {
+    throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+  }
+  const target = readExistingOrderPaymentTarget(name, order, attempt, {
+    allowPaymentAttempt:
+      attempt.doc.providerAttempt !== undefined && attempt.doc.providerAttempt !== null,
+  });
+  return startProviderCheckout(name, owner, id, options, target.customerEmail, "existing_order");
 }

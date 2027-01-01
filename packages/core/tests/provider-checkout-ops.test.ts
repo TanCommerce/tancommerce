@@ -380,10 +380,168 @@ it("lists only host-approved provider choices and reconciles the selected scoped
     ),
   ).resolves.toMatchObject({ status: "ready", url: "https://checkout.example/alternate" });
   expect(alternateInitialize).toHaveBeenCalledOnce();
-  await expect(operations[2].run({ checkoutId: checkout.id }, ctx)).resolves.toEqual({
+  await expect(operations[3].run({ checkoutId: checkout.id }, ctx)).resolves.toEqual({
     status: "paid",
   });
   expect(providerVerify).toHaveBeenCalledOnce();
+}, 20_000);
+
+it("starts an owned unpaid order payment using the stored amount and is idempotent", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("The checkout attempt is missing.");
+  }
+  const { readReservation } = await import("../src/checkout-store.ts");
+  const reservation = readReservation(attempt.doc);
+  const amount = reservation.quote.payableAmount;
+  if (amount === undefined) {
+    throw new Error("The fixture checkout has no payable amount.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkout.id,
+    { ...attempt.doc, reservationState: "consumed", paymentStatus: "pending", published: false },
+    { ctx: context, expectedRevision: z.int().positive().parse(attempt.doc._revision) },
+  );
+  await commitDocument("order", checkout.id, {
+    checkoutAttemptId: checkout.id,
+    orderNumber: checkout.id,
+    offlineStoreKey: "tancommerce",
+    offlinePayment: {
+      method: "bank_transfer",
+      title: "Bank transfer",
+      description: "Transfer the total",
+      instructions: "Use your order number.",
+      bankAccounts: [{ accountName: "Store", accountNumber: "12345", bankName: "Fixture" }],
+      settingsRevision: 1,
+      dueAmount: amount,
+      currency: reservation.quote.currency,
+    },
+    amount,
+    currency: reservation.quote.currency,
+    pricingSnapshot: {
+      currency: reservation.quote.currency,
+      subtotal: reservation.quote.subtotal,
+      payableAmount: amount,
+    },
+    customerEmail: "buyer@example.com",
+    status: "on-hold",
+    paymentStatus: "unpaid",
+    fulfillmentStatus: "ready",
+    published: false,
+  });
+  await writeVariant("sand", { inventory: 4 });
+
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const { providerCheckoutConfig } = await import("./checkout-fixture.ts");
+  const ops = providerCheckoutOps("tancommerce", () => "shopper:first", providerCheckoutConfig);
+  const pay = ops.find((candidate) => candidate.name === "tancommerceStartExistingOrderPayment");
+  if (!pay) {
+    throw new Error("The existing-order payment operation is missing.");
+  }
+  const input = { orderId: checkout.id };
+  const storedOrder = await getAs(context, { collection: "order", id: checkout.id });
+  if (!storedOrder) {
+    throw new Error("The unpaid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      ...storedOrder.doc,
+      amount: amount + 1,
+      pricingSnapshot: {
+        ...z
+          .object({ currency: z.string(), subtotal: z.int(), payableAmount: z.int() })
+          .passthrough()
+          .parse(storedOrder.doc.pricingSnapshot),
+        payableAmount: amount + 1,
+      },
+      published: false,
+    },
+    { ctx: context, expectedRevision: z.int().positive().parse(storedOrder.doc._revision) },
+  );
+  await expect(pay.run(input, marketplaceContext(owner))).rejects.toThrow(
+    "This order is not eligible for payment.",
+  );
+  expect(providerInitialize).not.toHaveBeenCalled();
+  const changedOrder = await getAs(context, { collection: "order", id: checkout.id });
+  if (!changedOrder) {
+    throw new Error("The changed order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      ...changedOrder.doc,
+      amount,
+      pricingSnapshot: {
+        ...z
+          .object({ currency: z.string(), subtotal: z.int(), payableAmount: z.int() })
+          .passthrough()
+          .parse(changedOrder.doc.pricingSnapshot),
+        payableAmount: amount,
+      },
+      published: false,
+    },
+    { ctx: context, expectedRevision: z.int().positive().parse(changedOrder.doc._revision) },
+  );
+  await expect(pay.run(input, marketplaceContext(owner))).resolves.toMatchObject({
+    status: "ready",
+    checkoutId: checkout.id,
+    url: "https://checkout.example/session",
+  });
+  await expect(pay.run(input, marketplaceContext(owner))).resolves.toMatchObject({
+    status: "ready",
+    checkoutId: checkout.id,
+    url: "https://checkout.example/session",
+  });
+  expect(providerInitialize).toHaveBeenCalledOnce();
+  expect(providerInitialize.mock.calls[0]?.[0].amount).toEqual({
+    amount,
+    currency: reservation.quote.currency,
+  });
+
+  const reconcile = ops.find(
+    (candidate) => candidate.name === "tancommerceReconcileProviderCheckout",
+  );
+  if (!reconcile) {
+    throw new Error("The provider reconciliation operation is missing.");
+  }
+  await expect(
+    reconcile.run({ checkoutId: checkout.id }, marketplaceContext(owner)),
+  ).resolves.toEqual({
+    status: "paid",
+  });
+  await expect(
+    reconcile.run({ checkoutId: checkout.id }, marketplaceContext(owner)),
+  ).resolves.toEqual({
+    status: "paid",
+  });
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: { amount, paymentStatus: "paid", status: "processing" },
+  });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+
+  const foreignOps = providerCheckoutOps(
+    "tancommerce",
+    () => "shopper:second",
+    providerCheckoutConfig,
+  );
+  const foreignPay = foreignOps.find(
+    (candidate) => candidate.name === "tancommerceStartExistingOrderPayment",
+  );
+  if (!foreignPay) {
+    throw new Error("The existing-order payment operation is missing.");
+  }
+  await expect(foreignPay.run(input, marketplaceContext(otherShopper))).rejects.toMatchObject({
+    code: "NOT_FOUND",
+  });
+  expect(providerInitialize).toHaveBeenCalledOnce();
 }, 20_000);
 
 it("refuses to start a generic payment with an orphaned marketplace binding", async () => {

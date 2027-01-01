@@ -140,3 +140,46 @@ it("explains how to continue when no shopper identity is available", async () =>
   expect(html).toContain("Sign in through the host application");
   expect(html).toContain("Find a guest order by email");
 });
+
+it("offers hosted payment for an existing unpaid order", async () => {
+  const { Route } = await import("../src/routes/account.orders.tsx");
+  const orderId = "checkout-" + "e".repeat(64);
+  vi.spyOn(Route, "useSearch").mockReturnValue({ orderId });
+  vi.spyOn(Route, "useLoaderData").mockReturnValue({
+    identityAvailable: true,
+    page: { items: [], nextCursor: null },
+    detail: {
+      orderId,
+      orderNumber: "TC-101",
+      status: "on-hold",
+      paymentStatus: "unpaid",
+      fulfillmentStatus: "ready",
+      amount: 1200,
+      currency: "USD",
+      itemCount: 1,
+      items: [{ productId: "mug", variantId: "mug-green", quantity: 1, unitAmount: 1200 }],
+    },
+    notes: null,
+    downloads: null,
+    unavailable: false,
+    detailUnavailable: false,
+    notesUnavailable: false,
+    downloadsUnavailable: false,
+  });
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+  const Screen = Route.options.component;
+  if (!Screen) {
+    throw new Error("Shopper orders route has no component");
+  }
+
+  const html = renderToStaticMarkup(
+    createElement(RouterContextProvider, {
+      router,
+      // oxlint-disable-next-line react/no-children-prop
+      children: createElement(Screen),
+    }),
+  );
+
+  expect(html).toContain("Complete payment");
+  expect(html).toContain("Choose payment method");
+});
