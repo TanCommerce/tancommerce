@@ -28,21 +28,23 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 
 ## Local verification
 
-| Scenario                                                                                                           | Evidence                                                                                                                |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Recurring plan grouping and one/two reminder schedules                                                             | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                             |
-| Duplicate signed Stripe subscription event does not duplicate schedule rows                                        | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
-| Duplicate scheduling, late reminder, mail retry and stable delivery key                                            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
-| Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
-| Changed renewal period and manual collection are suppressed                                                        | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
-| Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
-| Host-sourced billing-country snapshot is stored on signup and cannot change on idempotent retry                    | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
-| Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
-| Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price               | `m10-stripe-price-increase-research.md`                                                                                 |
-| Existing Stripe billing and webhook behavior                                                                       | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
-| Starter job reports explicit unconfigured state                                                                    | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                                       |
-| Changed-file lint, formatting, types, tests and core package build                                                 | Passed locally on 2027-01-01                                                                                            |
-| Starter production build                                                                                           | Passed locally after building the workspace Product Add-Ons and Product Bundles packages                                |
+| Scenario                                                                                                            | Evidence                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Recurring plan grouping and one/two reminder schedules                                                              | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                             |
+| Duplicate signed Stripe subscription event does not duplicate schedule rows                                         | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
+| Duplicate scheduling, late reminder, mail retry and stable delivery key                                             | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry             | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Changed renewal period and manual collection are suppressed                                                         | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback  | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
+| Host-sourced billing-country snapshot is stored on signup and cannot change on idempotent retry                     | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
+| Staff opt-in for UK notices defaults off and is saved under the same revision check as reminder policy              | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`                                                     |
+| GB, post-2027-01-01 yearly/trial eligibility adds a persisted 14-day deadline; retry and duplicate work stay stable | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment             | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price                | `m10-stripe-price-increase-research.md`                                                                                 |
+| Existing Stripe billing and webhook behavior                                                                        | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
+| Starter job reports explicit unconfigured state                                                                     | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                                       |
+| Changed-file lint, formatting, types, tests and core package build                                                  | Passed locally on 2027-01-01                                                                                            |
+| Starter production build                                                                                            | Passed locally after building the workspace Product Add-Ons and Product Bundles packages                                |
 
 Recording adapter tests do not prove delivery by a provider or a real host. A
 Stripe sandbox test clock confirmed the discount-expiry invoice-line shape used
@@ -58,10 +60,17 @@ sandbox account or a representative deployed host.
   local fixtures plus a Stripe sandbox provider observation; additional
   ambiguity/failure cases remain open.
   See the [Stripe price comparison research](m10-stripe-price-increase-research.md).
-- Core stores an optional host-sourced billing-country snapshot on signup, but
-  no host-provided country verification, UK eligibility logic, cooling-off
-  notice, 14-day deadline or safe manual resend is implemented. This code does
-  not certify legal compliance.
+- UK notice automation is staff opt-in and remains gated on a host-supplied
+  `GB` country snapshot, Stripe automatic collection, a Stripe subscription
+  start date on or after 2027-01-01, and a verified card. The first reminder
+  sequence carries the notice for yearly-or-longer renewals, a matching first
+  post-trial payment, or a verified price increase whose previous recurring
+  line had a discount. The private reminder row records the 14-day deadline
+  from the delivery attempt and uses the stable reminder idempotency key.
+- No representative host currently proves that its billing address was
+  validated before it supplied the country snapshot. Manual send/resend,
+  provider-scheduled renewal methods, and Paystack/Flutterwave notices are not
+  implemented. This code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
   unsupported and have not been inferred from Stripe behavior.
 - The configured scheduler and mail adapter have not been verified in a
