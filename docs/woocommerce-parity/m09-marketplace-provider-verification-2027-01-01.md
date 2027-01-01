@@ -132,3 +132,11 @@ partial refund outcomes and seller-recovery idempotency for the tested cases.
 
 Neither refund run observes bank payout arrival or timing, proves live-mode or
 released-artifact behavior, or closes Paystack and Flutterwave acceptance.
+
+After the full-refund run, read-only Stripe Connect payout-list requests for
+the two reused seller accounts each returned two test payouts, all with
+`failed` status. The newest listed payouts predate the checkout. No payout
+record attributable to either tested checkout appeared in those account lists,
+and the account-level balance snapshot is not attributable to a specific
+TanCommerce order. This records the sandbox payout observation without treating
+transfer creation or account balance as payout settlement evidence.
