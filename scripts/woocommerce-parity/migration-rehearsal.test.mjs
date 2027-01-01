@@ -178,6 +178,12 @@ void test("combines source and target checks without exposing private data or au
   assert.ok(report.externalGates.includes("separate_cutover_approval"));
 });
 
+void test("blocks WooCommerce 11.4.2 until its migration input contract is reviewed", () => {
+  const input = fixture();
+  input.source.woocommerceVersion = "11.4.2";
+  assert.throws(() => rehearseWooMigration(input), /Invalid rehearsal manifest/);
+});
+
 void test("blocks mismatched catalog identities, payment evidence and unsupported variations", () => {
   const data = fixture();
   data.targets.catalogBindings[0].targetVariantId = "wrong";
