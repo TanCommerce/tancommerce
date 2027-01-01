@@ -28,19 +28,19 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 
 ## Local verification
 
-| Scenario                                                                    | Evidence                                                                                               |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Recurring plan grouping and one/two reminder schedules                      | `packages/core/tests/stripe-subscription-reminders.test.ts`                                            |
-| Duplicate signed Stripe subscription event does not duplicate schedule rows | `packages/core/tests/stripe-billing-store.test.ts`                                                     |
-| Duplicate scheduling, late reminder, mail retry and stable delivery key     | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
-| Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
-| Changed renewal period and manual collection are suppressed                 | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
+| Scenario                                                                                                           | Evidence                                                                                                                |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Recurring plan grouping and one/two reminder schedules                                                             | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                             |
+| Duplicate signed Stripe subscription event does not duplicate schedule rows                                        | `packages/core/tests/stripe-billing-store.test.ts`                                                                      |
+| Duplicate scheduling, late reminder, mail retry and stable delivery key                                            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Changed renewal period and manual collection are suppressed                                                        | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
-| Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
-| Existing Stripe billing and webhook behavior                                | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts` |
-| Starter job reports explicit unconfigured state                             | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                      |
-| Changed-file lint, formatting, types, tests and core package build          | Passed locally on 2027-01-01                                                                           |
-| Starter production build                                                    | Passed locally after building the workspace Product Add-Ons and Product Bundles packages               |
+| Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment            | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
+| Existing Stripe billing and webhook behavior                                                                       | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts`                  |
+| Starter job reports explicit unconfigured state                                                                    | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                                       |
+| Changed-file lint, formatting, types, tests and core package build                                                 | Passed locally on 2027-01-01                                                                                            |
+| Starter production build                                                                                           | Passed locally after building the workspace Product Add-Ons and Product Bundles packages                                |
 
 The recording adapter tests do not prove delivery by a provider or a real host.
 No live or sandbox Stripe API calls were made for this increment.
@@ -50,7 +50,8 @@ No live or sandbox Stripe API calls were made for this increment.
 - Reminder lead times can be read and revision-saved by CMS staff in the
   starter admin page. These settings govern Stripe reminders only.
 - A verified Stripe trial ending on the scheduled payment date now receives a
-  first-payment notice. Price-increase wording remains unimplemented.
+  first-payment notice. Price-increase wording remains unimplemented; see the
+  [Stripe price comparison research](m10-stripe-price-increase-research.md).
 - UK cooling-off eligibility, address evidence, the 14-day deadline and safe
   manual resend are not implemented. This code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
