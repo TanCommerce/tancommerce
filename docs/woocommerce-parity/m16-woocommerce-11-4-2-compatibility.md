@@ -3,24 +3,26 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, variable catalog and variable CSV
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
 The identity-and-money preview, customer identity reconciliation, simple
 product CSV planner, variable catalog planner, and variable CSV planner now
 accept 11.4.1 and 11.4.2 inputs and report the actual source version where
-they emit a report. Their 11.4.2 coverage is limited to the fields each tool
-consumes. The combined migration rehearsal and remaining M16
-planners/reconcilers still require 11.4.1, and their reports remain pinned to
-11.4.1. M16 migration evidence as a whole therefore does not establish
-support for the 11.4.2 core parity target.
+they emit a reference version. Tax-rate and tax-class planners also accept
+both versions and produce their existing schemas for equivalent inputs. Their
+11.4.2 coverage is limited to fields each tool consumes. The combined
+migration rehearsal and remaining M16 planners/reconcilers still require
+11.4.1, and their reports remain pinned to 11.4.1. M16 migration evidence as a
+whole therefore does not establish support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
-customer reconciliation, simple product CSV, variable catalog and variable
-CSV have 11.4.2 fixtures and report `referenceVersion` from the input snapshot
-where their reports include it. Their plans still mark cutover unavailable.
-The identity preview redacts private source values from its output.
+customer reconciliation, simple product CSV, variable catalog, variable CSV,
+tax-rate and tax-class tools have 11.4.2 fixtures. Tools that emit
+`referenceVersion` report the input snapshot's version. Their plans still
+mark cutover unavailable where that field exists. The identity preview
+redacts private source values from its output.
 
 ## Why the version gate remains closed
 
@@ -37,11 +39,13 @@ customer address values on writes, and filters variation defaults to variation
 data keys. The preview uses customer IDs and product/variation identities, and
 customer reconciliation uses customer IDs and email only. The variable CSV
 exporter is unchanged in the tag diff, while variation-property filtering
-applies when WooCommerce creates variations from defaults. The reviewed
-TanCommerce variable CSV path consumes exported variation fields and maps
-defaults explicitly. These bounded reviews support the covered fields. They do
-not review every planner's input and output contract, so the combined rehearsal
-remains 11.4.1-only.
+applies when WooCommerce creates variations from defaults. The WooCommerce
+tax-rate and tax-class source files are also absent from the 11.4.2 diff. The
+reviewed TanCommerce variable CSV path consumes exported variation fields and
+maps defaults explicitly. The tax planners consume the unchanged tax source
+fields. These bounded reviews support the covered fields. They do not review
+every planner's input and output contract, so the combined rehearsal remains
+11.4.1-only.
 
 The TanCommerce coordinator does not run WooCommerce or WordPress database
 updates. WooCommerce's database migration procedure remains outside the

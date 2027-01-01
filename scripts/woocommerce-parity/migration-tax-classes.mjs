@@ -3,14 +3,18 @@ import { pathToFileURL } from "node:url";
 import { taxClassBundleSchema } from "../../packages/core/src/tax-class-transfer-schema.ts";
 import { isAdditionalTaxClassSlug } from "../../packages/core/src/tax-class.ts";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
+
 /** Plan class transfer using explicit target shipping tax priority for each slug. */
 export function planWooTaxClasses(snapshot, priorities) {
   if (
-    snapshot?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(snapshot?.woocommerceVersion) ||
     !Array.isArray(snapshot.taxClasses) ||
     !Array.isArray(priorities)
   ) {
-    throw new Error("Expected a WooCommerce 11.4.1 tax-class snapshot and priority mappings.");
+    throw new Error(
+      "Expected a WooCommerce 11.4.1 or 11.4.2 tax-class snapshot and priority mappings.",
+    );
   }
   const diagnostics = [];
   if (snapshot.taxClasses.length > 500 || priorities.length > 500) {

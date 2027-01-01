@@ -17,6 +17,12 @@ void test("requires explicit priorities and produces the target class bundle", (
     formatVersion: 1,
     classes: [{ name: "Reduced", slug: "reduced", order: 2 }],
   });
+  assert.deepEqual(
+    planWooTaxClasses({ ...snapshot, woocommerceVersion: "11.4.2" }, [
+      { slug: "reduced", order: 2 },
+    ]).bundle,
+    { formatVersion: 1, classes: [{ name: "Reduced", slug: "reduced", order: 2 }] },
+  );
   assert.equal(
     planWooTaxClasses(snapshot, [
       { slug: "reduced", order: 2 },
