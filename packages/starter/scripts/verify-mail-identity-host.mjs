@@ -62,6 +62,7 @@ try {
     customerOrderCompleted: true,
     customerOrderNote: true,
     customerOrderRefund: true,
+    customerBackorder: true,
   });
   assert.deepEqual(initialSettings.templates.customerOrderConfirmation, {
     subject: "",
@@ -83,6 +84,7 @@ try {
     customerOrderCompleted: true,
     customerOrderNote: false,
     customerOrderRefund: true,
+    customerBackorder: false,
   };
   const configuredTemplates = {
     customerOrderConfirmation: {
@@ -92,6 +94,7 @@ try {
     customerOrderCompleted: { subject: "", additionalContent: "" },
     customerOrderNote: { subject: "", additionalContent: "" },
     customerOrderRefund: { subject: "", additionalContent: "" },
+    customerBackorder: { subject: "Backorder {order_number}", additionalContent: "No ETA yet." },
   };
   const notificationSave = await operation(
     "tancommerceSaveMailIdentitySettings",

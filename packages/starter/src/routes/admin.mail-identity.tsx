@@ -31,6 +31,7 @@ const notificationsSchema = z.object({
   customerOrderCompleted: z.boolean(),
   customerOrderNote: z.boolean(),
   customerOrderRefund: z.boolean(),
+  customerBackorder: z.boolean(),
 });
 const hasUnsafeControlCharacters = (value: string) => {
   for (let index = 0; index < value.length; index++) {
@@ -63,6 +64,7 @@ const templatesSchema = z.object({
   customerOrderCompleted: messageTemplate,
   customerOrderNote: messageTemplate,
   customerOrderRefund: messageTemplate,
+  customerBackorder: messageTemplate,
 });
 const saved = z.object({
   identity,
@@ -98,6 +100,7 @@ function MailIdentity() {
       customerOrderCompleted: true,
       customerOrderNote: true,
       customerOrderRefund: true,
+      customerBackorder: true,
     },
   );
   const [templates, setTemplates] = useState(
@@ -106,6 +109,7 @@ function MailIdentity() {
       customerOrderCompleted: { subject: "", additionalContent: "" },
       customerOrderNote: { subject: "", additionalContent: "" },
       customerOrderRefund: { subject: "", additionalContent: "" },
+      customerBackorder: { subject: "", additionalContent: "" },
     },
   );
   const [version, setVersion] = useState(current?.version);
@@ -223,6 +227,19 @@ function MailIdentity() {
               />
               Refund recorded
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={notifications.customerBackorder}
+                onChange={(event) =>
+                  setNotifications({
+                    ...notifications,
+                    customerBackorder: event.currentTarget.checked,
+                  })
+                }
+              />
+              Customer backorder
+            </label>
             <p>Disabled notifications are skipped when their order event occurs.</p>
           </fieldset>
           <fieldset disabled={!canWrite || busy}>
@@ -233,6 +250,7 @@ function MailIdentity() {
                 ["customerOrderCompleted", "Order completed"],
                 ["customerOrderNote", "Customer note"],
                 ["customerOrderRefund", "Refund recorded"],
+                ["customerBackorder", "Backorder update"],
               ] as const
             ).map(([key, label]) => (
               <section key={key} aria-label={`${label} email content`}>
