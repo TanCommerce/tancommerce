@@ -6,6 +6,8 @@ The WooCommerce core baseline is 11.3.2, tag commit `aada54f1a9169e352e1bb32be99
 
 This is one bounded REP-02 increment. The TanCommerce core operation groups host-authorized orders by the checkout-time `shopperKind` value and store-local placement date. The starter owns the staff report screen. The host retains tenant order discovery and per-order authorization. No upstream TanStack CMS change is required.
 
+The 11.4.1 Customers Analytics source and data gaps are assessed separately in [M13 WooCommerce 11.4.1 Customers Analytics](./m13-customer-analytics-11-4-1.md). This order-count report remains a bounded legacy-report comparison.
+
 ## Implemented behavior
 
 - `tancommerceGetCustomerOrdersReport` accepts inclusive store-local start and end dates. TanCommerce `fulfilled` maps to WooCommerce `completed`; `processing` and `on-hold` retain their status meaning. Pending, paid-but-not-fulfilled, cancelled, refunded, and partially refunded statuses are excluded. Payment status does not independently include an order.

@@ -33,8 +33,8 @@ src/Admin/API/Reports/Categories/DataStore.php,REP,exclude-internal,Updates type
 src/Admin/API/Reports/Controller.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Coupons/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Coupons/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
-src/Admin/API/Reports/Customers/Controller.php,REP-03 / PRIV,map-candidate,Adds username to customer report fields. Verify staff-only disclosure.
-src/Admin/API/Reports/Customers/DataStore.php,REP-03 / PRIV,map-candidate,Includes username in report data. Verify authorized output.
+src/Admin/API/Reports/Customers/Controller.php,REP-03 / PRIV,mapped-gap,11.4.1 exposes username and customer filters. TanCommerce has only account/guest order counts; see m13-customer-analytics-11-4-1.md.
+src/Admin/API/Reports/Customers/DataStore.php,REP-03 / PRIV,mapped-gap,11.4.1 reports customer lookup fields and order statistics. TanCommerce customer linkage, guest merging, profile fields, privacy policy and export remain unimplemented; see m13-customer-analytics-11-4-1.md.
 src/Admin/API/Reports/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Downloads/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Downloads/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.

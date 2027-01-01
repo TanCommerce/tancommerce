@@ -2661,21 +2661,28 @@
     },
     {
       "id": "REP-03",
-      "reference": "Analytics dashboard, export and role access",
-      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
-      "sourceVersion": "11.3.2",
+      "reference": "Analytics dashboard, customer records, export and role access",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woocommerce-analytics/",
+        "https://woocommerce.com/document/woocommerce-analytics/customers-report/",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/Controller.php",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/DataStore.php"
+      ],
+      "sourceVersion": "11.4.1",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
-      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
-      "acceptance": "M13: only authorized staff see/export analytics; a repeated export is deterministic for the same source snapshot and declared filters.",
+      "boundary": "tancommerce customer/report contracts; host customer identity; CMS authorization; starter presentation",
+      "acceptance": "M13: only authorized staff see or export customer analytics. Registered customers and guests sharing an email follow an explicit identity policy. Supported customer identity, location, activity, order-count, spend, average-value and role fields have declared data provenance and privacy controls. Filters, sorting, customer views and CSV export are bounded, deterministic, and tenant-scoped. Verify the 11.4.1 source field inventory.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
         "m13-product-sales-csv.md",
         "m13-category-report-csv.md",
-        "m13-downloads-report.md"
+        "m13-downloads-report.md",
+        "m13-customer-orders-report.md",
+        "m13-customer-analytics-11-4-1.md"
       ],
-      "remainingGaps": "Only documented staff exports are covered. Verify dashboard and all export authorization paths. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "The existing customer report counts account/guest orders and is not a customer-record report. There is no canonical order-to-customer relation, guest email merge policy, registered-user linkage, complete profile/location/activity/spend fields, customer view/filter set, or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, all export authorization paths, representative host verification, and released-artifact evidence also remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
