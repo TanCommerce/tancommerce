@@ -55,7 +55,14 @@ try {
   });
   const initial = await operation("tancommerceGetMailIdentitySettings");
   assert.equal(initial.status, 200);
-  assert.equal((await initial.json()).result.identityEnabled, true);
+  const initialSettings = (await initial.json()).result;
+  assert.equal(initialSettings.identityEnabled, true);
+  assert.deepEqual(initialSettings.notifications, {
+    customerOrderConfirmation: true,
+    customerOrderCompleted: true,
+    customerOrderNote: true,
+    customerOrderRefund: true,
+  });
   const identity = { name: "Store", from: "store@example.test", replyTo: "support@example.test" };
   assert.equal(
     (
@@ -67,6 +74,19 @@ try {
     ).status,
     200,
   );
+  const configuredNotifications = {
+    customerOrderConfirmation: false,
+    customerOrderCompleted: true,
+    customerOrderNote: false,
+    customerOrderRefund: true,
+  };
+  const notificationSave = await operation(
+    "tancommerceSaveMailIdentitySettings",
+    { identity, notifications: configuredNotifications, expectedVersion: "1" },
+    "POST",
+  );
+  assert.equal(notificationSave.status, 200);
+  assert.deepEqual((await notificationSave.json()).result.notifications, configuredNotifications);
   await getMailAdapter().send({
     to: "shopper@example.test",
     subject: "Order",

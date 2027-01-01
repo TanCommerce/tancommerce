@@ -26,4 +26,4 @@ templates and visual email preview remain open. Local tests exercise staff
 access, invalid headers, revision conflicts, private settings, disabled-event
 skips, delivery arguments, legacy defaults and invalid stored data.
 
-The built-package CMS HTTP check runs with `pnpm --dir packages/starter mail-identity:verify-host` using a recording adapter and simulated staff. It does not verify provider delivery.
+The built-package CMS HTTP check runs with `pnpm --dir packages/starter mail-identity:verify-host` using a recording adapter and simulated staff. It checks enabled defaults, saves custom per-event choices, and verifies sender identity application. It does not deliver through or verify an external mail provider.
