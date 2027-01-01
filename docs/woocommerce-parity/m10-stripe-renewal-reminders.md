@@ -4,6 +4,8 @@
 
 Comparison target: WooCommerce Subscriptions 9.6.0, including the official
 [9.6.0 advisory](https://developer.woocommerce.com/2026/12/24/wc-subscriptions-9-6-0-uk-rules/).
+The [versioned capability comparison](m10-subscriptions-9-6-0-delta.md) records
+the full extension delta and remaining parity gates.
 Local evidence recorded 2027-01-01. The licensed extension artifact and
 independent source inventory have not been inspected.
 
