@@ -12,7 +12,7 @@ import {
 
 afterEach(() => setMailAdapter(null));
 
-it("sends one provider-verified reminder after a duplicate schedule and worker retry", async () => {
+it("persists the late UK notice deadline across a duplicate schedule and worker retry", async () => {
   const now = 1_800_000_000_000;
   const renewalSeconds = now / 1000 + 7 * 86_400;
   const scope = { account: "acct_reminder_fixture", livemode: false };
@@ -116,8 +116,9 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
   await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 0, retried: 1 });
   expect(send.mock.calls[0]?.[0].subject).toBe("Upcoming subscription payment");
   subscription.trial_end = renewalSeconds;
-  await expect(deliver(now + 180_000)).resolves.toMatchObject({ sent: 1, retried: 0 });
-  await expect(deliver(now + 300_000)).resolves.toMatchObject({ sent: 0 });
+  const lateDeliveryAt = now + 6 * 86_400_000;
+  await expect(deliver(lateDeliveryAt)).resolves.toMatchObject({ sent: 1, retried: 0 });
+  await expect(deliver(lateDeliveryAt + 120_000)).resolves.toMatchObject({ sent: 0 });
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0]?.[0]).toMatchObject({
     to: "shopper@example.test",
@@ -127,7 +128,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
   expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
   expect(send.mock.calls[1]?.[0].text).toContain("UK cooling-off notice");
   expect(send.mock.calls[1]?.[0].text).toContain(
-    new Date(now + 180_000 + 14 * 86_400_000).toISOString(),
+    new Date(lateDeliveryAt + 14 * 86_400_000).toISOString(),
   );
   expect(send.mock.calls[1]?.[0]).toMatchObject({ subject: "Your free trial is ending" });
   expect(send.mock.calls[1]?.[0].text).toContain("Your first subscription payment");
@@ -147,7 +148,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     status: "sent",
     attempts: 3,
     billingCountrySnapshot: "GB",
-    coolingOffDeadlineAt: now + 180_000 + 14 * 86_400_000,
+    coolingOffDeadlineAt: lateDeliveryAt + 14 * 86_400_000,
   });
 });
 
