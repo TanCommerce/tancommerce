@@ -2655,7 +2655,7 @@
         "m13-product-sales-period-comparison.md",
         "m13-analytics-import-exclusion.md"
       ],
-      "remainingGaps": "The 11.4.1 date-only leap-year delta is locally tested under America/Los_Angeles. A shared saved-order fixture locally reconciles product, coupon, shipping, and tax outputs. All core report discovery paths now pass a shared analytics-report purpose and a host discovery failure is locally verified to fail closed. Representative host imported-order/refund exclusion, unknown eligibility, and re-inclusion behavior remain unverified. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, and released-artifact evidence remain open.",
+      "remainingGaps": "The 11.4.1 date-only leap-year delta is locally tested under America/Los_Angeles. A shared saved-order fixture locally reconciles product, coupon, shipping, and tax outputs. All core report discovery paths pass a shared analytics-report purpose. Local tests verify that report output follows the host-returned eligible order IDs and a host discovery failure fails closed. Representative host imported-order/refund exclusion, unknown eligibility, and re-inclusion behavior remain unverified. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
