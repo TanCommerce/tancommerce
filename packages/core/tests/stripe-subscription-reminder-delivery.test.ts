@@ -22,7 +22,7 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
     customer: "cus_reminderfixture",
     collection_method: "charge_automatically",
     status: "trialing",
-    trial_end: renewalSeconds,
+    trial_end: renewalSeconds + 1,
     default_payment_method: "pm_reminderfixture",
     items: {
       has_more: false,
@@ -99,16 +99,19 @@ it("sends one provider-verified reminder after a duplicate schedule and worker r
   expect(send).not.toHaveBeenCalled();
   paymentMethodCustomer = subscription.customer;
   await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 0, retried: 1 });
+  expect(send.mock.calls[0]?.[0].subject).toBe("Upcoming subscription payment");
+  subscription.trial_end = renewalSeconds;
   await expect(deliver(now + 180_000)).resolves.toMatchObject({ sent: 1, retried: 0 });
   await expect(deliver(now + 300_000)).resolves.toMatchObject({ sent: 0 });
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0]?.[0]).toMatchObject({
     to: "shopper@example.test",
-    subject: "Your free trial is ending",
+    subject: "Upcoming subscription payment",
     idempotencyKey: expect.stringMatching(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
   });
   expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
-  expect(send.mock.calls[0]?.[0].text).toContain("Your first subscription payment");
+  expect(send.mock.calls[1]?.[0]).toMatchObject({ subject: "Your free trial is ending" });
+  expect(send.mock.calls[1]?.[0].text).toContain("Your first subscription payment");
   expect(send.mock.calls[0]?.[0].text).toContain("visa ending in 4242");
   expect(send.mock.calls[0]?.[0].text).toContain("support@example.test");
   expect(send.mock.calls[0]?.[0].idempotencyKey).toBe(send.mock.calls[1]?.[0].idempotencyKey);
