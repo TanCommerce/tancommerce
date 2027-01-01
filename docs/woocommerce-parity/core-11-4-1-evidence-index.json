@@ -1460,7 +1460,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender/reply identity and enablement of customer payment-confirmation, completed-order and customer-note notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity and enablement of customer payment-confirmation, completed-order, customer-note and recorded-refund notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
@@ -1494,7 +1494,7 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m12-mail-identity.md"],
-      "remainingGaps": "Staff sender/reply identity and enablement of customer payment-confirmation, completed-order and customer-note notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
+      "remainingGaps": "Staff sender/reply identity and enablement of customer payment-confirmation, completed-order, customer-note and recorded-refund notices are locally verified. Other core email events, editable templates, visual preview, provider delivery, independent host behavior and released artifacts remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

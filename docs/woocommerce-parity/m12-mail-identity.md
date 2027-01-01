@@ -6,8 +6,8 @@ describe sender identity, per-email enablement and presentation. References chec
 
 CMS staff can save a sender name, sender address and reply address. Empty values
 leave host defaults in place. Staff can independently enable or disable the
-existing customer payment-confirmation, order-completed and customer-note
-notices. All are enabled by default, including for legacy identity records
+existing customer payment-confirmation, order-completed, customer-note and
+recorded-refund notices. All are enabled by default, including for legacy identity records
 without notification settings. A disabled notice is skipped when its order
 event occurs and is not sent later merely because the event is re-enabled.
 Disabling customer-note email still lets authorized staff save the note for the
@@ -20,7 +20,7 @@ sender and reply fields take precedence.
 
 The host owns provider credentials, domain authorization and delivery.
 Configuration and sender preview do not send email. Event switches currently
-cover only the three customer notices named above. WooCommerce's remaining
+cover only the four customer notices named above. WooCommerce's remaining
 order, account, refund, review-request and customer-note notifications, editable
 templates and visual email preview remain open. Local tests exercise staff
 access, invalid headers, revision conflicts, private settings, disabled-event
