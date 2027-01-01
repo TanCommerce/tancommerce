@@ -37,8 +37,18 @@ it("shows aggregate account and guest order counts in the CMS admin shell", asyn
       dateBasis: "order_placement",
       eligibleOrderStatuses: ["on-hold", "processing", "fulfilled"],
       ordersIncluded: 3,
+      uniqueEmailAddresses: 2,
+      ordersWithEmail: 2,
       byShopperKind: { accountOrders: 1, guestOrders: 1, unclassifiedOrders: 1 },
-      byDate: [{ date: "2026-12-20", accountOrders: 1, guestOrders: 1, unclassifiedOrders: 1 }],
+      byDate: [
+        {
+          date: "2026-12-20",
+          accountOrders: 1,
+          guestOrders: 1,
+          unclassifiedOrders: 1,
+          ordersWithEmail: 2,
+        },
+      ],
       complete: false,
     },
   });

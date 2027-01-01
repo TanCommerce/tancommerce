@@ -2680,9 +2680,10 @@
         "m13-category-report-csv.md",
         "m13-downloads-report.md",
         "m13-customer-orders-report.md",
-        "m13-customer-analytics-11-4-1.md"
+        "m13-customer-analytics-11-4-1.md",
+        "m13-customer-email-aggregate.md"
       ],
-      "remainingGaps": "The existing customer report counts account/guest orders and is not a customer-record report. There is no canonical order-to-customer relation, guest email merge policy, registered-user linkage, complete profile/location/activity/spend fields, customer view/filter set, or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, all export authorization paths, representative host verification, and released-artifact evidence also remain open.",
+      "remainingGaps": "Aggregate distinct valid checkout email counts are locally implemented and verified without returning raw addresses. The existing report still has no canonical order-to-customer relation, registered-user linkage, profile/location/activity/lifetime-spend fields, full customer filters or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

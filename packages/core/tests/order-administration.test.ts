@@ -947,12 +947,14 @@ it("reports account and guest orders by store-local date without exposing custom
   await order("customer-report-account", {
     placedAt: "2026-03-08T05:00:00.000Z",
     shopperKind: "account",
+    customerEmail: "repeat@example.test",
   });
   await order("customer-report-guest", {
     placedAt: "2026-03-09T03:59:59.999Z",
     status: "on-hold",
     paymentStatus: "authorized",
     shopperKind: "guest",
+    customerEmail: "REPEAT@example.test",
   });
   await order("customer-report-legacy", { placedAt: "2026-03-08T15:00:00.000Z" });
   await order("customer-report-unknown", {
@@ -1004,12 +1006,15 @@ it("reports account and guest orders by store-local date without exposing custom
     eligibleOrderStatuses: ["on-hold", "processing", "fulfilled"],
     ordersIncluded: 4,
     byShopperKind: { accountOrders: 1, guestOrders: 1, unclassifiedOrders: 2 },
+    uniqueEmailAddresses: 3,
+    ordersWithEmail: 4,
     byDate: [
       {
         date: "2026-03-08",
         accountOrders: 1,
         guestOrders: 1,
         unclassifiedOrders: 2,
+        ordersWithEmail: 4,
       },
     ],
     complete: false,

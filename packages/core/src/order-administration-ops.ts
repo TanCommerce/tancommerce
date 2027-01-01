@@ -3641,6 +3641,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           placedAt: string;
           status: string;
           shopperKind: "account" | "guest" | null;
+          customerEmail?: string;
         }> = [];
 
         while (true) {
@@ -3716,6 +3717,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               placedAt: result.placedAt,
               status: result.summary.status,
               shopperKind: result.shopperKind,
+              ...(result.customerEmail ? { customerEmail: result.customerEmail } : null),
             });
           }
 

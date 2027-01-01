@@ -20,6 +20,8 @@ const customerOrdersReportSchema = z.object({
   dateBasis: z.literal("order_placement"),
   eligibleOrderStatuses: z.array(z.enum(["on-hold", "processing", "fulfilled"])),
   ordersIncluded: z.int().nonnegative(),
+  uniqueEmailAddresses: z.int().nonnegative(),
+  ordersWithEmail: z.int().nonnegative(),
   byShopperKind: z.object({
     accountOrders: z.int().nonnegative(),
     guestOrders: z.int().nonnegative(),
@@ -31,6 +33,7 @@ const customerOrdersReportSchema = z.object({
       accountOrders: z.int().nonnegative(),
       guestOrders: z.int().nonnegative(),
       unclassifiedOrders: z.int().nonnegative(),
+      ordersWithEmail: z.int().nonnegative(),
     }),
   ),
   complete: z.boolean(),
@@ -127,6 +130,8 @@ function CustomerOrdersReportScreen() {
             <li>Account orders: {report.byShopperKind.accountOrders}</li>
             <li>Guest orders: {report.byShopperKind.guestOrders}</li>
             <li>Unclassified orders: {report.byShopperKind.unclassifiedOrders}</li>
+            <li>Distinct checkout email addresses: {report.uniqueEmailAddresses}</li>
+            <li>Orders with a valid checkout email: {report.ordersWithEmail}</li>
           </ul>
           {!report.complete ? (
             <p role="alert">
@@ -143,6 +148,11 @@ function CustomerOrdersReportScreen() {
               { id: "date", label: "Date", render: (row) => row.date },
               { id: "accountOrders", label: "Account orders", render: (row) => row.accountOrders },
               { id: "guestOrders", label: "Guest orders", render: (row) => row.guestOrders },
+              {
+                id: "ordersWithEmail",
+                label: "Orders with email",
+                render: (row) => row.ordersWithEmail,
+              },
               {
                 id: "unclassifiedOrders",
                 label: "Unclassified orders",

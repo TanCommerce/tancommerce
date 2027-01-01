@@ -9,6 +9,7 @@ export type CustomerOrdersReportOrder = {
   placedAt: string;
   status: string;
   shopperKind?: "account" | "guest" | null;
+  customerEmail?: string | null;
 };
 
 export type CustomerOrdersReportInput = {
@@ -19,6 +20,7 @@ export type CustomerOrdersReportInput = {
 };
 
 type ShopperCounts = { accountOrders: number; guestOrders: number; unclassifiedOrders: number };
+type DailyShopperCounts = ShopperCounts & { ordersWithEmail: number };
 
 function localDate(placedAt: string, timeZone: string) {
   const date = new Date(placedAt);
@@ -79,7 +81,9 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
 
   const seenOrderIds = new Set<string>();
   const totals: ShopperCounts = { accountOrders: 0, guestOrders: 0, unclassifiedOrders: 0 };
-  const daily = new Map<string, ShopperCounts>();
+  const daily = new Map<string, DailyShopperCounts>();
+  const uniqueEmails = new Set<string>();
+  let ordersWithEmail = 0;
   let ordersIncluded = 0;
 
   for (const order of input.orders) {
@@ -100,12 +104,31 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
       throw new CmsError("Customer order report totals exceed supported bounds.", "CONFLICT");
     }
     addOrder(totals, order.shopperKind);
+    const normalizedEmail = z
+      .email()
+      .max(254)
+      .safeParse(order.customerEmail?.trim())
+      .data?.toLowerCase();
+    if (normalizedEmail) {
+      uniqueEmails.add(normalizedEmail);
+      ordersWithEmail += 1;
+      if (!Number.isSafeInteger(ordersWithEmail)) {
+        throw new CmsError("Customer order report totals exceed supported bounds.", "CONFLICT");
+      }
+    }
     const counts = daily.get(date) ?? {
       accountOrders: 0,
       guestOrders: 0,
       unclassifiedOrders: 0,
+      ordersWithEmail: 0,
     };
     addOrder(counts, order.shopperKind);
+    if (normalizedEmail) {
+      counts.ordersWithEmail += 1;
+      if (!Number.isSafeInteger(counts.ordersWithEmail)) {
+        throw new CmsError("Customer order report totals exceed supported bounds.", "CONFLICT");
+      }
+    }
     daily.set(date, counts);
   }
 
@@ -117,6 +140,8 @@ export function buildCustomerOrdersReport(input: CustomerOrdersReportInput) {
     eligibleOrderStatuses: [...customerReportOrderStatuses],
     ordersIncluded,
     byShopperKind: totals,
+    ordersWithEmail,
+    uniqueEmailAddresses: uniqueEmails.size,
     byDate: [...daily.entries()]
       .sort(([left], [right]) => left.localeCompare(right))
       .map(([date, counts]) => ({ date, ...counts })),
