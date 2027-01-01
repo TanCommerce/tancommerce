@@ -2,18 +2,18 @@
 
 ## Reference and boundary
 
-The frozen WooCommerce core comparison baseline is 11.3.2, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The WooCommerce core comparison target is 11.4.1, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Analytics guide](https://woocommerce.com/document/woocommerce-analytics/) and
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/) were
-checked on 2026-12-22. The Analytics guide documents an Items Sold chart, current and comparison
+checked on 2027-01-01. The Analytics guide documents an Items Sold chart, current and comparison
 period series, interval selection based on the date range, and line or bar display. The Products
 Report guide documents all-products, single-product, product-comparison, and search views.
 
-The pinned [Products report screen](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
+The pinned [Products report screen](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/client/admin/client/analytics/report/products/index.js)
 passes its current report query to both summary and chart requests. In comparison mode it requests
 per-product chart segments. The pinned
-[Products stats data store](https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/DataStore.php)
+[Products stats data store](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/src/Admin/API/Reports/Products/Stats/DataStore.php)
 applies included-product filters to both totals and interval queries. TanCommerce therefore applies
 the current product, category, and search filters to chart series. Existing period summary cards
 remain whole-store totals, as documented in the preceding
@@ -65,7 +65,8 @@ operation and chart belong to TanCommerce; this increment does not require an up
   variation evidence document.
 - Product chart periods use TanCommerce's existing order-placement dates and refund attribution to
   the original order placement. WooCommerce Analytics has configurable date basis and records
-  refunds on their return date; those semantics remain a core-parity gap.
+  refunds on their return date. Recorded product item refunds now use that event-date attribution
+  through the shared report builder, as specified and merged in the [M13 refund-date increment](./m13-product-sales-refund-date.md).
 - Charting is capped at 366 buckets and reports an explicit message for larger daily ranges. This
   UI bound is not a performance target or a production-readiness claim.
 - The report scans authorized saved orders synchronously. No performance target or large-store

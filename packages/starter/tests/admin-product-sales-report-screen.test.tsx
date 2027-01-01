@@ -592,6 +592,7 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
         {
           productId: "mug",
           productTitle: "Mug",
+          sku: "MUG-PARENT",
           categories: [{ categoryId: "category-mugs", categoryName: "Mugs" }],
           stockState: "tracked",
           stockQuantity: 10,
@@ -645,6 +646,8 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   );
 
   const productTable = screen.getByRole("table", { name: "Product sales by currency" });
+  expect(within(productTable).getByRole("columnheader", { name: "SKU" })).toBeTruthy();
+  expect(within(productTable).getByText("MUG-PARENT")).toBeTruthy();
   expect(
     within(productTable).getByRole("columnheader", { name: "Current stock status" }),
   ).toBeTruthy();
@@ -679,6 +682,7 @@ it("shows parent-product sales with distinct order and sold-variation counts", a
   expect(
     screen.getByRole("link", { name: "Sort by Variations sold" }).getAttribute("href"),
   ).toContain("sortBy=variationsSold");
+  expect(screen.getByRole("link", { name: "Sort by SKU" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Download product sales CSV" })).toBeTruthy();
   expect(screen.queryByText("CSV export is available from the variant details view.")).toBeNull();
 });

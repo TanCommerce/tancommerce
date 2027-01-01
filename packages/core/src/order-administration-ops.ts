@@ -234,15 +234,10 @@ const productSalesReportInputSchema = z
       .optional(),
     direction: z.enum(["asc", "desc"]).optional(),
   })
-  .refine(
-    ({ groupBy, sortBy }) =>
-      !(groupBy === "product" && sortBy === "sku") &&
-      !(groupBy !== "product" && sortBy === "variationsSold"),
-    {
-      message: "The selected product report sort field is not available for this row type.",
-      path: ["sortBy"],
-    },
-  )
+  .refine(({ groupBy, sortBy }) => !(groupBy !== "product" && sortBy === "variationsSold"), {
+    message: "The selected product report sort field is not available for this row type.",
+    path: ["sortBy"],
+  })
   .refine(({ groupBy, comparisonProductIds }) => !comparisonProductIds || groupBy === "product", {
     message: "Product comparisons are available only for product totals.",
     path: ["comparisonProductIds"],
@@ -296,15 +291,10 @@ const productSalesCsvInputSchema = z
     message: "Product category filter IDs must be unique.",
     path: ["categoryIds"],
   })
-  .refine(
-    ({ groupBy, sortBy }) =>
-      !(groupBy === "product" && sortBy === "sku") &&
-      !(groupBy !== "product" && sortBy === "variationsSold"),
-    {
-      message: "The selected product sales CSV sort field is not available for this row type.",
-      path: ["sortBy"],
-    },
-  );
+  .refine(({ groupBy, sortBy }) => !(groupBy !== "product" && sortBy === "variationsSold"), {
+    message: "The selected product sales CSV sort field is not available for this row type.",
+    path: ["sortBy"],
+  });
 const productSalesCsvExportRequestSchema = productSalesCsvInputSchema.extend({
   requestId: z.uuid(),
 });
@@ -836,6 +826,7 @@ async function runProductSalesReport(
         | "bundle"
         | "external"
         | "grouped";
+      sku?: string;
       categoryIds: Array<string>;
       backorders: "no" | "notify" | "allow" | undefined;
     }
@@ -846,6 +837,11 @@ async function runProductSalesReport(
     (kind === "product" && "categoryIds" in data && Boolean(data.categoryIds?.length));
   const productSalesProductTitleSchema = z.object({
     title: z.string().trim().min(1).max(500),
+    sku: z
+      .string()
+      .max(200)
+      .transform((sku) => sku.trim())
+      .optional(),
     productType: z
       .enum(["simple", "variable", "subscription", "digital", "bundle", "external", "grouped"])
       .optional(),
@@ -876,6 +872,7 @@ async function runProductSalesReport(
           }
           productDetails.set(row.id, {
             title: parsedTitle.data.title,
+            ...(parsedTitle.data.sku ? { sku: parsedTitle.data.sku } : null),
             ...(parsedTitle.data.productType
               ? { productType: parsedTitle.data.productType }
               : null),
@@ -1129,17 +1126,28 @@ async function runProductSalesReport(
   }
   const groupBy = productData.groupBy ?? "variant";
   const normalizedSearch = productData.search?.toLocaleLowerCase();
-  const productItems = (report.productItems ?? []).map((item) => ({
-    ...item,
-    productTitle: item.productId
-      ? (productDetails.get(item.productId)?.title ?? "Archived product")
-      : "Unlinked variants",
-    ...productSalesCurrentStockForVariants(
-      item.productId ? (currentStockByProduct.get(item.productId) ?? []) : [],
-      item.productId ? productDetails.get(item.productId)?.backorders : undefined,
-    ),
-    ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
-  }));
+  const soldSkusByProduct = new Map<string, Set<string>>();
+  for (const item of items) {
+    if (item.productId && item.sku) {
+      const skus = soldSkusByProduct.get(item.productId) ?? new Set<string>();
+      skus.add(item.sku);
+      soldSkusByProduct.set(item.productId, skus);
+    }
+  }
+  const productItems = (report.productItems ?? []).map((item) => {
+    const product = item.productId ? productDetails.get(item.productId) : undefined;
+    const soldSkus = item.productId ? soldSkusByProduct.get(item.productId) : undefined;
+    return {
+      ...item,
+      sku: product?.sku ?? (soldSkus?.size === 1 ? [...soldSkus][0] : null),
+      productTitle: item.productId ? (product?.title ?? "Archived product") : "Unlinked variants",
+      ...productSalesCurrentStockForVariants(
+        item.productId ? (currentStockByProduct.get(item.productId) ?? []) : [],
+        item.productId ? productDetails.get(item.productId)?.backorders : undefined,
+      ),
+      ...(!includeAllItems ? { categories: categoriesForProduct(item.productId) } : null),
+    };
+  });
   const comparisonProductIds = new Set(productData.comparisonProductIds ?? []);
   const categoryFilterIds = productData.categoryIds ?? [];
   const categoryFilterMatch = productData.categoryMatch ?? "all";
@@ -1298,9 +1306,7 @@ async function runProductSalesReport(
         case "product":
           return left.productTitle.localeCompare(right.productTitle);
         case "sku":
-          return ("sku" in left ? (left.sku ?? "") : "").localeCompare(
-            "sku" in right ? (right.sku ?? "") : "",
-          );
+          return (left.sku ?? "").localeCompare(right.sku ?? "");
         case "itemsSold":
           return left.itemsSold - right.itemsSold;
         case "netSales":
@@ -1335,7 +1341,7 @@ async function runProductSalesReport(
           case "product":
             return left.productTitle.localeCompare(right.productTitle);
           case "sku":
-            return 0;
+            return (left.sku ?? "").localeCompare(right.sku ?? "");
           case "itemsSold":
             return left.itemsSold - right.itemsSold;
           case "netSales":
@@ -1396,14 +1402,9 @@ async function exportProductSalesReportCsv(
     true,
   );
   const sortBy = data.sortBy ?? "itemsSold";
-  const direction =
-    data.direction ??
-    (sortBy === "product" || (groupBy === "variant" && sortBy === "sku") ? "asc" : "desc");
+  const direction = data.direction ?? (sortBy === "product" || sortBy === "sku" ? "asc" : "desc");
 
   if (groupBy === "product") {
-    if (sortBy === "sku") {
-      throw new CmsError("The product sales CSV sort field is unavailable.", "BAD_REQUEST");
-    }
     const productItems = report.items.filter(
       (item): item is Extract<(typeof report.items)[number], { variationsSold: number }> =>
         "variationsSold" in item,

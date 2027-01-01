@@ -2,11 +2,11 @@
 
 ## Reference and boundary
 
-The approved WooCommerce core baseline is 11.3.2, tag commit
-`aada54f1a9169e352e1bb32be99a5949dbafe6d7`, approved on 2026-12-14. The official
+The approved WooCommerce core baseline is 11.4.1, tag commit
+`1a45846da638c3de37a684554d5331a704df73e1`. WooCommerce released 11.4.1 as stable on 2026-12-17. The official
 [Analytics guide](https://woocommerce.com/document/woocommerce-analytics/) and
 [Products Report guide](https://woocommerce.com/document/woocommerce-analytics/products-report/) were
-checked on 2026-12-23. WooCommerce documents a 25-row default, selectable page size, previous and
+checked on 2027-01-01. WooCommerce documents a 25-row default, selectable page size, previous and
 next navigation, and direct page-number entry for Analytics tables.
 
 TanCommerce already supports an offset cursor and a bounded `limit` on
@@ -37,7 +37,7 @@ operation dispatch. No provider call, new storage field, or upstream TanStack CM
 
 | Stage                  | State                               | Evidence                                                                                                                                                                                                                                  |
 | ---------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified              | Complete for this increment         | WooCommerce 11.3.2 baseline, official documentation check date, package boundary, pagination contract, failure cases, and known gaps are recorded above.                                                                                  |
+| Specified              | Complete for this increment         | WooCommerce 11.4.1 baseline, official documentation check date, package boundary, pagination contract, failure cases, and known gaps are recorded above.                                                                                  |
 | Implemented            | Merged                              | The starter exposes the page-size selector, direct page entry, previous/next links, row-range status, out-of-range feedback, and filter-preserving page URLs. It sends the selected limit to core.                                        |
 | Locally verified       | Passed focused tests                | `product-sales-report-period-comparison.test.ts` and `admin-product-sales-report-screen.test.tsx` passed 19/19 after final edits, including selected page size/offset, invalid query values, page ranges, links, and filter preservation. |
 | Workspace checks       | Passed                              | `vp check`, `vp run test:hygiene`, package quality, and `git diff --check` passed. Local `vp run ready` passed before the final route-input test was added; PR CI's final `ready` check passed after that test was included.              |
