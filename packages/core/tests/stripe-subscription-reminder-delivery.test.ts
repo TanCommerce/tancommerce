@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-fixture.ts";
 import { getCheckoutStorage } from "../src/checkout-store.ts";
@@ -57,6 +58,60 @@ it("queues one private manual UK notice per upcoming renewal with stable request
     billingCountrySnapshot: "GB",
     requestedBy: expect.stringMatching(/^[a-f0-9]{64}$/),
   });
+});
+
+it("rejects a new manual resend after the existing cooling-off deadline", async () => {
+  const now = 1_800_000_000_000;
+  const input = {
+    scope: { account: "acct_closed_cooling_off", livemode: false },
+    subscriptionId: "sub_closedcoolingoff",
+    customerId: "cus_closedcoolingoff",
+    signupId: "0ef9274b-55d8-4c3b-809e-13faf7417050",
+    email: "shopper@example.test",
+    billingCountrySnapshot: "GB",
+    renewalAt: now / 1000 + 30 * 86_400,
+    requestId: "0ef9274b-55d8-4c3b-809e-13faf7417051",
+    requestedBy: "staff-user-1",
+    now,
+  };
+  const queued = await queueManualStripeCoolingOffNotice(input);
+  if (queued.status !== "queued") {
+    throw new Error("Manual UK notice did not queue.");
+  }
+  const storage = await getCheckoutStorage();
+  const current = await storage.getDocument(
+    subscriptionRenewalReminderCollection.name,
+    queued.reminderId,
+  );
+  if (!current) {
+    throw new Error("Manual UK notice row was not stored.");
+  }
+  const currentRevision = current.doc._revision;
+  if (typeof currentRevision !== "number") {
+    throw new Error("Manual UK notice row is missing its revision.");
+  }
+  await commitDocument(
+    subscriptionRenewalReminderCollection.name,
+    queued.reminderId,
+    {
+      ...current.doc,
+      status: "sent",
+      sentAt: now - 14 * 86_400_000,
+      coolingOffDeadlineAt: now - 1,
+    },
+    {
+      ctx: systemContext("close the fixture cooling-off period"),
+      expectedRevision: currentRevision,
+      expectedPendingVersion: 0,
+    },
+  );
+  await expect(
+    queueManualStripeCoolingOffNotice({
+      ...input,
+      requestId: "0ef9274b-55d8-4c3b-809e-13faf7417052",
+      now: now + 1,
+    }),
+  ).resolves.toEqual({ status: "unsupported", reason: "cooling_off_period_closed" });
 });
 
 afterEach(() => setMailAdapter(null));
@@ -163,7 +218,9 @@ it("persists the late UK notice deadline across a duplicate schedule and worker 
   expect(send).not.toHaveBeenCalled();
   paymentMethodCustomer = subscription.customer;
   await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 0, retried: 1 });
-  expect(send.mock.calls[0]?.[0].subject).toBe("Upcoming subscription payment");
+  expect(send.mock.calls[0]?.[0].subject).toContain(
+    "UK cooling-off notice: cancel for a refund by",
+  );
   subscription.trial_end = renewalSeconds;
   const lateDeliveryAt = now + 6 * 86_400_000;
   await expect(deliver(lateDeliveryAt)).resolves.toMatchObject({ sent: 1, retried: 0 });
@@ -171,7 +228,7 @@ it("persists the late UK notice deadline across a duplicate schedule and worker 
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0]?.[0]).toMatchObject({
     to: "shopper@example.test",
-    subject: "Upcoming subscription payment",
+    subject: expect.stringContaining("UK cooling-off notice: cancel for a refund by"),
     idempotencyKey: expect.stringMatching(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
   });
   expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
@@ -179,7 +236,9 @@ it("persists the late UK notice deadline across a duplicate schedule and worker 
   expect(send.mock.calls[1]?.[0].text).toContain(
     new Date(lateDeliveryAt + 14 * 86_400_000).toISOString(),
   );
-  expect(send.mock.calls[1]?.[0]).toMatchObject({ subject: "Your free trial is ending" });
+  expect(send.mock.calls[1]?.[0].subject).toContain(
+    "UK cooling-off notice: cancel for a refund by",
+  );
   expect(send.mock.calls[1]?.[0].text).toContain("Your first subscription payment");
   expect(send.mock.calls[0]?.[0].text).toContain("visa ending in 4242");
   expect(send.mock.calls[0]?.[0].text).toContain("support@example.test");

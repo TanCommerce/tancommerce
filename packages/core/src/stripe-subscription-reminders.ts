@@ -546,6 +546,9 @@ export async function queueManualStripeCoolingOffNotice(input: {
         return deadline !== undefined && deadline > 0 ? [deadline] : [];
       })
       .sort((left, right) => left - right)[0];
+    if (priorDeadline !== undefined && priorDeadline <= now) {
+      return { status: "unsupported" as const, reason: "cooling_off_period_closed" as const };
+    }
     await writeReminder(transaction, reminderId, current, {
       published: false,
       reminderKey: reminderId,
@@ -772,12 +775,21 @@ export async function processDueStripeSubscriptionReminders(input: {
       const coolingOffDeadlineAt = coolingOffEligible
         ? claim.coolingOffDeadlineAt || deliveryAt + 14 * 86_400_000
         : undefined;
+      const coolingOffDeadline = coolingOffDeadlineAt
+        ? (input.formatDate?.(coolingOffDeadlineAt) ?? new Date(coolingOffDeadlineAt).toISOString())
+        : undefined;
       const coolingOffText = coolingOffDeadlineAt
-        ? ` UK cooling-off notice: the 14-day period ends ${input.formatDate?.(coolingOffDeadlineAt) ?? new Date(coolingOffDeadlineAt).toISOString()}.`
+        ? claim.coolingOffDeadlineAt
+          ? ` UK cooling-off notice: you may cancel for a refund until ${coolingOffDeadline}. This resend keeps the original deadline unchanged.`
+          : ` UK cooling-off notice: you may cancel for a refund until ${coolingOffDeadline}.`
         : "";
       await adapter.send({
         to: claim.email,
-        subject: trialEnding ? "Your free trial is ending" : "Upcoming subscription payment",
+        subject: coolingOffDeadline
+          ? `UK cooling-off notice: cancel for a refund by ${coolingOffDeadline}`
+          : trialEnding
+            ? "Your free trial is ending"
+            : "Upcoming subscription payment",
         text: trialEnding
           ? `Your free trial ends on ${nextPaymentDate}. Your first subscription payment of ${amount} is scheduled for that date. Payment method: ${methodLabel}.${coolingOffText} Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`
           : `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}.${increaseText} Payment method: ${methodLabel}.${coolingOffText} Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,

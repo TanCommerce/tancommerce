@@ -126,8 +126,12 @@ it("sends a staff-requested UK notice and preserves its deadline on resend", asy
   const secondText = send.mock.calls[1]?.[0].text ?? "";
   expect(firstText).toContain("UK cooling-off notice");
   expect(secondText).toContain("UK cooling-off notice");
-  const deadline = firstText.match(/14-day period ends ([^.]+)/)?.[1];
+  const deadline = firstText.match(/cancel for a refund until ([^.]+)/)?.[1];
   expect(deadline).toBeTruthy();
-  expect(secondText).toContain(`14-day period ends ${deadline}`);
+  expect(firstText).toContain("you may cancel for a refund until");
+  expect(send.mock.calls[0]?.[0].subject).toContain(deadline ?? "");
+  expect(secondText).toContain(`cancel for a refund until ${deadline}`);
+  expect(secondText).toContain("keeps the original deadline unchanged");
+  expect(send.mock.calls[1]?.[0].subject).toContain(deadline ?? "");
   expect(send.mock.calls[0]?.[0].idempotencyKey).not.toBe(send.mock.calls[1]?.[0].idempotencyKey);
 });
