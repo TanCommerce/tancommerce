@@ -1244,14 +1244,14 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m15-integration-boundaries.md", "m15-operator-status.md"],
-      "remainingGaps": "Local tests cover allowlisted CMS handler state, cron schedules, redacted dead-letter summaries and re-enablement for future events. Full system reports, operational logs, dead-letter replay and host verification remain open.",
+      "remainingGaps": "Local tests cover allowlisted CMS handler state, cron schedules, redacted dead-letter summaries and re-enablement for future events. The WooCommerce 11.4 HPOS metadata row-count check is assessed as not applicable to the current pluggable CMS document-storage contract; see m13-hpos-metadata-health-assessment.md. Full system reports, operational logs, dead-letter replay and independently deployed-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
         "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#new-site-health-check-for-hpos-order-metadata"
       ],
       "deltaScope": "System Health diagnostic for oversized HPOS order metadata; 11.4 HPOS check",
-      "assessmentRevision": "393b0665716be4e24328e854327023b89db665ee"
+      "assessmentRevision": "f5833671efe21527a7d16c9265c50ac561c232d7"
     },
     {
       "id": "INT-11",
