@@ -9,6 +9,7 @@ import {
   syncStripeSubscriptionReminderSchedule,
 } from "./stripe-subscription-reminders.ts";
 import type { StripeSubscriptionReminderPolicy } from "./stripe-subscription-reminders.ts";
+import { loadStripeSubscriptionReminderPolicy } from "./stripe-subscription-reminder-settings.ts";
 import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
@@ -443,7 +444,9 @@ export function createStripeBillingReconciler(
       );
     }
     await save(id, state, saved ? z.int().positive().parse(saved.doc._revision) : 0);
-    if (reminderPolicy) {
+    const configuredReminderPolicy = await loadStripeSubscriptionReminderPolicy();
+    const activeReminderPolicy = configuredReminderPolicy ?? reminderPolicy;
+    if (activeReminderPolicy) {
       const plan = current.items.data[0];
       await syncStripeSubscriptionReminderSchedule({
         scope,
@@ -456,7 +459,7 @@ export function createStripeBillingReconciler(
           intervalCount: plan?.price.recurring?.interval_count,
         },
         renewalAt: plan?.current_period_end,
-        policy: reminderPolicy,
+        policy: activeReminderPolicy,
         enabled:
           current.collection_method === "charge_automatically" &&
           ["active", "trialing"].includes(current.status) &&

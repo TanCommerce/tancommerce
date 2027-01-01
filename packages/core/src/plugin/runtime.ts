@@ -49,6 +49,7 @@ import { storeVisibilityOps } from "../store-visibility-ops.ts";
 import { sellingCountriesOps } from "../store-selling-countries-ops.ts";
 import { storeProfileOps } from "../store-profile-ops.ts";
 import { posStoreSettingsOps } from "../pos-store-settings-ops.ts";
+import { stripeSubscriptionReminderSettingsOps } from "../stripe-subscription-reminder-settings.ts";
 import { storeCurrencyPresentationOps } from "../store-currency-presentation-ops.ts";
 import { storeCalendarOps } from "../store-calendar-ops.ts";
 import { productReviewRequestEventHandlers } from "../review-request.ts";
@@ -166,6 +167,7 @@ export function createTancommerceRuntime(
       ...couponSetupBlueprintOps(),
       ...storeProfileOps(),
       ...posStoreSettingsOps(),
+      ...stripeSubscriptionReminderSettingsOps(),
       ...posCatalogOps(cart?.pointOfSale),
       ...(cart?.pointOfSale && !cart.marketplace && !cart.stripeMarketplace
         ? [
