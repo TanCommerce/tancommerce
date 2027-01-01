@@ -5,6 +5,7 @@ import { useState } from "react";
 import { z } from "zod";
 import { AdminVariationCsv } from "../admin-variation-csv.tsx";
 import { AdminProductMpnCsv } from "../admin-product-mpn-csv.tsx";
+import { AdminProductTaxonomyBulkEdit } from "../admin-product-taxonomy-bulk-edit.tsx";
 import { privateHeaders } from "../checkout-client.ts";
 import "../admin-commerce.css";
 
@@ -363,6 +364,7 @@ function ProductCsv() {
       ) : (
         <p>Product CSV import requires CMS staff publish permission.</p>
       )}
+      {canPublish ? <AdminProductTaxonomyBulkEdit /> : null}
       {result ? (
         <>
           {result.unsupported.length > 0 ? (
