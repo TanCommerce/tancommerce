@@ -25,7 +25,7 @@ This evidence covers safe TanCommerce collection URL construction, the catalog's
 | Implemented            | Starter collection state uses `URLSearchParams`; core catalog operations validate selected published term IDs; staff can search active published variations by product title, SKU, or attribute value. |
 | Locally verified       | Focused starter and core tests cover query-value isolation, unknown terms, bounds, catalog filtering, sold-variant SKU search, and scoped/global variation search.                                     |
 | Provider/host verified | Not applicable to URL-state serialization and local catalog query contracts.                                                                                                                           |
-| Merged                 | The evidence and hostile-value test remain on the parity work branch pending a coherent PR batch.                                                                                                      |
+| Merged                 | Included on `origin/main` at `aba8f02b2cab3a6cc13575d5b8f23c9da5d5ba51` (PR #781).                                                                                                                     |
 | Released               | No released artifact evidence is claimed.                                                                                                                                                              |
 
 Bulk taxonomy-edit request sizing remains a separate D1142-03 case. Variation search has local operation and bundle-editor evidence. WooCommerce REST wire compatibility, exact option-label formatting, and ranking equivalence remain open.

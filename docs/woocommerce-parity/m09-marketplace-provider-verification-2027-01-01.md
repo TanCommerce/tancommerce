@@ -114,3 +114,21 @@ This run does not establish full-refund recovery for both sellers, bank payout
 arrival, Stripe payout timing, live-mode behavior, or released-package behavior.
 It does not close the Paystack or Flutterwave gates. Those remain subject to
 their provider-specific credentials, eligibility and verification outcomes.
+
+## Stripe full-refund and two-seller recovery recheck
+
+Also on 2027-01-02, the same runner was executed in `full` refund mode against
+the same `origin/main` base and reused Stripe sandbox recipients. TanCommerce
+created and completed a new USD 100.00 two-seller hosted checkout. The signed
+webhook was delivered with HTTP 204, and Stripe reported two USD 45.00 seller
+transfers.
+
+The full USD 100.00 refund succeeded. TanCommerce recorded USD 90.00 of seller
+recovery across both sellers, and repeated recovery requests returned the same
+results for both allocations. The runner exited successfully with
+`stripe_sandbox_acceptance=passed`, `kind=full`, and `seller_count=2`. Together
+with the partial-refund run above, this verifies the provider sandbox full and
+partial refund outcomes and seller-recovery idempotency for the tested cases.
+
+Neither refund run observes bank payout arrival or timing, proves live-mode or
+released-artifact behavior, or closes Paystack and Flutterwave acceptance.
