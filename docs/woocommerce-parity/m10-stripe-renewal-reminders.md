@@ -35,6 +35,8 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Duplicate scheduling, late reminder, mail retry and stable delivery key     | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
 | Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
 | Changed renewal period and manual collection are suppressed                 | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
+| Staff policy read/write, invalid policy and stale revision are rejected; merchant policy overrides server fallback | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`, `packages/core/tests/stripe-billing-store.test.ts` |
+| Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
 | Existing Stripe billing and webhook behavior                                | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts` |
 | Starter job reports explicit unconfigured state                             | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                      |
 | Changed-file lint, formatting, types, tests and core package build          | Passed locally on 2027-01-01                                                                           |
@@ -45,11 +47,10 @@ No live or sandbox Stripe API calls were made for this increment.
 
 ## Remaining Subscriptions 9.6.0 gaps
 
-- Reminder lead times are server configuration; there is no merchant settings
-  screen, read-back operation, staff authorization check, or revision-conflict
-  behavior yet.
-- Email rendering does not distinguish trial-ending notices or explicitly state
-  an increased upcoming amount.
+- Reminder lead times can be read and revision-saved by CMS staff in the
+  starter admin page. These settings govern Stripe reminders only.
+- A verified Stripe trial ending on the scheduled payment date now receives a
+  first-payment notice. Price-increase wording remains unimplemented.
 - UK cooling-off eligibility, address evidence, the 14-day deadline and safe
   manual resend are not implemented. This code does not certify legal compliance.
 - Paystack and Flutterwave subscription reminders and cooling-off behavior are
