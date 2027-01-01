@@ -16,14 +16,21 @@ shopper's order history, including when no mail adapter is configured.
 The starter wraps its injected mail adapter with `withStoreMailIdentity`. Other
 hosts must opt in to the same wrapper before calling `setMailAdapter`. The
 settings screen reports whether the wrapper is active. Explicit per-message
-sender and reply fields take precedence.
+sender and reply fields take precedence. Staff may set a subject and append
+plain-text content for each of the four supported events. `{order_number}` is
+the only accepted template placeholder. Content is escaped when appended to an
+HTML message. Empty subject and content retain the generated defaults.
 
 The host owns provider credentials, domain authorization and delivery.
-Configuration and sender preview do not send email. Event switches currently
-cover only the four customer notices named above. WooCommerce's remaining
-order, account, refund, review-request and customer-note notifications, editable
-templates and visual email preview remain open. Local tests exercise staff
-access, invalid headers, revision conflicts, private settings, disabled-event
-skips, delivery arguments, legacy defaults and invalid stored data.
+Configuration and sender preview do not send email. Event switches and editable
+subjects/additional content currently cover only the four customer notices
+named above. Confirmation and customer-note template delivery have focused
+tests, including HTML escaping. The host check verifies the settings HTTP
+round-trip using the built core package and a recording adapter. WooCommerce's
+remaining order, account, refund and review-request notifications, visual email
+preview, richer HTML template editing, external provider delivery, independent
+host behavior and released-package verification remain open. Local tests also
+exercise staff access, invalid headers and placeholders, revision conflicts,
+private settings, disabled-event skips, delivery arguments and legacy defaults.
 
-The built-package CMS HTTP check runs with `pnpm --dir packages/starter mail-identity:verify-host` using a recording adapter and simulated staff. It checks enabled defaults, saves custom per-event choices, and verifies sender identity application. It does not deliver through or verify an external mail provider.
+The built-package CMS HTTP check runs with `pnpm --dir packages/starter mail-identity:verify-host` using a recording adapter and simulated staff. It checks enabled defaults, saves custom per-event choices and templates, reloads the saved values, and verifies sender identity application. It does not deliver through or verify an external mail provider.
