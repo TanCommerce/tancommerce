@@ -12,10 +12,10 @@
     "revision": "0.3"
   },
   "observedAt": "2027-01-01",
-  "targetRevision": "02c357e6",
+  "targetRevision": "1af6095f1ae8683df8b40555642c7789b023656d",
   "claim": "not_claimed",
-  "denominator": "Not approved. 163 historical candidate/overview rows plus eight 11.4.2 review groups. Reconcile source paths, capability boundaries and exclusions before fixing a denominator.",
-  "assessmentConvention": "All targetAssessment11_4_2 values begin not_assessed. The nested baselineAssessment11_4_1 is historical and does not prove current-version behavior.",
+  "denominator": "Not approved. 163 historical candidate/overview rows plus one new 11.4.2 candidate capability and eight delta review groups. Reconcile source paths, capability boundaries and exclusions before fixing a denominator.",
+  "assessmentConvention": "All inherited targetAssessment11_4_2 values begin not_assessed. PAY-21 is the inspected exception and is recorded gap_not_implemented. Nested 11.4.1 assessments are historical and do not prove current-version behavior.",
   "sourceInventory": "./woo-11-4-2-source-delta.json",
   "sourceRowMap": "./woo-11-4-2-source-row-map.json",
   "sourceCoverage": {
@@ -28,7 +28,7 @@
     {
       "id": "D1142-01",
       "title": "Checkout, order, payment-start and coupon safety",
-      "candidateCapabilities": ["CAT-023", "CAT-024", "CPN-13", "PAY-18", "SHIP-14"],
+      "candidateCapabilities": ["CAT-023", "CAT-024", "CPN-13", "PAY-18", "SHIP-14", "PAY-21"],
       "status": "candidate_mapping_not_approved",
       "acceptance": "Exercise overlapping starts, order-save failure, paid/cancelled/on-hold orders, coupon release, payment-page totals, pickup context and retries. Assert no duplicate charge, order, coupon use or inventory effect. Preserve the existing checkout reliability specification."
     },
@@ -4781,6 +4781,31 @@
       "targetAssessment11_4_2": "not_assessed",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
+    },
+    {
+      "id": "PAY-21",
+      "reference": "Pay for an existing unpaid order",
+      "sourceUrls": [
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/templates/checkout/form-pay.php"
+      ],
+      "sourceVersion": "11.4.2",
+      "milestones": ["M03", "M05", "M06"],
+      "requiredForCoreClaim": true,
+      "boundary": "tancommerce owns authoritative amount validation and payment-attempt identity. The host owns authenticated order-payment routes and shopper identity. Existing provider packages own provider calls.",
+      "acceptance": "An authorized shopper can resume payment for an eligible existing unpaid order using its current server-derived amount. Foreign, cancelled, expired, paid, changed-total and malformed orders fail closed. Retries do not create duplicate charges or payment attempts.",
+      "historicalAssessment11_4_1": {
+        "status": "new_candidate_from_11_4_2_delta",
+        "evidenceFiles": [],
+        "remainingGaps": "A TanCommerce code inspection found no equivalent order-payment route or operation. The 2027-01-01 local checkout audit records this as a required implementation gap."
+      },
+      "targetAssessment11_4_2": "gap_not_implemented",
+      "deltaReviewGroups": ["D1142-01"],
+      "deltaSourcePaths": ["plugins/woocommerce/templates/checkout/form-pay.php"],
+      "countingRole": "capability",
+      "coveredBy": [],
+      "deltaEvidenceFiles": [
+        "docs/woocommerce-parity/m14-woo-11-4-2-checkout-evidence-audit-2027-01-01.md"
+      ]
     }
   ]
 }

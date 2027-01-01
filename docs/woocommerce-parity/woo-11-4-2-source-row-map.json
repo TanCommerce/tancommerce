@@ -15,15 +15,16 @@
     {
       "id": "D1142-01",
       "title": "Checkout, order, payment-start and coupon safety",
-      "candidateCapabilities": ["CAT-023", "CAT-024", "CPN-13", "PAY-18", "SHIP-14"],
+      "candidateCapabilities": ["CAT-023", "CAT-024", "CPN-13", "PAY-18", "SHIP-14", "PAY-21"],
       "boundary": "tancommerce owns checkout and order contracts; providers retain current specs; host owns routes and pickup presentation.",
       "status": "candidate_mapping_not_approved",
       "tancommerceEvidence": {
         "files": [
           "packages/core/tests/checkout-payment.test.ts",
-          "packages/core/tests/checkout-cancellation.test.ts"
+          "packages/core/tests/checkout-cancellation.test.ts",
+          "docs/woocommerce-parity/m14-woo-11-4-2-checkout-evidence-audit-2027-01-01.md"
         ],
-        "status": "Bounded local evidence, no complete 11.4.2 acceptance."
+        "status": "Five local test files passed, 105 passed and 3 skipped. Evidence is bounded. Existing-order payment route and several 11.4.2 failure cases remain open."
       },
       "acceptance": "Exercise overlapping starts, order-save failure, paid/cancelled/on-hold orders, coupon release, payment-page totals, pickup context and retries. Assert no duplicate charge, order, coupon use or inventory effect. Preserve the existing checkout reliability specification.",
       "sourceFiles": [
