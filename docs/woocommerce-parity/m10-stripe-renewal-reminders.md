@@ -41,7 +41,7 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Staff opt-in for UK notices defaults off and is saved under the same revision check as reminder policy              | `packages/core/tests/stripe-subscription-reminder-settings.test.ts`                                                     |
 | UK notice rule allows each supported trigger and rejects non-GB, pre-cutoff, non-card, disabled, and second-sequence cases | `packages/core/tests/stripe-subscription-reminders.test.ts`                                                        |
 | Late GB, post-2027-01-01 yearly/trial eligibility stores a 14-day deadline from delivery; retries and duplicate work do not extend it | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                      |
-| Staff can manually send and resend an upcoming eligible UK notice; each request is delivered once and a resend preserves the first deadline | `packages/core/tests/stripe-manual-cooling-off.test.ts`, `packages/core/tests/stripe-subscription-reminder-delivery.test.ts` |
+| Staff can manually send and resend an upcoming eligible UK notice; content states refund cancellation deadline in subject and body, resend preserves the original deadline, and closed periods reject new resends | `packages/core/tests/stripe-manual-cooling-off.test.ts`, `packages/core/tests/stripe-subscription-reminder-delivery.test.ts` |
 | Staff notice action rejects missing CMS publish permission and a cross-origin POST before Stripe access | `packages/starter/tests/stripe-staff-cooling-off.test.ts` |
 | Trial-ending first payment has distinct notice only when Stripe trial end matches the scheduled payment             | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                                     |
 | Stripe sandbox discount expiry: previous paid cycle is discounted and upcoming preview is full price                | `m10-stripe-price-increase-research.md`                                                                                 |
@@ -76,9 +76,12 @@ sandbox account or a representative deployed host.
   POST, then re-reads the private signup and current Stripe subscription. A
   stable request ID deduplicates transport retries. A later deliberate resend
   gets a new delivery key while carrying forward the original cooling-off
-  deadline. Missing country or changed provider evidence returns an explicit
-  unsupported result. Local evidence covers successful send and resend plus
-  authorization and origin rejection.
+  deadline. The message states the refund-cancellation deadline in its subject
+  and body, and identifies that a resend keeps the original deadline. A new
+  request after that deadline closes is explicitly unsupported. Missing country
+  or changed provider evidence also returns an explicit unsupported result.
+  Local evidence covers successful send and resend, closed-period rejection,
+  and authorization and origin rejection.
 - The starter server handler resolves the billing country through the
   authenticated host account callback, validates its country-code shape, and
   ignores client form country fields. Its fixture proves this boundary, but no
