@@ -34,9 +34,7 @@ The [Stripe seller recovery sandbox run](./docs/woocommerce-parity/m09-stripe-se
 
 The [marketplace provider verification refresh](./docs/woocommerce-parity/m09-marketplace-provider-verification-2027-01-01.md) records current package verification, provider account observations, and the remaining provider acceptance gates. Public package installation succeeds, while importing core still requires the unpublished `@tanstack/cms-core@0.1.0` peer.
 
-The 11.4.1 evidence index is historical. See the [11.4.2 delta](./docs/woocommerce-parity/core-11-4-2-delta.md)
-the [source inventory](./docs/woocommerce-parity/woo-11-4-2-source-delta.json), and the [candidate source-to-row map](./docs/woocommerce-parity/woo-11-4-2-source-row-map.json)
-for current source reconciliation and remaining core gaps.
+The 11.4.1 evidence index is historical. See the [11.4.2 evidence index](./docs/woocommerce-parity/core-11-4-2-evidence-index.json), [delta](./docs/woocommerce-parity/core-11-4-2-delta.md), [source inventory](./docs/woocommerce-parity/woo-11-4-2-source-delta.json), and [candidate source-to-row map](./docs/woocommerce-parity/woo-11-4-2-source-row-map.json) for current source reconciliation and remaining core gaps.
 
 ## What this is
 

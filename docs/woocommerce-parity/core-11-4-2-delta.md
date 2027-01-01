@@ -11,6 +11,8 @@ The exact-tag comparison reports eight commits and 118 changed files: 59 runtime
 
 The [candidate source-to-row map](./woo-11-4-2-source-row-map.json) assigns all 113 runtime, test and changelog paths to eight review groups. Five release metadata paths are listed separately. These assignments are candidates and do not approve the denominator or carry forward 11.4.1 evidence.
 
+The [11.4.2 evidence index](./core-11-4-2-evidence-index.json) carries forward the 163 historical rows with a separate `not_assessed` status for every 11.4.2 target row. The copied 11.4.1 assessments are explicitly historical.
+
 The prior 163-row core inventory remains the starting reconciliation set, not an approved denominator. Reconcile this delta against those rows, split or add capabilities where source review requires it, and record WordPress-specific exclusions with their TanStack CMS or host boundary. Do not carry an 11.4.1 status forward as proof of 11.4.2 behavior.
 
 ## Candidate delta matrix
