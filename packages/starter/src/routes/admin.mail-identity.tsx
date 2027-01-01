@@ -30,6 +30,7 @@ const notificationsSchema = z.object({
   customerOrderConfirmation: z.boolean(),
   customerOrderCompleted: z.boolean(),
   customerOrderNote: z.boolean(),
+  customerOrderRefund: z.boolean(),
 });
 const saved = z.object({
   identity,
@@ -63,6 +64,7 @@ function MailIdentity() {
       customerOrderConfirmation: true,
       customerOrderCompleted: true,
       customerOrderNote: true,
+      customerOrderRefund: true,
     },
   );
   const [version, setVersion] = useState(current?.version);
@@ -165,6 +167,19 @@ function MailIdentity() {
                 }
               />
               Customer note
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={notifications.customerOrderRefund}
+                onChange={(event) =>
+                  setNotifications({
+                    ...notifications,
+                    customerOrderRefund: event.currentTarget.checked,
+                  })
+                }
+              />
+              Refund recorded
             </label>
             <p>Disabled notifications are skipped when their order event occurs.</p>
           </fieldset>
