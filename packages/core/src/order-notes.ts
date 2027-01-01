@@ -15,6 +15,7 @@ import {
   orderNoteCollection,
 } from "./collections/index.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { loadMailIdentity } from "./mail-identity.ts";
 
 const orderNoteContext = systemContext("record an authorized private order note");
 const customerNoteContext = systemContext("record an authorized customer-visible order note");
@@ -311,7 +312,8 @@ export async function addAuthorizedStoreCustomerOrderNote(input: {
       }
       return { status: "already_queued" as const, note: existing };
     }
-    if (getMailAdapter() === noopMailAdapter) {
+    const { notifications } = await loadMailIdentity();
+    if (notifications.customerOrderNote && getMailAdapter() === noopMailAdapter) {
       throw new CmsError("Customer note delivery is not configured.", "NOT_CONFIGURED");
     }
     const recipientEmail = z.email().max(254).safeParse(order.doc.customerEmail);
@@ -357,6 +359,10 @@ export async function deliverCustomerOrderNote(payload: unknown) {
   const parsed = z.strictObject({ noteId: z.string().regex(/^[a-f0-9]{64}$/) }).safeParse(payload);
   if (!parsed.success) {
     throw new Error("Customer order note delivery failed.");
+  }
+  const { notifications } = await loadMailIdentity();
+  if (!notifications.customerOrderNote) {
+    return { sent: false, disabled: true };
   }
   const adapter = getMailAdapter();
   if (adapter === noopMailAdapter) {

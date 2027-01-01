@@ -326,3 +326,54 @@ it("rejects missing delivery addresses without storing a customer note", async (
     setMailAdapter(null);
   }
 });
+
+it("stores customer notes without sending when that notification is disabled", async () => {
+  const sent: Array<string> = [];
+  setMailAdapter({
+    async send(message) {
+      sent.push(message.subject);
+      return {};
+    },
+  });
+  const orderId = await createOrder(owner, "TC-NOTE-DISABLED");
+  await runEventDispatch();
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: false,
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
+  sent.length = 0;
+  setMailAdapter(null);
+
+  const created = await op("tancommerceAddAdminCustomerOrderNote", {
+    token: staff,
+    method: "POST",
+    input: {
+      orderId,
+      requestId: "99999999-9999-4999-8999-999999999999",
+      note: "Your order is ready for collection.",
+    },
+  });
+  expect(created.status, await created.clone().text()).toBe(200);
+  expect(await runEventDispatch()).toMatchObject({ delivered: expect.any(Number), retried: 0 });
+  expect(sent).toEqual([]);
+  const shopperNotes = await op("tancommerceListMyOrderNotes", {
+    token: owner,
+    input: { orderId },
+  });
+  expect(await shopperNotes.json()).toMatchObject({
+    result: {
+      items: [{ note: "Your order is ready for collection." }],
+      nextCursor: null,
+    },
+  });
+});

@@ -5,7 +5,11 @@ import { loadMailIdentity, readMailIdentity } from "../src/mail-identity.ts";
 import { op, staff, viewer } from "./checkout-fixture.ts";
 
 const identity = { name: "Store", from: "store@example.test", replyTo: "support@example.test" };
-const notifications = { customerOrderConfirmation: true, customerOrderCompleted: true };
+const notifications = {
+  customerOrderConfirmation: true,
+  customerOrderCompleted: true,
+  customerOrderNote: true,
+};
 const save = (token: string, value: object, expectedVersion = "0") =>
   op("tancommerceSaveMailIdentitySettings", {
     token,
@@ -89,7 +93,11 @@ it("applies the current identity to host delivery without changing explicit mess
 });
 
 it("preserves notification choices when an older client updates sender identity", async () => {
-  const disabled = { customerOrderConfirmation: false, customerOrderCompleted: false };
+  const disabled = {
+    customerOrderConfirmation: false,
+    customerOrderCompleted: false,
+    customerOrderNote: false,
+  };
   const first = await op("tancommerceSaveMailIdentitySettings", {
     token: staff,
     method: "POST",

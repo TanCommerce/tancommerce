@@ -228,7 +228,11 @@ it("skips disabled customer confirmation and completion notifications", async ()
     method: "POST",
     input: {
       identity: { name: "", from: "", replyTo: "" },
-      notifications: { customerOrderConfirmation: false, customerOrderCompleted: false },
+      notifications: {
+        customerOrderConfirmation: false,
+        customerOrderCompleted: false,
+        customerOrderNote: true,
+      },
       expectedVersion: "0",
     },
   });
