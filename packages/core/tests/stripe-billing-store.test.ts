@@ -14,7 +14,7 @@ import {
   startStorefrontStripeSubscription,
 } from "../src/stripe-billing-store.ts";
 import { handleStripeSubscriptionWebhook } from "../src/stripe-subscriptions.ts";
-import { context } from "./checkout-fixture.ts";
+import { context, op, staff } from "./checkout-fixture.ts";
 
 afterEach(() => {
   setMailAdapter(null);
@@ -239,6 +239,12 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     );
   };
   const storage = await getStorage();
+  const savedReminderSettings = await op("tancommerceSaveStripeSubscriptionReminderSettings", {
+    token: staff,
+    method: "POST",
+    input: { policy: { yearly: [10] }, expectedVersion: "0" },
+  });
+  expect(savedReminderSettings.status).toBe(200);
   const record = async (kind: string, id: string) => {
     const digest = createHash("sha256")
       .update(JSON.stringify([scope.account, scope.livemode, kind, id]))
@@ -261,7 +267,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         limit: 5,
       })
     ).items,
-  ).toHaveLength(2);
+  ).toMatchObject([{ doc: { leadDays: 10, sequence: 1, status: "queued" } }]);
   expect(
     (await deliver("customer.subscription.created", "subscription", subscription.id)).status,
   ).toBe(204);
@@ -273,7 +279,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
         limit: 5,
       })
     ).items,
-  ).toHaveLength(2);
+  ).toHaveLength(1);
 
   vi.stubGlobal("fetch", fetch);
   const billing = createStorefrontStripeBilling({
