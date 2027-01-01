@@ -175,7 +175,7 @@ const productSalesReportBaseSchema = z.object({
     ])
     .optional(),
   dateBasis: z.literal("order_placement"),
-  refundAttribution: z.literal("original_order_placement"),
+  refundAttribution: z.literal("refund_event_date"),
   ordersIncluded: z.int().nonnegative(),
   ordersMissingSalesSnapshot: z.int().nonnegative(),
   ordersMissingRefundAllocation: z.int().nonnegative(),
@@ -183,8 +183,8 @@ const productSalesReportBaseSchema = z.object({
   totalsByCurrency: z.array(
     z.object({
       currency: z.string().regex(/^[A-Z]{3}$/),
-      itemsSold: z.int().nonnegative(),
-      netSales: z.int().nonnegative(),
+      itemsSold: z.int().safe(),
+      netSales: z.int().safe(),
       orders: z.int().nonnegative(),
     }),
   ),
@@ -193,8 +193,8 @@ const productSalesReportBaseSchema = z.object({
       z.object({
         date: z.iso.date(),
         currency: z.string().regex(/^[A-Z]{3}$/),
-        itemsSold: z.int().nonnegative(),
-        netSales: z.int().nonnegative(),
+        itemsSold: z.int().safe(),
+        netSales: z.int().safe(),
         orders: z.int().nonnegative(),
       }),
     )
@@ -205,8 +205,8 @@ const productSalesReportBaseSchema = z.object({
         date: z.iso.date(),
         productId: z.string().min(1),
         currency: z.string().regex(/^[A-Z]{3}$/),
-        itemsSold: z.int().nonnegative(),
-        netSales: z.int().nonnegative(),
+        itemsSold: z.int().safe(),
+        netSales: z.int().safe(),
         orders: z.int().nonnegative(),
       }),
     )
@@ -219,8 +219,8 @@ const productSalesReportBaseSchema = z.object({
         totalsByCurrency: z.array(
           z.strictObject({
             currency: z.string().regex(/^[A-Z]{3}$/),
-            itemsSold: z.int().nonnegative(),
-            netSales: z.int().nonnegative(),
+            itemsSold: z.int().safe(),
+            netSales: z.int().safe(),
             orders: z.int().nonnegative(),
           }),
         ),
@@ -236,8 +236,8 @@ const productSalesReportBaseSchema = z.object({
           z.strictObject({
             productId: z.string().min(1),
             currency: z.string().regex(/^[A-Z]{3}$/),
-            itemsSold: z.int().nonnegative(),
-            netSales: z.int().nonnegative(),
+            itemsSold: z.int().safe(),
+            netSales: z.int().safe(),
             orders: z.int().nonnegative(),
           }),
         ),
@@ -263,8 +263,8 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
         date: z.iso.date(),
         variantId: z.string().min(1),
         currency: z.string().regex(/^[A-Z]{3}$/),
-        itemsSold: z.int().nonnegative(),
-        netSales: z.int().nonnegative(),
+        itemsSold: z.int().safe(),
+        netSales: z.int().safe(),
         orders: z.int().nonnegative(),
       }),
     )
@@ -278,8 +278,8 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
           z.strictObject({
             variantId: z.string().min(1),
             currency: z.string().regex(/^[A-Z]{3}$/),
-            itemsSold: z.int().nonnegative(),
-            netSales: z.int().nonnegative(),
+            itemsSold: z.int().safe(),
+            netSales: z.int().safe(),
             orders: z.int().nonnegative(),
           }),
         ),
@@ -299,8 +299,8 @@ const productSalesVariantReportSchema = productSalesReportBaseSchema.extend({
         z.object({ categoryId: z.string().min(1), categoryName: z.string().min(1) }),
       ),
       currency: z.string().regex(/^[A-Z]{3}$/),
-      itemsSold: z.int().nonnegative(),
-      netSales: z.int().nonnegative(),
+      itemsSold: z.int().safe(),
+      netSales: z.int().safe(),
       orders: z.int().nonnegative(),
     }),
   ),
@@ -314,8 +314,8 @@ const productSalesProductRowSchema = z.object({
   stockStatus: z.enum(["in_stock", "out_of_stock", "on_backorder"]).nullable().optional(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   variationsSold: z.int().nonnegative(),
-  itemsSold: z.int().nonnegative(),
-  netSales: z.int().nonnegative(),
+  itemsSold: z.int().safe(),
+  netSales: z.int().safe(),
   orders: z.int().nonnegative(),
 });
 const productSalesProductReportSchema = productSalesReportBaseSchema.extend({
