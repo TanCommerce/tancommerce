@@ -340,9 +340,15 @@
           "packages/core/src/product-taxonomy-bulk-edit-ops.ts",
           "packages/core/tests/product-taxonomy-bulk-edit.test.ts",
           "packages/starter/src/admin-product-taxonomy-bulk-edit.tsx",
-          "packages/starter/tests/admin-product-taxonomy-bulk-edit.test.tsx"
+          "packages/starter/tests/admin-product-taxonomy-bulk-edit.test.tsx",
+          "docs/woocommerce-parity/m02-woo-11-4-2-variation-search-evidence.md",
+          "packages/core/src/variation-search-ops.ts",
+          "packages/core/tests/variation-search.test.ts",
+          "packages/starter/src/cms.renderers.tsx",
+          "packages/starter/src/product-bundle-components-input.tsx",
+          "packages/starter/tests/product-bundle-components-input.test.tsx"
         ],
-        "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped sales reports support SKU substring search for sold variations. The starter bundle editor filters already-loaded variations by SKU or ID, but general variation autocomplete remains absent. CSV batch validation has a 5,000-row cap and supported-subset limitations. A category/brand preview/apply API and focused starter selection workflow have local tests for mixed-state preservation, paging, security, and storage-mode failures. WooCommerce REST compatibility and host-scale transaction evidence remain open."
+        "status": "Product CSV path and filter-query boundaries have focused local evidence. Variant-grouped reports support SKU search on sold variations. The staff-only TanCommerce variation-search operation supports global and product-scoped lookup by SKU, parent title, or published attribute value, with a 30-result cap. The starter bundle editor uses the scoped operation. WooCommerce REST compatibility and suggestion-label/ranking equivalence remain open. CSV batch validation has a 5,000-row cap and supported-subset limitations. A category/brand preview/apply API and focused starter selection workflow have local tests for mixed-state preservation, paging, security, and storage-mode failures. Host-scale transaction evidence remains open."
       },
       "acceptance": "Test invalid variation properties and filter requests. For record-based imports, prove traversal, absolute, NUL and symlink-like paths cannot cause filesystem access or arbitrary fetches. Verify unknown properties and atomic bulk changes.",
       "sourceFiles": [

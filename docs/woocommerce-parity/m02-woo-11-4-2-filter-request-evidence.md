@@ -28,4 +28,4 @@ This evidence covers safe TanCommerce collection URL construction, the catalog's
 | Merged                 | The evidence and hostile-value test remain on the parity work branch pending a coherent PR batch.                                                                                                      |
 | Released               | No released artifact evidence is claimed.                                                                                                                                                              |
 
-Bulk taxonomy-edit request sizing remains a separate D1142-03 case. Variation search has local operation and bundle-editor evidence, with REST compatibility and paginated result equivalence still open.
+Bulk taxonomy-edit request sizing remains a separate D1142-03 case. Variation search has local operation and bundle-editor evidence. WooCommerce REST wire compatibility, exact option-label formatting, and ranking equivalence remain open.
