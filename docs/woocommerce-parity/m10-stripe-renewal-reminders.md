@@ -33,6 +33,7 @@ still upcoming, it is due immediately. A changed or manual renewal is cancelled.
 | Recurring plan grouping and one/two reminder schedules                      | `packages/core/tests/stripe-subscription-reminders.test.ts`                                            |
 | Duplicate signed Stripe subscription event does not duplicate schedule rows | `packages/core/tests/stripe-billing-store.test.ts`                                                     |
 | Duplicate scheduling, late reminder, mail retry and stable delivery key     | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
+| Payment method owned by another Stripe customer is rejected before email; corrected ownership can retry | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
 | Changed renewal period and manual collection are suppressed                 | `packages/core/tests/stripe-subscription-reminder-delivery.test.ts`                                    |
 | Existing Stripe billing and webhook behavior                                | `packages/core/tests/stripe-billing-store.test.ts`, `packages/core/tests/stripe-subscriptions.test.ts` |
 | Starter job reports explicit unconfigured state                             | `packages/starter/tests/stripe-subscription-cancellation.test.ts`                                      |
