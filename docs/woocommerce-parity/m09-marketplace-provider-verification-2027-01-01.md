@@ -47,3 +47,18 @@ artifact behavior.
 
 Package installability, source tests, and build results do not close these
 provider-backed acceptance gates.
+
+## Candidate provider recheck
+
+On 2027-01-01, the `codex/m13-stock-report-tiebreak-20270101` candidate was
+rechecked after fetching `origin/main` at `f5833671efe21527a7d16c9265c50ac561c232d7`.
+The Paystack adapter suite passed 13 files and 69 tests. The Flutterwave adapter
+suite passed 12 files and 59 tests.
+
+A fresh read-only request with the configured Paystack test key returned HTTP
+200 for the subaccount list and both detail reads. Both NGN test subaccounts
+remain active and unverified. No payment, payout, write request, or new provider
+object was created. The configured Flutterwave values still do not include the
+v4 OAuth client ID or client secret. No v4 request was made. These observations
+confirm the existing unsupported account outcomes, not provider-backed
+two-seller acceptance.
