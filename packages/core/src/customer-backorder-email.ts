@@ -11,7 +11,9 @@ import {
   productVariantCollection,
 } from "./collections/index.ts";
 import { getCheckoutStorage, readReservation, readStockReservations } from "./checkout-store.ts";
+import { applyOrderEmailTemplate } from "./customer-order-email.ts";
 import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+import { loadMailIdentity } from "./mail-identity.ts";
 
 const deliveryContext = systemContext("queue and deliver private customer backorder notices");
 const maxAttempts = 10;
@@ -39,7 +41,7 @@ const deliverySchema = z
       .refine((value) => !/[\r\n]/.test(value)),
     recipientEmail: z.email().max(254),
     items: z.array(emailItemSchema).min(1),
-    status: z.enum(["queued", "sending", "sent", "failed"]),
+    status: z.enum(["queued", "sending", "sent", "failed", "disabled"]),
     attempts: z.int().nonnegative(),
     createdAt: z.int().nonnegative(),
     nextAttemptAt: z.int().nonnegative().optional(),
@@ -289,7 +291,8 @@ async function claimDelivery(id: string, now: number) {
       (delivery.status === "queued" && (delivery.nextAttemptAt ?? 0) > now) ||
       (delivery.status === "sending" && (delivery.leaseUntil ?? 0) > now) ||
       delivery.status === "sent" ||
-      delivery.status === "failed"
+      delivery.status === "failed" ||
+      delivery.status === "disabled"
     ) {
       return null;
     }
@@ -322,7 +325,7 @@ async function claimDelivery(id: string, now: number) {
   });
 }
 
-async function finishDelivery(id: string, now: number, retry = false) {
+async function finishDelivery(id: string, now: number, outcome: "sent" | "disabled" | "retry") {
   const storage = await getCheckoutStorage();
   return storage.transaction(async (transaction) => {
     if (!transaction.lockCollection) {
@@ -345,12 +348,20 @@ async function finishDelivery(id: string, now: number, retry = false) {
     }
     const exhausted = parsed.data.attempts >= maxAttempts;
     const backoff = Math.min(60 * 60_000, 1000 * 2 ** Math.min(parsed.data.attempts, 12));
-    const status = retry ? (exhausted ? "failed" : "queued") : "sent";
+    const status =
+      outcome === "disabled"
+        ? "disabled"
+        : outcome === "retry"
+          ? exhausted
+            ? "failed"
+            : "queued"
+          : "sent";
     const updated = {
       ...parsed.data,
       status,
       ...(status === "queued" ? { nextAttemptAt: now + backoff } : null),
       ...(status === "sent" ? { sentAt: now } : null),
+      ...(status === "disabled" ? { disabledAt: now } : null),
     };
     delete (updated as Partial<typeof updated>).leaseUntil;
     if (status !== "queued") {
@@ -404,12 +415,14 @@ async function dueDeliveryIds(now: number) {
 
 /** Deliver due shopper notices with durable retries and a stable adapter key. */
 export async function processDueCustomerBackorderEmails(now = Date.now()) {
-  const result = { sent: 0, retried: 0, failed: 0, skipped: 0, unsupported: false };
-  if (getMailAdapter() === noopMailAdapter) {
+  const result = { sent: 0, retried: 0, failed: 0, skipped: 0, disabled: 0, unsupported: false };
+  const settings = await loadMailIdentity();
+  const disabled = !settings.notifications.customerBackorder;
+  const adapter = getMailAdapter();
+  if (adapter === noopMailAdapter && !disabled) {
     result.unsupported = true;
     return result;
   }
-  const adapter = getMailAdapter();
   for (const id of await dueDeliveryIds(now)) {
     const delivery = await claimDelivery(id, now);
     if (!delivery) {
@@ -418,6 +431,19 @@ export async function processDueCustomerBackorderEmails(now = Date.now()) {
     }
     const parsed = deliverySchema.safeParse(delivery);
     if (!parsed.success) {
+      result.skipped += 1;
+      continue;
+    }
+    if (disabled) {
+      if ((await finishDelivery(id, now, "disabled")) === "disabled") {
+        result.disabled += 1;
+      } else {
+        result.skipped += 1;
+      }
+      continue;
+    }
+    if (adapter === noopMailAdapter) {
+      result.unsupported = true;
       result.skipped += 1;
       continue;
     }
@@ -431,17 +457,21 @@ export async function processDueCustomerBackorderEmails(now = Date.now()) {
     try {
       await adapter.send({
         to: parsed.data.recipientEmail,
-        subject: `Backorder update for order ${parsed.data.orderNumber}`,
-        text: message,
+        ...applyOrderEmailTemplate({
+          defaultSubject: `Backorder update for order ${parsed.data.orderNumber}`,
+          orderNumber: parsed.data.orderNumber,
+          template: settings.templates.customerBackorder,
+          text: message,
+        }),
         idempotencyKey: `tancommerce-customer-backorder-${id}`,
       });
-      if ((await finishDelivery(id, now)) === "sent") {
+      if ((await finishDelivery(id, now, "sent")) === "sent") {
         result.sent += 1;
       } else {
         result.skipped += 1;
       }
     } catch {
-      const finished = await finishDelivery(id, now, true);
+      const finished = await finishDelivery(id, now, "retry");
       if (finished === "queued") {
         result.retried += 1;
       } else if (finished === "failed") {

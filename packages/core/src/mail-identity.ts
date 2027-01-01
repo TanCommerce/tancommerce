@@ -26,6 +26,7 @@ export const mailNotificationSettingsSchema = z.strictObject({
   customerOrderCompleted: z.boolean(),
   customerOrderNote: z.boolean(),
   customerOrderRefund: z.boolean(),
+  customerBackorder: z.boolean().optional(),
 });
 
 export const defaultMailNotificationSettings = {
@@ -33,6 +34,7 @@ export const defaultMailNotificationSettings = {
   customerOrderCompleted: true,
   customerOrderNote: true,
   customerOrderRefund: true,
+  customerBackorder: true,
 } as const;
 
 const hasUnsafeControlCharacters = (value: string) => {
@@ -71,6 +73,7 @@ export const mailTemplateSettingsSchema = z.strictObject({
   customerOrderCompleted: mailMessageTemplateSchema,
   customerOrderNote: mailMessageTemplateSchema,
   customerOrderRefund: mailMessageTemplateSchema,
+  customerBackorder: mailMessageTemplateSchema.optional(),
 });
 
 const emptyMailMessageTemplate = { subject: "", additionalContent: "" } as const;
@@ -80,6 +83,7 @@ export const defaultMailTemplateSettings = {
   customerOrderCompleted: emptyMailMessageTemplate,
   customerOrderNote: emptyMailMessageTemplate,
   customerOrderRefund: emptyMailMessageTemplate,
+  customerBackorder: emptyMailMessageTemplate,
 } as const;
 
 const storedMailSettingsSchema = mailIdentitySchema.extend({
@@ -119,8 +123,8 @@ export function readMailIdentity(record: Pick<IndexedDocumentRecord, "doc" | "de
       from: settings.data.from,
       replyTo: settings.data.replyTo,
     },
-    notifications: settings.data.notifications ?? defaultMailNotificationSettings,
-    templates: settings.data.templates ?? defaultMailTemplateSettings,
+    notifications: { ...defaultMailNotificationSettings, ...settings.data.notifications },
+    templates: { ...defaultMailTemplateSettings, ...settings.data.templates },
     version: String(revision.data),
   };
 }

@@ -10,12 +10,14 @@ const notifications = {
   customerOrderCompleted: true,
   customerOrderNote: true,
   customerOrderRefund: true,
+  customerBackorder: true,
 };
 const templates = {
   customerOrderConfirmation: { subject: "", additionalContent: "" },
   customerOrderCompleted: { subject: "", additionalContent: "" },
   customerOrderNote: { subject: "", additionalContent: "" },
   customerOrderRefund: { subject: "", additionalContent: "" },
+  customerBackorder: { subject: "", additionalContent: "" },
 };
 const save = (token: string, value: object, expectedVersion = "0") =>
   op("tancommerceSaveMailIdentitySettings", {
@@ -67,6 +69,41 @@ it("restricts sender settings to staff and rejects unsafe, stale and private rea
   ).toThrow();
 });
 
+it("defaults customer-backorder email settings when reading the previous four-event shape", () => {
+  const legacyTemplates = {
+    customerOrderConfirmation: { subject: "", additionalContent: "" },
+    customerOrderCompleted: { subject: "", additionalContent: "" },
+    customerOrderNote: { subject: "", additionalContent: "" },
+    customerOrderRefund: { subject: "", additionalContent: "" },
+  };
+  expect(
+    readMailIdentity({
+      doc: {
+        key: "mail_identity",
+        published: false,
+        valueJson: JSON.stringify({
+          ...identity,
+          notifications: {
+            customerOrderConfirmation: true,
+            customerOrderCompleted: false,
+            customerOrderNote: true,
+            customerOrderRefund: true,
+          },
+          templates: legacyTemplates,
+        }),
+        _revision: 2,
+      },
+      deletedAt: null,
+    }),
+  ).toMatchObject({
+    notifications: { customerOrderCompleted: false, customerBackorder: true },
+    templates: {
+      customerBackorder: { subject: "", additionalContent: "" },
+    },
+    version: "2",
+  });
+});
+
 it("applies the current identity to host delivery without changing explicit message fields", async () => {
   const send = vi.fn(async () => ({ id: "message-1" }));
   const adapter = withStoreMailIdentity({ send });
@@ -106,6 +143,7 @@ it("preserves notification choices when an older client updates sender identity"
     customerOrderCompleted: false,
     customerOrderNote: false,
     customerOrderRefund: false,
+    customerBackorder: false,
   };
   const customizedTemplates = {
     ...templates,

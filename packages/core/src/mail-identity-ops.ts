@@ -82,8 +82,8 @@ export function mailIdentityOps() {
           if (current.version !== input.expectedVersion) {
             throw new CmsError("Mail identity changed. Reload and try again.", "CONFLICT");
           }
-          const notifications = input.notifications ?? current.notifications;
-          const templates = input.templates ?? current.templates;
+          const notifications = { ...current.notifications, ...input.notifications };
+          const templates = { ...current.templates, ...input.templates };
           await putTransactionalDocument({
             tx,
             collection: "store_settings",

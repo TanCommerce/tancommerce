@@ -3849,7 +3849,7 @@ export const customerBackorderDeliveryCollection = defineCollection({
       name: "status",
       label: "Delivery State",
       type: "select",
-      options: ["queued", "sending", "sent", "failed"],
+      options: ["queued", "sending", "sent", "failed", "disabled"],
       required: true,
       index: true,
       access: privateReviewRequestFieldAccess,
@@ -3883,6 +3883,12 @@ export const customerBackorderDeliveryCollection = defineCollection({
     {
       name: "sentAt",
       label: "Sent At",
+      type: "number",
+      access: privateReviewRequestFieldAccess,
+    },
+    {
+      name: "disabledAt",
+      label: "Disabled At",
       type: "number",
       access: privateReviewRequestFieldAccess,
     },

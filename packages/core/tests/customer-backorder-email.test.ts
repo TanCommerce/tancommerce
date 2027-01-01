@@ -21,6 +21,7 @@ import {
   confirmShopper,
   op,
   owner,
+  staff,
   setAdjustments,
   setItem,
   writeVariant,
@@ -73,12 +74,31 @@ it("queues one private shopper notice for a persisted notify backorder and sends
   const sent: Array<MailMessage> = [];
   setMailAdapter({
     send: async (message) => {
-      if (message.subject.startsWith("Backorder update for order ")) {
+      if (message.subject.startsWith("Backorder")) {
         sent.push(message);
       }
       return { id: `mail-${sent.length}` };
     },
   });
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      templates: {
+        customerOrderConfirmation: { subject: "", additionalContent: "" },
+        customerOrderCompleted: { subject: "", additionalContent: "" },
+        customerOrderNote: { subject: "", additionalContent: "" },
+        customerOrderRefund: { subject: "", additionalContent: "" },
+        customerBackorder: {
+          subject: "Backorder for {order_number}",
+          additionalContent: "No dispatch date is available yet.",
+        },
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
   const orderId = await createZeroTotalOrder({
     backorders: "notify",
     inventory: 0,
@@ -118,16 +138,59 @@ it("queues one private shopper notice for a persisted notify backorder and sends
   expect(sent).toHaveLength(1);
   expect(sent[0]).toMatchObject({
     to: "shopper@example.test",
-    subject: `Backorder update for order ${orderId}`,
-    text: expect.stringContaining("1 × Mug"),
+    subject: `Backorder for ${orderId}`,
+    text: expect.stringContaining("No dispatch date is available yet."),
     idempotencyKey: expect.stringMatching(/^tancommerce-customer-backorder-/),
   });
+  expect(sent[0]?.text).toContain("1 × Mug");
   expect((await deliveryRecords()).items[0]?.doc.status).toBe("sent");
   expect(await processDueCustomerBackorderEmails(Date.now() + 60_001)).toMatchObject({ sent: 0 });
   expect(sent).toHaveLength(1);
   expect((await storage.getDocument(orderCollection.name, orderId))?.doc.paymentStatus).toBe(
     "no_payment_required",
   );
+});
+
+it("marks a queued backorder notice disabled without sending it", async () => {
+  const sent: Array<MailMessage> = [];
+  setMailAdapter({
+    async send(message) {
+      if (message.subject.startsWith("Backorder")) {
+        sent.push(message);
+      }
+      return {};
+    },
+  });
+  await createZeroTotalOrder({ backorders: "notify", inventory: 0, email: "buyer@example.test" });
+  await runEventDispatch();
+  const settings = await op("tancommerceSaveMailIdentitySettings", {
+    token: staff,
+    method: "POST",
+    input: {
+      identity: { name: "", from: "", replyTo: "" },
+      notifications: {
+        customerOrderConfirmation: true,
+        customerOrderCompleted: true,
+        customerOrderNote: true,
+        customerOrderRefund: true,
+        customerBackorder: false,
+      },
+      expectedVersion: "0",
+    },
+  });
+  expect(settings.status, await settings.clone().text()).toBe(200);
+  setMailAdapter(null);
+  expect(await processDueCustomerBackorderEmails(Date.now() + 1)).toMatchObject({ disabled: 1 });
+  expect(sent).toEqual([]);
+  expect((await deliveryRecords()).items[0]?.doc).toMatchObject({ status: "disabled" });
+  setMailAdapter({
+    async send(message) {
+      sent.push(message);
+      return {};
+    },
+  });
+  expect(await processDueCustomerBackorderEmails(Date.now() + 60_001)).toMatchObject({ sent: 0 });
+  expect(sent).toEqual([]);
 });
 
 it("uses the email bound to a verified hosted-provider checkout", async () => {
