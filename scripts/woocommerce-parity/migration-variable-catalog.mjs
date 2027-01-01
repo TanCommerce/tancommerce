@@ -11,6 +11,7 @@ import { variableShippingClass } from "./migration-variable-shipping.mjs";
 import { productMediaCells, productMediaMappings } from "./migration-product-media.mjs";
 import { variableTaxonomyBindings } from "./migration-variable-taxonomy.mjs";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0;
 const targetId = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,199}$/.test(value);
@@ -371,7 +372,7 @@ function planVariation(
 /** Map a bounded Woo variable catalog into the native staff import contract. */
 export function planWooVariableCatalog(source, mappings, options) {
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     !Array.isArray(source.products) ||
     !Array.isArray(source.variations) ||
     !Array.isArray(mappings) ||
@@ -657,7 +658,7 @@ export function planWooVariableCatalog(source, mappings, options) {
     diagnostics.push({ sourceId: null, reason: "orphan_or_duplicate_mapping" });
   }
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     request:

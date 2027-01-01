@@ -152,6 +152,15 @@ async function fixture() {
   };
 }
 
+void test("plans the reviewed 11.4.2 variable CSV subset and preserves its source version", async () => {
+  const f = await fixture();
+  f.options.woocommerceVersion = "11.4.2";
+  const plan = planWooVariableCsv(f);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.ok(plan.request);
+});
+
 void test("maps Woo CSV parent SKU, ID links, MPN and wildcard variations", async () => {
   const input = await fixture();
   const plan = planWooVariableCsv(input);

@@ -27,6 +27,15 @@ void test("maps exact and wildcard variations to native attribute identities and
   assert.equal(product.variants[1].inventory, 0);
 });
 
+void test("reports the reviewed 11.4.2 source version for variable catalogs", async () => {
+  const { source, mappings, options } = await fixture();
+  source.woocommerceVersion = "11.4.2";
+  const plan = planWooVariableCatalog(source, mappings, options);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.ok(plan.request);
+});
+
 void test("blocks incomplete mappings, unsupported fields and malformed source relationships", async () => {
   for (const change of [
     (f) => f.mappings[0].attributes[0].terms.pop(),
