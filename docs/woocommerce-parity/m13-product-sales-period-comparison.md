@@ -41,7 +41,7 @@ The authorized `tancommerceGetProductSalesReport` operation remains the data sou
 
 - This increment adds whole-store product summary comparisons only. It does not add a comparison chart, comparative time series, or product-row by product-row historical comparison.
 - TanCommerce product reports do not expose daily totals for the comparison period, so the WooCommerce comparative chart is not implemented here.
-- Recorded product item refunds follow the refund event date in each compared period, as specified in the [M13 refund-date increment](./m13-product-sales-refund-date.md). Refunds without a usable timestamp, marketplace allocations, and WooCommerce's remaining date-type semantics remain gaps. This increment is not merged or host-verified yet.
+- Recorded product item refunds follow the refund event date in each compared period, as specified in the [M13 refund-date increment](./m13-product-sales-refund-date.md) and merged in PR #779. Refunds without a usable timestamp, marketplace allocations, and WooCommerce's remaining date-type semantics remain gaps. Representative host verification and release remain outstanding.
 - Comparison uses saved order snapshots. Missing product pricing snapshots and unsafe refund allocations are reported as incomplete rather than reconstructed from current product or tax settings.
 - The operation scans authorized orders synchronously. No performance target or production-readiness claim is made for large report ranges.
 - This increment does not close REP-02, M13, the M08 core-parity gate, or WooCommerce core parity.

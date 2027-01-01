@@ -65,7 +65,8 @@ operation and chart belong to TanCommerce; this increment does not require an up
   variation evidence document.
 - Product chart periods use TanCommerce's existing order-placement dates and refund attribution to
   the original order placement. WooCommerce Analytics has configurable date basis and records
-  refunds on their return date; those semantics remain a core-parity gap.
+  refunds on their return date. Recorded product item refunds now use that event-date attribution
+  through the shared report builder, as specified and merged in the [M13 refund-date increment](./m13-product-sales-refund-date.md).
 - Charting is capped at 366 buckets and reports an explicit message for larger daily ranges. This
   UI bound is not a performance target or a production-readiness claim.
 - The report scans authorized saved orders synchronously. No performance target or large-store
