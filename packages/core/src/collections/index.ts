@@ -4440,6 +4440,46 @@ export const stripeBillingRecordCollection = defineCollection({
   ],
 });
 
+/** Private durable delivery state for Stripe subscription renewal reminders. */
+export const subscriptionRenewalReminderCollection = defineCollection({
+  name: "subscription_renewal_reminder",
+  label: "Subscription Renewal Reminders",
+  titleField: "reminderKey",
+  system: true,
+  access: { read: [], write: [], create: [], update: [], publish: [], delete: [] },
+  hooks: {
+    preValidate({ doc }) {
+      if (doc.published || doc.publishAt) {
+        throw new Error("Subscription reminders must remain unpublished.");
+      }
+    },
+  },
+  fields: [
+    { name: "reminderKey", label: "Reminder Key", type: "text", required: true, index: true },
+    { name: "accountKey", label: "Stripe Account Key", type: "text", required: true, index: true },
+    { name: "stripeSubscriptionId", label: "Stripe Subscription ID", type: "text", required: true },
+    { name: "stripeCustomerId", label: "Stripe Customer ID", type: "text", required: true },
+    { name: "signupId", label: "Subscription Signup ID", type: "text", required: true },
+    { name: "email", label: "Private Shopper Email", type: "email", required: true },
+    { name: "renewalAt", label: "Renewal Time", type: "number", required: true, index: true },
+    { name: "dueAt", label: "Scheduled Time", type: "number", required: true, index: true },
+    { name: "leadDays", label: "Reminder Lead Days", type: "number", required: true },
+    { name: "sequence", label: "Reminder Sequence", type: "number", required: true },
+    {
+      name: "idempotencyKey",
+      label: "Delivery Idempotency Key",
+      type: "text",
+      required: true,
+      unique: true,
+    },
+    { name: "status", label: "Delivery State", type: "text", required: true, index: true },
+    { name: "attempts", label: "Delivery Attempts", type: "number", required: true },
+    { name: "nextAttemptAt", label: "Next Attempt", type: "number", index: true },
+    { name: "leaseUntil", label: "Delivery Lease", type: "number" },
+    { name: "sentAt", label: "Sent Time", type: "number" },
+  ],
+});
+
 export const subscriptionCollection = defineCollection({
   name: "subscription",
   label: "Subscriptions",

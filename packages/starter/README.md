@@ -497,6 +497,17 @@ onboarding. The event handler checks the current payout and seller mapping befor
 Configure a mail adapter and forward its `idempotencyKey` if your provider supports
 idempotent delivery.
 
+For Stripe subscription renewal reminders, pass `subscriptionReminders` through
+`stripeBilling` with per-plan lead days, a store contact email, and a callback
+that returns the host's authenticated subscription-management page. Yearly and
+multi-month plans may have two lead times; monthly or shorter plans accept one.
+The host must invoke `processStripeBillingReminderJob()` from its own protected
+scheduled task. Do not expose that job as a public route. The worker verifies
+the current Stripe subscription, renewal date, upcoming invoice, and saved
+payment method before sending through the injected mail adapter. Merchant-editable
+CMS settings, trial-ending and price-increase notices, and UK cooling-off notices
+are not included in this runtime slice.
+
 ### Guest order recovery
 
 To enable delivery from `/checkout/recovery` and customer order notes, pass your mail adapter from

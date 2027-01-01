@@ -3,6 +3,12 @@ import {
   readStripeInvoiceRefundTotal,
 } from "./stripe-subscription-refunds.ts";
 import { stripeSubscriptionCursor } from "./stripe-subscription-cursor.ts";
+import {
+  parseStripeSubscriptionReminderPolicy,
+  processDueStripeSubscriptionReminders,
+  syncStripeSubscriptionReminderSchedule,
+} from "./stripe-subscription-reminders.ts";
+import type { StripeSubscriptionReminderPolicy } from "./stripe-subscription-reminders.ts";
 import { createHash } from "node:crypto";
 import { commitDocument, systemContext } from "@tanstack/cms-core/server";
 import Stripe from "stripe";
@@ -378,6 +384,7 @@ export function createStripeBillingReconciler(
   stripe: Pick<Stripe, "subscriptions" | "invoices">,
   scope: Scope,
   refundTotal?: (invoice: Stripe.Invoice) => Promise<number | undefined>,
+  reminderPolicy?: StripeSubscriptionReminderPolicy,
 ) {
   return async (
     notice: Stripe.Subscription,
@@ -436,6 +443,28 @@ export function createStripeBillingReconciler(
       );
     }
     await save(id, state, saved ? z.int().positive().parse(saved.doc._revision) : 0);
+    if (reminderPolicy) {
+      const plan = current.items.data[0];
+      await syncStripeSubscriptionReminderSchedule({
+        scope,
+        subscriptionId: current.id,
+        customerId: signup.data.customerId,
+        signupId: requestId.data,
+        email: signup.data.email,
+        recurring: {
+          interval: plan?.price.recurring?.interval,
+          intervalCount: plan?.price.recurring?.interval_count,
+        },
+        renewalAt: plan?.current_period_end,
+        policy: reminderPolicy,
+        enabled:
+          current.collection_method === "charge_automatically" &&
+          ["active", "trialing"].includes(current.status) &&
+          !current.cancel_at &&
+          !current.cancel_at_period_end &&
+          !current.pause_collection,
+      });
+    }
     if (invoice && invoiceId) {
       const latest = await stripe.invoices.retrieve(invoice.id);
       const linked = latest.parent?.subscription_details?.subscription;
@@ -516,6 +545,12 @@ export function createStorefrontStripeBilling(options: {
   planChangeQuantityLimit?: number;
   allowPlanIntervalChanges?: boolean;
   allowPlanPaymentRecovery?: boolean;
+  subscriptionReminders?: {
+    policy: StripeSubscriptionReminderPolicy;
+    contactEmail: string;
+    manageSubscriptionUrl: (signupId: string) => string | Promise<string>;
+    formatDate?: (timestamp: number) => string;
+  };
 }) {
   const apiKey = z
     .string()
@@ -523,6 +558,13 @@ export function createStorefrontStripeBilling(options: {
     .parse(options.secretKey);
   const priceId = signupSchema.shape.priceId.parse(options.priceId);
   const trialDays = stripeTrialDays.parse(options.trialDays);
+  const subscriptionReminders = options.subscriptionReminders
+    ? {
+        ...options.subscriptionReminders,
+        policy: parseStripeSubscriptionReminderPolicy(options.subscriptionReminders.policy),
+        contactEmail: z.email().max(254).parse(options.subscriptionReminders.contactEmail),
+      }
+    : undefined;
   const changePlans = z
     .array(
       z.object({
@@ -1420,6 +1462,19 @@ export function createStorefrontStripeBilling(options: {
       );
       return { ...report, livemode: account.livemode };
     },
+    async processDueRenewalReminders(input: { now?: number; limit?: number } = {}) {
+      if (!subscriptionReminders) {
+        return { sent: 0, retried: 0, skipped: 0, unavailable: "not_configured" as const };
+      }
+      return processDueStripeSubscriptionReminders({
+        stripe,
+        scope: await scope(),
+        contactEmail: subscriptionReminders.contactEmail,
+        manageSubscriptionUrl: subscriptionReminders.manageSubscriptionUrl,
+        formatDate: subscriptionReminders.formatDate,
+        ...input,
+      });
+    },
     webhook(request: Request) {
       return handleStripeSubscriptionWebhook(request, {
         stripe,
@@ -1427,8 +1482,11 @@ export function createStorefrontStripeBilling(options: {
         livemode,
         findRefundInvoice: (refundId) => findStripeRefundInvoice(stripe, refundId, livemode),
         async reconcile(subscription, invoice, refreshRefunds) {
-          return createStripeBillingReconciler(stripe, await scope(), (latest) =>
-            readStripeInvoiceRefundTotal(stripe, latest),
+          return createStripeBillingReconciler(
+            stripe,
+            await scope(),
+            (latest) => readStripeInvoiceRefundTotal(stripe, latest),
+            subscriptionReminders?.policy,
           )(subscription, invoice, refreshRefunds);
         },
       });

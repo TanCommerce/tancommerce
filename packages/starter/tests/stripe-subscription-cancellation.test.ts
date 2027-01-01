@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { configureShopperIdentity } from "../src/shopper-session.ts";
 import {
   configureStripeBilling,
+  processStripeBillingReminderJob,
   subscriptionPage,
   submitSubscription,
 } from "../src/stripe-billing.server.ts";
@@ -13,6 +14,16 @@ afterEach(() => {
   configureStripeBilling();
   configureShopperIdentity();
   vi.unstubAllEnvs();
+});
+
+it("reports that the host reminder job is unconfigured without creating Stripe work", async () => {
+  configureStripeBilling();
+  await expect(processStripeBillingReminderJob()).resolves.toEqual({
+    sent: 0,
+    retried: 0,
+    skipped: 0,
+    unavailable: "not_configured",
+  });
 });
 
 it("rejects untrusted cancellation forms before contacting Stripe", async () => {

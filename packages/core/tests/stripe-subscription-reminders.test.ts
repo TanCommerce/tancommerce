@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import {
+  parseStripeSubscriptionReminderPolicy,
   stripeSubscriptionReminderGroup,
   stripeSubscriptionReminderSchedule,
 } from "../src/stripe-subscription-reminders.ts";
@@ -59,4 +60,17 @@ it("rejects a second reminder for monthly-or-shorter plans and invalid policies"
       reminderDays: [14],
     }),
   ).toBeNull();
+});
+
+it("normalizes host reminder settings and rejects duplicate or reversed windows", () => {
+  expect(
+    parseStripeSubscriptionReminderPolicy({
+      yearly: [30, 7],
+      multi_month: 14,
+      monthly_or_shorter: [3],
+    }),
+  ).toEqual({ yearly: [30, 7], multi_month: [14], monthly_or_shorter: [3] });
+  expect(() => parseStripeSubscriptionReminderPolicy({ monthly_or_shorter: [14, 3] })).toThrow();
+  expect(() => parseStripeSubscriptionReminderPolicy({ yearly: [7, 7] })).toThrow();
+  expect(() => parseStripeSubscriptionReminderPolicy({ yearly: [3, 14] })).toThrow();
 });

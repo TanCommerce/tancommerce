@@ -1,0 +1,195 @@
+import Stripe from "stripe";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import "./checkout-fixture.ts";
+import { getCheckoutStorage } from "../src/checkout-store.ts";
+import { setMailAdapter } from "../src/mail.ts";
+import { subscriptionRenewalReminderCollection } from "../src/collections/index.ts";
+import {
+  processDueStripeSubscriptionReminders,
+  syncStripeSubscriptionReminderSchedule,
+} from "../src/stripe-subscription-reminders.ts";
+
+afterEach(() => setMailAdapter(null));
+
+it("sends one provider-verified reminder after a duplicate schedule and worker retry", async () => {
+  const now = 1_800_000_000_000;
+  const renewalSeconds = now / 1000 + 7 * 86_400;
+  const scope = { account: "acct_reminder_fixture", livemode: false };
+  const subscription = {
+    id: "sub_reminderfixture",
+    livemode: false,
+    metadata: { tancommerceSignup: "0ef9274b-55d8-4c3b-809e-13faf7417041" },
+    customer: "cus_reminderfixture",
+    collection_method: "charge_automatically",
+    status: "active",
+    default_payment_method: "pm_reminderfixture",
+    items: {
+      has_more: false,
+      data: [{ current_period_end: renewalSeconds }],
+    },
+  };
+  const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
+    const path = new URL(String(request)).pathname;
+    if (path === `/v1/subscriptions/${subscription.id}`) {
+      return Response.json(subscription);
+    }
+    if (path === "/v1/invoices/create_preview") {
+      return Response.json({
+        livemode: false,
+        customer: subscription.customer,
+        parent: { subscription_details: { subscription: subscription.id } },
+        amount_due: 1250,
+        currency: "usd",
+      });
+    }
+    if (path === "/v1/payment_methods/pm_reminderfixture") {
+      return Response.json({
+        id: "pm_reminderfixture",
+        customer: subscription.customer,
+        livemode: false,
+        type: "card",
+        card: { brand: "visa", last4: "4242" },
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  });
+  const stripe = new Stripe("sk_test_reminderfixture", {
+    httpClient: Stripe.createFetchHttpClient(fetch),
+  });
+  const send = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("mail provider unavailable"))
+    .mockResolvedValue({});
+  setMailAdapter({ send });
+
+  const schedule = {
+    scope,
+    subscriptionId: subscription.id,
+    customerId: subscription.customer,
+    signupId: subscription.metadata.tancommerceSignup,
+    email: "shopper@example.test",
+    recurring: { interval: "year", intervalCount: 1 },
+    renewalAt: renewalSeconds,
+    policy: { yearly: [30] },
+  };
+  await syncStripeSubscriptionReminderSchedule(schedule);
+  await syncStripeSubscriptionReminderSchedule(schedule);
+  const scheduled = await (
+    await getCheckoutStorage()
+  ).queryDocuments({
+    collections: [subscriptionRenewalReminderCollection.name],
+    where: [{ field: "stripeSubscriptionId", value: subscription.id, scalar: true }],
+    limit: 5,
+  });
+  expect(scheduled.items.map(({ doc }) => doc)).toMatchObject([
+    { status: "queued", dueAt: now - 23 * 86_400_000, renewalAt: renewalSeconds * 1000 },
+  ]);
+  const deliver = (at: number) =>
+    processDueStripeSubscriptionReminders({
+      stripe,
+      scope,
+      contactEmail: "support@example.test",
+      manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
+      now: at,
+    });
+
+  await expect(deliver(now)).resolves.toMatchObject({ sent: 0, retried: 1 });
+  await expect(deliver(now + 60_000)).resolves.toMatchObject({ sent: 1, retried: 0 });
+  await expect(deliver(now + 120_000)).resolves.toMatchObject({ sent: 0 });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[0]?.[0]).toMatchObject({
+    to: "shopper@example.test",
+    subject: "Upcoming subscription payment",
+    idempotencyKey: expect.stringMatching(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
+  });
+  expect(send.mock.calls[0]?.[0].text).toContain("$12.50");
+  expect(send.mock.calls[0]?.[0].text).toContain("visa ending in 4242");
+  expect(send.mock.calls[0]?.[0].text).toContain("support@example.test");
+  expect(send.mock.calls[0]?.[0].idempotencyKey).toBe(send.mock.calls[1]?.[0].idempotencyKey);
+
+  const storage = await getCheckoutStorage();
+  const reminders = await storage.queryDocuments({
+    collections: [subscriptionRenewalReminderCollection.name],
+    where: [{ field: "stripeSubscriptionId", value: subscription.id, scalar: true }],
+    limit: 5,
+  });
+  expect(reminders.items).toHaveLength(1);
+  expect(reminders.items[0]?.doc).toMatchObject({ published: false, status: "sent", attempts: 2 });
+});
+
+it("cancels due work when Stripe reports a changed period or manual collection", async () => {
+  const now = 1_800_000_000_000;
+  const renewalSeconds = now / 1000 + 7 * 86_400;
+  const scope = { account: "acct_reminder_recheck", livemode: false };
+  const fixtures: Record<
+    string,
+    { signupId: string; customer: string; collectionMethod: string; currentPeriodEnd: number }
+  > = {
+    sub_staleperiod: {
+      signupId: "0ef9274b-55d8-4c3b-809e-13faf7417041",
+      customer: "cus_staleperiod",
+      collectionMethod: "charge_automatically",
+      currentPeriodEnd: renewalSeconds + 1,
+    },
+    sub_manualrenewal: {
+      signupId: "0ef9274b-55d8-4c3b-809e-13faf7417042",
+      customer: "cus_manualrenewal",
+      collectionMethod: "send_invoice",
+      currentPeriodEnd: renewalSeconds,
+    },
+  };
+  const fetch = vi.fn<typeof globalThis.fetch>(async (request) => {
+    const path = new URL(String(request)).pathname;
+    const subscriptionId = path.split("/").at(-1) ?? "";
+    const fixture = fixtures[subscriptionId];
+    if (path.startsWith("/v1/subscriptions/")) {
+      if (!fixture) {
+        return new Response("Not found", { status: 404 });
+      }
+      return Response.json({
+        id: subscriptionId,
+        livemode: false,
+        metadata: { tancommerceSignup: fixture.signupId },
+        customer: fixture.customer,
+        collection_method: fixture.collectionMethod,
+        status: "active",
+        items: {
+          has_more: false,
+          data: [
+            {
+              current_period_end: fixture.currentPeriodEnd,
+            },
+          ],
+        },
+      });
+    }
+    return new Response("Unexpected request", { status: 404 });
+  });
+  const stripe = new Stripe("sk_test_reminderfixture", {
+    httpClient: Stripe.createFetchHttpClient(fetch),
+  });
+  const send = vi.fn(async () => ({}));
+  setMailAdapter({ send });
+  for (const [subscriptionId, fixture] of Object.entries(fixtures)) {
+    await syncStripeSubscriptionReminderSchedule({
+      scope,
+      subscriptionId,
+      customerId: fixture.customer,
+      signupId: fixture.signupId,
+      email: "shopper@example.test",
+      recurring: { interval: "year", intervalCount: 1 },
+      renewalAt: renewalSeconds,
+      policy: { yearly: [7] },
+    });
+  }
+  await expect(
+    processDueStripeSubscriptionReminders({
+      stripe,
+      scope,
+      contactEmail: "support@example.test",
+      manageSubscriptionUrl: () => "https://store.example.test/account/subscription",
+      now,
+    }),
+  ).resolves.toMatchObject({ sent: 0, skipped: 2 });
+  expect(send).not.toHaveBeenCalled();
+});

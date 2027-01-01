@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
+import { CmsError } from "@tanstack/cms-core";
+import { commitDocument, systemContext } from "@tanstack/cms-core/server";
+import type Stripe from "stripe";
 import { z } from "zod";
+import { getCheckoutStorage } from "./checkout-store.ts";
+import { subscriptionRenewalReminderCollection } from "./collections/index.ts";
+import { formatMoney } from "./money.ts";
+import { getMailAdapter, noopMailAdapter } from "./mail.ts";
+
+const collection = subscriptionRenewalReminderCollection.name;
+const context = systemContext("manage private Stripe subscription renewal reminders");
 
 const recurringInterval = z.enum(["day", "week", "month", "year"]);
 const intervalCount = z.number().int().positive();
@@ -15,6 +25,109 @@ export type StripeSubscriptionReminder = {
   renewalAt: number;
   sequence: 1 | 2;
 };
+
+export type StripeSubscriptionReminderPolicy = Partial<
+  Record<StripeSubscriptionReminderGroup, number | Array<number>>
+>;
+
+export function parseStripeSubscriptionReminderPolicy(
+  input: unknown,
+): StripeSubscriptionReminderPolicy {
+  const raw = z
+    .object({
+      yearly: z.union([leadDays, z.array(leadDays).min(1).max(2)]).optional(),
+      multi_month: z.union([leadDays, z.array(leadDays).min(1).max(2)]).optional(),
+      monthly_or_shorter: z.union([leadDays, z.array(leadDays).min(1).max(1)]).optional(),
+    })
+    .strict()
+    .parse(input);
+  const policy: StripeSubscriptionReminderPolicy = {};
+  for (const group of ["yearly", "multi_month", "monthly_or_shorter"] as const) {
+    const value = raw[group];
+    if (value === undefined) {
+      continue;
+    }
+    const days = Array.isArray(value) ? value : [value];
+    const [firstDay, secondDay] = days;
+    if (
+      new Set(days).size !== days.length ||
+      (days.length === 2 &&
+        firstDay !== undefined &&
+        secondDay !== undefined &&
+        firstDay <= secondDay)
+    ) {
+      throw new Error(`Invalid ${group} subscription reminder order.`);
+    }
+    policy[group] = days;
+  }
+  return policy;
+}
+
+const reminderDocument = z.object({
+  published: z.literal(false).optional(),
+  reminderKey: z.string().min(1),
+  accountKey: z.string().regex(/^[a-f0-9]{64}$/),
+  stripeSubscriptionId: z.string().regex(/^sub_[A-Za-z0-9]{1,128}$/),
+  stripeCustomerId: z.string().regex(/^cus_[A-Za-z0-9]{1,128}$/),
+  signupId: z.uuid(),
+  email: z.email().max(254),
+  renewalAt: z.number().int().positive(),
+  dueAt: z.number().int(),
+  leadDays: z.number().int().positive().max(365),
+  sequence: z.union([z.literal(1), z.literal(2)]),
+  idempotencyKey: z.string().regex(/^tancommerce-subscription-reminder-[a-f0-9]{64}$/),
+  status: z.enum(["queued", "sending", "sent", "cancelled", "skipped"]),
+  attempts: z.number().int().nonnegative(),
+  nextAttemptAt: z.number().int().nonnegative().optional(),
+  leaseUntil: z.number().int().nonnegative().optional(),
+  sentAt: z.number().int().nonnegative().optional(),
+});
+type ReminderDocument = z.infer<typeof reminderDocument>;
+
+type StoredReminder = { id: string; deletedAt?: unknown; doc: unknown };
+type ReminderTransaction = Parameters<
+  Parameters<Awaited<ReturnType<typeof getCheckoutStorage>>["transaction"]>[0]
+>[0];
+
+function accountKey(scope: { account: string; livemode: boolean }) {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(["stripe-subscription-reminder-account-v1", scope.account, scope.livemode]),
+    )
+    .digest("hex");
+}
+
+function reminderRecordId(reminder: StripeSubscriptionReminder) {
+  return reminder.idempotencyKey.slice("tancommerce-subscription-reminder-".length);
+}
+
+function revisionOf(row: StoredReminder | null) {
+  const parsed = z
+    .object({ _revision: z.number().int().nonnegative().optional() })
+    .passthrough()
+    .safeParse(row?.doc);
+  return parsed.success ? (parsed.data._revision ?? 0) : 0;
+}
+
+async function writeReminder(
+  transaction: ReminderTransaction,
+  id: string,
+  row: StoredReminder | null,
+  value: ReminderDocument,
+) {
+  const normalized = { ...value };
+  for (const key of ["nextAttemptAt", "leaseUntil", "sentAt"] as const) {
+    if (normalized[key] === undefined) {
+      delete normalized[key];
+    }
+  }
+  await commitDocument(collection, id, normalized, {
+    actor: "tancommerce-subscription-reminder",
+    ctx: context,
+    expectedRevision: revisionOf(row),
+    expectedPendingVersion: 0,
+  });
+}
 
 /** Group a Stripe recurring Price using the 9.6.0 reminder plan categories. */
 export function stripeSubscriptionReminderGroup(input: {
@@ -92,4 +205,334 @@ export function stripeSubscriptionReminderSchedule(input: {
       } satisfies StripeSubscriptionReminder;
     })
     .sort((left, right) => left.sequence - right.sequence);
+}
+
+/** Reconcile the durable schedule for the current provider-confirmed renewal. */
+export async function syncStripeSubscriptionReminderSchedule(input: {
+  scope: { account: string; livemode: boolean };
+  subscriptionId: string;
+  customerId: string;
+  signupId: string;
+  email: string;
+  recurring: { interval: unknown; intervalCount: unknown };
+  renewalAt: unknown;
+  policy: StripeSubscriptionReminderPolicy;
+  enabled?: boolean;
+}) {
+  const group = stripeSubscriptionReminderGroup(input.recurring);
+  const email = z.email().max(254).safeParse(input.email);
+  const key = accountKey(input.scope);
+  const schedule =
+    input.enabled !== false && group && email.success
+      ? stripeSubscriptionReminderSchedule({
+          subscriptionId: input.subscriptionId,
+          recurring: input.recurring,
+          renewalAt: input.renewalAt,
+          reminderDays:
+            input.policy[group] === undefined
+              ? []
+              : Array.isArray(input.policy[group])
+                ? input.policy[group]
+                : [input.policy[group]],
+        })
+      : null;
+  const storage = await getCheckoutStorage();
+  const validEmail = email.success ? email.data : null;
+  return storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError(
+        "Subscription reminder scheduling requires collection locks.",
+        "NOT_CONFIGURED",
+      );
+    }
+    await transaction.lockCollection(collection);
+    const active = await transaction.queryDocuments({
+      collections: [collection],
+      where: [
+        { field: "accountKey", value: key, scalar: true },
+        { field: "stripeSubscriptionId", value: input.subscriptionId, scalar: true },
+        { field: "status", op: "in", value: ["queued", "sending"], scalar: true },
+      ],
+      limit: 200,
+    });
+    const desired = new Map(
+      (schedule ?? []).map((reminder) => [reminderRecordId(reminder), reminder]),
+    );
+    for (const existing of active.items as Array<StoredReminder>) {
+      const parsed = reminderDocument.safeParse(existing.doc);
+      if (!parsed.success || parsed.data.accountKey !== key) {
+        continue;
+      }
+      const replacement = desired.get(existing.id);
+      if (!replacement) {
+        await writeReminder(transaction, existing.id, existing, {
+          ...parsed.data,
+          status: "cancelled",
+          leaseUntil: undefined,
+          nextAttemptAt: undefined,
+        });
+        continue;
+      }
+      desired.delete(existing.id);
+      if (parsed.data.status === "sending" && (parsed.data.leaseUntil ?? 0) > Date.now()) {
+        continue;
+      }
+      await writeReminder(transaction, existing.id, existing, {
+        ...parsed.data,
+        stripeCustomerId: input.customerId,
+        signupId: input.signupId,
+        email: email.success ? email.data : parsed.data.email,
+        dueAt: replacement.dueAt,
+        leadDays: replacement.leadDays,
+        idempotencyKey: replacement.idempotencyKey,
+        status: "queued",
+        nextAttemptAt: undefined,
+        leaseUntil: undefined,
+      });
+    }
+    for (const [id, reminder] of desired) {
+      const row = await transaction.getDocument(collection, id);
+      const previous = row && !row.deletedAt ? reminderDocument.safeParse(row.doc).data : undefined;
+      if (!validEmail) {
+        continue;
+      }
+      if (previous?.status === "sent") {
+        continue;
+      }
+      await writeReminder(transaction, id, row, {
+        published: false,
+        reminderKey: id,
+        accountKey: key,
+        stripeSubscriptionId: input.subscriptionId,
+        stripeCustomerId: input.customerId,
+        signupId: input.signupId,
+        email: validEmail,
+        renewalAt: reminder.renewalAt,
+        dueAt: reminder.dueAt,
+        leadDays: reminder.leadDays,
+        sequence: reminder.sequence,
+        idempotencyKey: reminder.idempotencyKey,
+        status: "queued",
+        attempts: 0,
+      });
+    }
+    return { scheduled: schedule?.length ?? 0, group };
+  });
+}
+
+/** Process due reminders after verifying the current Stripe renewal and invoice preview. */
+export async function processDueStripeSubscriptionReminders(input: {
+  stripe: Pick<Stripe, "subscriptions" | "invoices" | "paymentMethods">;
+  scope: { account: string; livemode: boolean };
+  contactEmail: string;
+  manageSubscriptionUrl: (signupId: string) => string | Promise<string>;
+  now?: number;
+  limit?: number;
+  formatDate?: (timestamp: number) => string;
+}) {
+  const now = input.now ?? Date.now();
+  const limit = z.number().int().min(1).max(100).catch(25).parse(input.limit);
+  const contactEmail = z.email().max(254).safeParse(input.contactEmail);
+  if (!contactEmail.success) {
+    return { sent: 0, retried: 0, skipped: 0, unavailable: "store_contact_email" as const };
+  }
+  const key = accountKey(input.scope);
+  const storage = await getCheckoutStorage();
+  const page = await storage.queryDocuments({
+    collections: [collection],
+    where: [
+      { field: "accountKey", value: key, scalar: true },
+      { field: "status", op: "in", value: ["queued", "sending"], scalar: true },
+    ],
+    sort: { field: "dueAt", dir: "asc" },
+    limit: Math.min(limit * 4, 400),
+  });
+  const candidates = page.items
+    .flatMap((item) => {
+      const parsed = reminderDocument.safeParse(item.doc);
+      if (!parsed.success || parsed.data.dueAt > now || parsed.data.renewalAt <= now) {
+        return [];
+      }
+      const eligible =
+        parsed.data.status === "queued"
+          ? (parsed.data.nextAttemptAt ?? 0) <= now
+          : (parsed.data.leaseUntil ?? 0) <= now;
+      return eligible ? [{ id: item.id, doc: parsed.data }] : [];
+    })
+    .slice(0, limit);
+  const result = { sent: 0, retried: 0, skipped: 0 };
+  for (const candidate of candidates) {
+    const claim = await storage.transaction(async (transaction) => {
+      if (!transaction.lockCollection) {
+        throw new CmsError(
+          "Subscription reminder delivery requires collection locks.",
+          "NOT_CONFIGURED",
+        );
+      }
+      await transaction.lockCollection(collection);
+      const row = (await transaction.getDocument(
+        collection,
+        candidate.id,
+      )) as StoredReminder | null;
+      const parsed = reminderDocument.safeParse(row?.doc);
+      if (!row || row.deletedAt || !parsed.success || parsed.data.accountKey !== key) {
+        return null;
+      }
+      if (parsed.data.status === "queued" && (parsed.data.nextAttemptAt ?? 0) > now) {
+        return null;
+      }
+      if (parsed.data.status === "sending" && (parsed.data.leaseUntil ?? 0) > now) {
+        return null;
+      }
+      if (parsed.data.status !== "queued" && parsed.data.status !== "sending") {
+        return null;
+      }
+      const claimed = {
+        ...parsed.data,
+        status: "sending" as const,
+        attempts: parsed.data.attempts + 1,
+        leaseUntil: now + 5 * 60_000,
+        nextAttemptAt: undefined,
+      };
+      await writeReminder(transaction, candidate.id, row, claimed);
+      return claimed;
+    });
+    if (!claim) {
+      result.skipped += 1;
+      continue;
+    }
+    try {
+      const subscription = await input.stripe.subscriptions.retrieve(claim.stripeSubscriptionId);
+      const item = subscription.items.data[0];
+      const customer =
+        typeof subscription.customer === "string"
+          ? subscription.customer
+          : subscription.customer.id;
+      if (
+        subscription.id !== claim.stripeSubscriptionId ||
+        subscription.livemode !== input.scope.livemode ||
+        subscription.metadata.tancommerceSignup !== claim.signupId ||
+        customer !== claim.stripeCustomerId ||
+        subscription.collection_method !== "charge_automatically" ||
+        !["active", "trialing"].includes(subscription.status) ||
+        subscription.items.has_more ||
+        subscription.items.data.length !== 1 ||
+        item?.current_period_end * 1000 !== claim.renewalAt
+      ) {
+        await finishReminder(storage, candidate.id, key, claim, { status: "cancelled" });
+        result.skipped += 1;
+        continue;
+      }
+      const preview = await input.stripe.invoices.createPreview({
+        customer,
+        subscription: subscription.id,
+      });
+      const linked = preview.parent?.subscription_details?.subscription;
+      if (
+        preview.livemode !== input.scope.livemode ||
+        (typeof preview.customer === "string" ? preview.customer : preview.customer?.id) !==
+          customer ||
+        (typeof linked === "string" ? linked : linked?.id) !== subscription.id ||
+        !Number.isSafeInteger(preview.amount_due) ||
+        preview.amount_due < 0 ||
+        !/^[a-z]{3}$/.test(preview.currency)
+      ) {
+        throw new Error("Stripe renewal preview does not match the subscription reminder.");
+      }
+      const paymentMethod = subscription.default_payment_method;
+      const method =
+        typeof paymentMethod === "string"
+          ? await input.stripe.paymentMethods.retrieve(paymentMethod)
+          : paymentMethod;
+      if (
+        !method ||
+        method.livemode !== input.scope.livemode ||
+        (typeof method.customer === "string" ? method.customer : method.customer?.id) !== customer
+      ) {
+        throw new Error("Stripe payment method could not be verified for the subscription.");
+      }
+      const methodLabel = method.card
+        ? `${method.card.brand} ending in ${method.card.last4}`
+        : method.type;
+      const manageUrl = new URL(await input.manageSubscriptionUrl(claim.signupId));
+      if (manageUrl.protocol !== "https:" || manageUrl.username || manageUrl.password) {
+        throw new Error("Subscription management URL must be a public HTTPS URL.");
+      }
+      const nextPaymentDate =
+        input.formatDate?.(claim.renewalAt) ?? new Date(claim.renewalAt).toISOString();
+      const amount = formatMoney({
+        amount: preview.amount_due,
+        currency: preview.currency.toUpperCase(),
+      });
+      const latestClaim = reminderDocument.safeParse(
+        (await storage.getDocument(collection, candidate.id))?.doc,
+      );
+      if (
+        !latestClaim.success ||
+        latestClaim.data.status !== "sending" ||
+        latestClaim.data.accountKey !== key ||
+        latestClaim.data.attempts !== claim.attempts ||
+        (latestClaim.data.leaseUntil ?? 0) <= Date.now()
+      ) {
+        result.skipped += 1;
+        continue;
+      }
+      const adapter = getMailAdapter();
+      if (adapter === noopMailAdapter) {
+        throw new Error("Subscription reminder mail adapter is unavailable.");
+      }
+      await adapter.send({
+        to: claim.email,
+        subject: "Upcoming subscription payment",
+        text: `Your subscription payment of ${amount} is scheduled for ${nextPaymentDate}. Payment method: ${methodLabel}. Manage or cancel your subscription: ${manageUrl.href}. Store contact: ${contactEmail.data}.`,
+        idempotencyKey: claim.idempotencyKey,
+      });
+      await finishReminder(storage, candidate.id, key, claim, { status: "sent", sentAt: now });
+      result.sent += 1;
+    } catch {
+      const delay = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(claim.attempts - 1, 6));
+      await finishReminder(storage, candidate.id, key, claim, {
+        status: "queued",
+        nextAttemptAt: now + delay,
+      });
+      result.retried += 1;
+    }
+  }
+  return result;
+}
+
+async function finishReminder(
+  storage: Awaited<ReturnType<typeof getCheckoutStorage>>,
+  id: string,
+  account: string,
+  claim: ReminderDocument,
+  patch: Partial<ReminderDocument>,
+) {
+  await storage.transaction(async (transaction) => {
+    if (!transaction.lockCollection) {
+      throw new CmsError(
+        "Subscription reminder completion requires collection locks.",
+        "NOT_CONFIGURED",
+      );
+    }
+    await transaction.lockCollection(collection);
+    const row = (await transaction.getDocument(collection, id)) as StoredReminder | null;
+    const parsed = reminderDocument.safeParse(row?.doc);
+    if (
+      !row ||
+      row.deletedAt ||
+      !parsed.success ||
+      parsed.data.accountKey !== account ||
+      parsed.data.status !== "sending" ||
+      parsed.data.attempts !== claim.attempts
+    ) {
+      return;
+    }
+    await writeReminder(transaction, id, row, {
+      ...parsed.data,
+      ...patch,
+      leaseUntil: undefined,
+      ...(patch.status === "sent" ? { nextAttemptAt: undefined } : null),
+    });
+  });
 }

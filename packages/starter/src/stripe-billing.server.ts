@@ -326,6 +326,16 @@ export function stripeBillingWebhook(request: Request) {
   return configured?.billing.webhook(request) ?? new Response(null, { status: 503 });
 }
 
+/** Call only from a host-controlled scheduler; do not mount as a public route. */
+export async function processStripeBillingReminderJob(
+  input: { now?: number; limit?: number } = {},
+) {
+  if (!configured) {
+    return { sent: 0, retried: 0, skipped: 0, unavailable: "not_configured" as const };
+  }
+  return configured.billing.processDueRenewalReminders(input);
+}
+
 async function staffBillingSession(
   request: Request,
   permission: "content.read" | "content.publish" = "content.read",

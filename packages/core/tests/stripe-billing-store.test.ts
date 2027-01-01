@@ -4,7 +4,10 @@ import Stripe from "stripe";
 import { z } from "zod";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { setMailAdapter } from "../src/mail.ts";
-import { stripeBillingRecordCollection } from "../src/collections/index.ts";
+import {
+  stripeBillingRecordCollection,
+  subscriptionRenewalReminderCollection,
+} from "../src/collections/index.ts";
 import {
   createStorefrontStripeBilling,
   createStripeBillingReconciler,
@@ -26,6 +29,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     id: "sub_fixture",
     livemode: false,
     customer: "cus_fixture",
+    collection_method: "charge_automatically",
     metadata: { tancommerceSignup: requestId, tancommercePause: "" },
     pause_collection: null as {
       behavior: "void" | "keep_as_draft";
@@ -33,7 +37,15 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     } | null,
     items: {
       has_more: false,
-      data: [{ price: { id: "price_fixture" }, current_period_end: 1_800_100_000 }],
+      data: [
+        {
+          price: {
+            id: "price_fixture",
+            recurring: { interval: "year", interval_count: 1 },
+          },
+          current_period_end: 1_800_100_000,
+        },
+      ],
     },
     trial_end: 1_800_000_000,
     cancel_at: null as number | null,
@@ -185,7 +197,7 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     stripe,
     webhookSecret: secret,
     livemode: false,
-    reconcile: createStripeBillingReconciler(stripe, scope),
+    reconcile: createStripeBillingReconciler(stripe, scope, undefined, { yearly: [30, 7] }),
   };
   const signup = {
     requestId,
@@ -241,6 +253,27 @@ it("persists trial signup, failed renewal and paid recovery in private CMS recor
     published: false,
     data: { owner: "shopper", status: "trialing" },
   });
+  expect(
+    (
+      await storage.queryDocuments({
+        collections: [subscriptionRenewalReminderCollection.name],
+        where: [{ field: "stripeSubscriptionId", value: subscription.id, scalar: true }],
+        limit: 5,
+      })
+    ).items,
+  ).toHaveLength(2);
+  expect(
+    (await deliver("customer.subscription.created", "subscription", subscription.id)).status,
+  ).toBe(204);
+  expect(
+    (
+      await storage.queryDocuments({
+        collections: [subscriptionRenewalReminderCollection.name],
+        where: [{ field: "stripeSubscriptionId", value: subscription.id, scalar: true }],
+        limit: 5,
+      })
+    ).items,
+  ).toHaveLength(2);
 
   vi.stubGlobal("fetch", fetch);
   const billing = createStorefrontStripeBilling({
