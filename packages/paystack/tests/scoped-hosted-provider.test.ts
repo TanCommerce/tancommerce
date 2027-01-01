@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { createScopedPaymentProviderRegistry } from "tancommerce/payment-provider";
 import { createPaystackHostedProvider } from "../src/index.ts";
 
 const scope = { marketplace: "store", account: "merchant", environment: "test" } as const;
@@ -80,6 +81,21 @@ it("does not call Paystack when the account binding is unavailable or the curren
     }),
   ).rejects.toThrow();
   expect(unsupported.fetcher).not.toHaveBeenCalled();
+});
+it("rejects recurring checkout until Paystack plan enrollment is implemented", () => {
+  const { provider } = setup();
+  expect(provider.capabilities.subscriptions).toBe(false);
+  expect(provider.checkoutSupport?.features).not.toContain("recurring");
+  const registry = createScopedPaymentProviderRegistry();
+  registry.register(scope, provider);
+  expect(() =>
+    registry.requireCheckout(scope, "paystack", {
+      style: "hosted",
+      currency: "NGN",
+      paymentMethods: [],
+      features: ["recurring"],
+    }),
+  ).toThrow('Payment provider "paystack" does not support checkout features: recurring');
 });
 it("exposes a read-only, account-bound credential probe", async () => {
   const { checkConnection, fetcher, assertAccount } = setup();

@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { createScopedPaymentProviderRegistry } from "tancommerce/payment-provider";
 import {
   createFlutterwaveHostedProvider,
   createFlutterwaveMarketplaceTransferAdapter,
@@ -71,6 +72,17 @@ it("opts into only configured v4 hosted redirect capabilities", () => {
     paymentMethods: ["card"],
     features: [],
   });
+  const registry = createScopedPaymentProviderRegistry();
+  const scope = hosted.provider.scope;
+  registry.register(scope, hosted.provider);
+  expect(() =>
+    registry.requireCheckout(scope, "flutterwave", {
+      style: "hosted",
+      currency: "NGN",
+      paymentMethods: ["card"],
+      features: ["recurring"],
+    }),
+  ).toThrow('Payment provider "flutterwave" does not support checkout features: recurring');
 });
 
 it("enables only fulfillment-time seller transfers after explicit account verification", () => {
