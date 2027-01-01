@@ -20,15 +20,15 @@ owns collection access, revision storage and operations. The starter provides a 
 purchase and catalog listing of unintegrated bundle parents. The package remains
 private until checkout and release gates are satisfied.
 
-| Scenario                                                                           | Local evidence                                                                                                                       |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Select repeated components                                                         | The resolver aggregates quantities by variant and applies per-component discounts in minor units.                                    |
-| Select an unknown variant or submit a price                                        | The server rejects the request.                                                                                                      |
-| Find allowed variants while editing a bundle                                       | The starter editor filters the selected product's loaded variants by SKU or ID and preserves selections hidden by the active filter. |
-| Hide a fixed included component                                                    | The public operation omits it and the server inserts its fixed quantity.                                                             |
-| Configure an unpublished product, cross-product variant or duplicate configuration | The CMS loader rejects the configuration.                                                                                            |
-| Quote more than available stock                                                    | The server rejects the quote.                                                                                                        |
-| Attempt a direct parent purchase                                                   | Core rejects the purchase and excludes the parent from catalog results.                                                              |
+| Scenario                                                                           | Local evidence                                                                                                                                            |
+| ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Select repeated components                                                         | The resolver aggregates quantities by variant and applies per-component discounts in minor units.                                                         |
+| Select an unknown variant or submit a price                                        | The server rejects the request.                                                                                                                           |
+| Find allowed variants while editing a bundle                                       | The starter editor searches the selected product's active, published variants by title, SKU, or option value and preserves selections hidden by a filter. |
+| Hide a fixed included component                                                    | The public operation omits it and the server inserts its fixed quantity.                                                                                  |
+| Configure an unpublished product, cross-product variant or duplicate configuration | The CMS loader rejects the configuration.                                                                                                                 |
+| Quote more than available stock                                                    | The server rejects the quote.                                                                                                                             |
+| Attempt a direct parent purchase                                                   | Core rejects the purchase and excludes the parent from catalog results.                                                                                   |
 
 Tests reside in `packages/product-bundles/tests/rules.test.ts`,
 `packages/core/tests/product-bundles.test.ts` and

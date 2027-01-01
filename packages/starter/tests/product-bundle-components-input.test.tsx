@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import type { JsonValue } from "@tanstack/cms-core";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -60,10 +60,14 @@ it("disables changes for read-only fields", () => {
 it("selects a catalog product and restricts its variants", async () => {
   const catalog: BundleCatalogOptions = {
     search: vi.fn(async () => [{ id: "cup", title: "Cup" }]),
-    variants: vi.fn(async () => [
-      { id: "blue", sku: "BLUE" },
-      { id: "red", sku: "RED" },
-    ]),
+    variants: vi.fn(async (_productId, query) =>
+      query === "missing"
+        ? []
+        : [
+            { id: "blue", sku: "BLUE" },
+            { id: "red", sku: "RED" },
+          ],
+    ),
   };
   render(<Editor catalog={catalog} />);
   fireEvent.click(screen.getByRole("button", { name: "Add component" }));
@@ -73,20 +77,30 @@ it("selects a catalog product and restricts its variants", async () => {
   expect(catalog.search).toHaveBeenCalledWith("cup");
   expect(screen.getByLabelText("Product ID")).toHaveProperty("value", "cup");
   fireEvent.click(screen.getByRole("button", { name: "Load variants" }));
-  const variantSearch = await screen.findByLabelText("Search loaded variants by SKU or ID");
+  const variantSearch = await screen.findByLabelText(
+    "Search variants by title, SKU, or option value",
+  );
+  fireEvent.change(variantSearch, { target: { value: "missing" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search matching variants" }));
+  expect(
+    await screen.findByText("No matching variants. Try another search or load variants again."),
+  ).toBeTruthy();
+  expect(screen.getByLabelText("Search variants by title, SKU, or option value")).toBeTruthy();
   fireEvent.change(variantSearch, { target: { value: "red" } });
-  expect(screen.queryByRole("checkbox", { name: "BLUE (blue)" })).toBeNull();
-  expect(screen.getByRole("checkbox", { name: "RED (red)" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Search matching variants" }));
+  await waitFor(() => expect(catalog.variants).toHaveBeenCalledWith("cup", "red"));
+  expect(screen.queryByRole("checkbox", { name: "BLUE (BLUE)" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "RED (RED)" })).toBeTruthy();
   fireEvent.change(variantSearch, { target: { value: "" } });
-  fireEvent.click(await screen.findByRole("checkbox", { name: "BLUE (blue)" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "BLUE (BLUE)" }));
   fireEvent.change(variantSearch, { target: { value: "red" } });
-  expect(screen.queryByRole("checkbox", { name: "BLUE (blue)" })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: "BLUE (BLUE)" })).toBeNull();
   expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
   fireEvent.change(variantSearch, { target: { value: "" } });
-  expect(screen.getByRole("checkbox", { name: "BLUE (blue)" })).toHaveProperty("checked", true);
-  expect(catalog.variants).toHaveBeenCalledWith("cup");
+  expect(screen.getByRole("checkbox", { name: "BLUE (BLUE)" })).toHaveProperty("checked", true);
+  expect(catalog.variants).toHaveBeenCalledWith("cup", undefined);
   expect(screen.getByTestId("value").textContent).toContain('"variantIds":["blue"]');
-  fireEvent.click(screen.getByRole("checkbox", { name: "BLUE (blue)" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "BLUE (BLUE)" }));
   expect(screen.getByTestId("value").textContent).not.toContain("variantIds");
 });
 
