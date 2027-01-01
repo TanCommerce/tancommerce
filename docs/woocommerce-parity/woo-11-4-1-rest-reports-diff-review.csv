@@ -33,15 +33,15 @@ src/Admin/API/Reports/Categories/DataStore.php,REP,exclude-internal,Updates type
 src/Admin/API/Reports/Controller.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Coupons/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Coupons/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
-src/Admin/API/Reports/Customers/Controller.php,REP-03 / PRIV,map-candidate,Adds username to customer report fields. Verify staff-only disclosure.
-src/Admin/API/Reports/Customers/DataStore.php,REP-03 / PRIV,map-candidate,Includes username in report data. Verify authorized output.
+src/Admin/API/Reports/Customers/Controller.php,REP-03 / PRIV,mapped-gap,11.4.1 exposes username and customer filters. TanCommerce has only account/guest order counts; see m13-customer-analytics-11-4-1.md.
+src/Admin/API/Reports/Customers/DataStore.php,REP-03 / PRIV,mapped-gap,11.4.1 reports customer lookup fields and order statistics. TanCommerce customer linkage, guest merging, profile fields, privacy policy and export remain unimplemented; see m13-customer-analytics-11-4-1.md.
 src/Admin/API/Reports/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Downloads/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Downloads/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Export/Controller.php,REP,map-candidate,Narrows report export route type matching. Verify invalid route types.
 src/Admin/API/Reports/GenericQuery.php,REP,map-candidate,Initializes the parent query constructor. Verify query defaults.
 src/Admin/API/Reports/Orders/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
-src/Admin/API/Reports/Orders/Stats/DataStore.php,REP-01 / ORD,map-candidate,Rechecks excluded orders before import. Verify skipped and failed imports.
+src/Admin/API/Reports/Orders/Stats/DataStore.php,REP-01 / REP-02 / ORD,map-candidate,Rechecks excluded orders before stats writes. See m13-analytics-import-exclusion.md. TanCommerce host-discovery policy and unknown-result behavior remain unverified.
 src/Admin/API/Reports/Products/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Products/Stats/DataStore.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.
 src/Admin/API/Reports/Segmenter.php,REP,exclude-internal,Updates type annotations and documentation for report queries. Verify callers and interval handling.

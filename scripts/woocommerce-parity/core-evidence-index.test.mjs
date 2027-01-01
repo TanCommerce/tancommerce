@@ -17,13 +17,24 @@ void test("records the versioned candidate inventory without claiming parity", (
   assert.equal(index.rows.length, 163);
   assert.equal(index.rows.filter((row) => row.countingRole === "overview").length, 14);
   assert.equal(new Set(index.rows.map((row) => row.id)).size, 163);
-  assert.equal(index.rows.filter((row) => row.sourceVersion === "11.3.2").length, 155);
+  assert.equal(index.rows.filter((row) => row.sourceVersion === "11.3.2").length, 153);
   assert.deepEqual(
     index.rows
       .filter((row) => row.sourceVersion === "11.4.1")
       .map((row) => row.id)
       .sort(),
-    ["CAT-026", "CAT-027", "CAT-028", "CAT-029", "INT-021", "INT-022", "ORD-021", "PAY-020"],
+    [
+      "CAT-026",
+      "CAT-027",
+      "CAT-028",
+      "CAT-029",
+      "INT-021",
+      "INT-022",
+      "ORD-021",
+      "PAY-020",
+      "REP-02",
+      "REP-03",
+    ],
   );
 });
 

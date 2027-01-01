@@ -6,13 +6,15 @@ The WooCommerce core baseline is 11.3.2, tag commit `aada54f1a9169e352e1bb32be99
 
 This is one bounded REP-02 increment. The TanCommerce core operation groups host-authorized orders by the checkout-time `shopperKind` value and store-local placement date. The starter owns the staff report screen. The host retains tenant order discovery and per-order authorization. No upstream TanStack CMS change is required.
 
+The 11.4.1 Customers Analytics source and data gaps are assessed separately in [M13 WooCommerce 11.4.1 Customers Analytics](./m13-customer-analytics-11-4-1.md). This order-count report remains a bounded legacy-report comparison.
+
 ## Implemented behavior
 
 - `tancommerceGetCustomerOrdersReport` accepts inclusive store-local start and end dates. TanCommerce `fulfilled` maps to WooCommerce `completed`; `processing` and `on-hold` retain their status meaning. Pending, paid-but-not-fulfilled, cancelled, refunded, and partially refunded statuses are excluded. Payment status does not independently include an order.
 - Host order discovery receives the UTC interval with an exclusive end. Core authorizes each order again in its storage transaction, rejects malformed, duplicate, repeated-cursor, out-of-range, or invalid-timestamp discovery, and skips an order the host does not authorize.
-- Eligible orders are counted in account, guest, or unclassified buckets and grouped by store-local placement date. Missing or unrecognized saved classifications are counted as unclassified and set `complete: false`. The operation returns aggregate counts only and no order IDs, emails, account IDs, payment references, seller information, or provider identifiers.
+- Eligible orders are counted in account, guest, or unclassified buckets and grouped by store-local placement date. Missing or unrecognized saved classifications are counted as unclassified and set `complete: false`. The operation also returns distinct valid checkout email address counts across the range and per date, plus the number of included orders with a valid email. Aggregation trims surrounding whitespace and folds case. Raw email values, order IDs, account IDs, payment references, seller information, and provider identifiers are not returned.
 - Staff access requires an authenticated human staff session with CMS read permission and rejects agent, API-key, and collection-scoped sessions. The starter validates the operation result, uses the TanStack CMS `AdminShell` and existing `AdminDataTable`, and returns private response headers.
-- Account and guest mean the classification recorded by the host checkout at order placement. TanCommerce does not merge guest orders into an account by matching email, because this report does not read or expose customer identity data.
+- Account and guest mean the classification recorded by the host checkout at order placement. The email coverage metric counts a normalized address once across account and guest orders but does not merge customer profiles, match an order to a registered account, or identify a unique human.
 
 ## Acceptance scenarios
 
@@ -27,6 +29,7 @@ This is one bounded REP-02 increment. The TanCommerce core operation groups host
 | Anonymous, shopper, agent, API-key, or collection-scoped callers request the report.                                                                           | Core rejects the request before returning report data.                                                                                                                         |
 | A staff member views or serializes the report.                                                                                                                 | Only aggregate counts, dates, time zone, status scope, and completeness are exposed. Customer emails, account IDs, order IDs, provider details, and seller details are absent. |
 | Staff opens the starter route in either CMS theme.                                                                                                             | The page uses native CMS shell and table primitives, presents date inputs and incomplete-data warnings, and inherits the CMS theme.                                            |
+| Staff reviews checkout-email coverage in the report.                                                                                                           | The report presents distinct valid email-address counts by range and date, plus orders with valid email, without exposing raw addresses.                                       |
 
 ## Evidence state
 
@@ -42,7 +45,7 @@ This is one bounded REP-02 increment. The TanCommerce core operation groups host
 ## Known limitations and parity gaps
 
 - This slice does not close REP-02, M13, or the M08 WooCommerce core parity gate.
-- It does not implement WooCommerce signup counts, customer records, guest-to-account email matching, profile links, names, location, registration or last-active dates, order-frequency filters, lifetime spend, average order value, roles, search, CSV export, or asynchronous export.
+- It does not implement WooCommerce signup counts, customer records, guest-to-account email matching, profile links, names, location, registration or last-active dates, order-frequency filters, lifetime spend, average order value, roles, search, CSV export, or asynchronous export. Aggregate normalized email counts do not close these gaps.
 - It is a date-bounded order-count view, not a complete customer analytics report. The legacy report's signup series and current WooCommerce Analytics Customers surface remain unimplemented.
 - TanCommerce uses checkout-time account/guest classification. It does not establish parity for WooCommerce's stored customer-user relationship or historical guest-order association. Older orders without a recognized classification remain visible as unclassified.
 - Custom hosts must provide complete tenant-scoped date discovery and correct per-order authorization. Local tests cannot establish another host's behavior.

@@ -615,6 +615,9 @@ it("lists only host-authorized orders with a redacted overview and validated fil
       limit: 10,
     }),
   );
+  expect(listAuthorizedOrders).not.toHaveBeenCalledWith(
+    expect.objectContaining({ purpose: "analytics-report" }),
+  );
   expect(result).toEqual({
     items: [
       {
@@ -944,12 +947,14 @@ it("reports account and guest orders by store-local date without exposing custom
   await order("customer-report-account", {
     placedAt: "2026-03-08T05:00:00.000Z",
     shopperKind: "account",
+    customerEmail: "repeat@example.test",
   });
   await order("customer-report-guest", {
     placedAt: "2026-03-09T03:59:59.999Z",
     status: "on-hold",
     paymentStatus: "authorized",
     shopperKind: "guest",
+    customerEmail: "REPEAT@example.test",
   });
   await order("customer-report-legacy", { placedAt: "2026-03-08T15:00:00.000Z" });
   await order("customer-report-unknown", {
@@ -1001,12 +1006,16 @@ it("reports account and guest orders by store-local date without exposing custom
     eligibleOrderStatuses: ["on-hold", "processing", "fulfilled"],
     ordersIncluded: 4,
     byShopperKind: { accountOrders: 1, guestOrders: 1, unclassifiedOrders: 2 },
+    uniqueEmailAddresses: 3,
+    ordersWithEmail: 4,
     byDate: [
       {
         date: "2026-03-08",
         accountOrders: 1,
         guestOrders: 1,
         unclassifiedOrders: 2,
+        ordersWithEmail: 4,
+        uniqueEmailAddresses: 3,
       },
     ],
     complete: false,
@@ -1284,6 +1293,7 @@ it("reports saved order and refund tax by store-local date and host-authorized o
   );
   expect(listAuthorizedOrders).toHaveBeenCalledWith(
     expect.objectContaining({
+      purpose: "analytics-report",
       limit: 50,
     }),
   );
@@ -1315,6 +1325,68 @@ it("reports saved order and refund tax by store-local date and host-authorized o
   expect(JSON.stringify(result)).not.toContain("tax-report-paid");
   expect(authorize).toHaveBeenCalledTimes(4);
   vi.useRealTimers();
+});
+
+it("fails closed when the host cannot resolve analytics order inclusion", async () => {
+  const listAuthorizedOrders = vi.fn(async () => {
+    throw new Error("import eligibility is unavailable");
+  });
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetOrderTaxReport");
+  if (!operation || operation.name !== "tancommerceGetOrderTaxReport") {
+    throw new Error("The tax report operation was not registered.");
+  }
+
+  await expect(
+    operation.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toMatchObject({ code: "INTERNAL" });
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ purpose: "analytics-report" }),
+  );
+});
+
+it("uses the host analytics inclusion result without counting excluded orders", async () => {
+  const taxBreakdown = {
+    lines: [],
+    shipping: { taxes: [] },
+    taxAmount: 125,
+  };
+  await order("analytics-included-order", {
+    pricingSnapshot: { adjustments: { taxBreakdown } },
+  });
+  await order("analytics-excluded-import", {
+    pricingSnapshot: {
+      adjustments: {
+        taxBreakdown: { ...taxBreakdown, taxAmount: 890 },
+      },
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async (input: { purpose?: "analytics-report" }) => ({
+    orderIds:
+      input.purpose === "analytics-report"
+        ? ["analytics-included-order"]
+        : ["analytics-included-order", "analytics-excluded-import"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders,
+  }).find(({ name }) => name === "tancommerceGetOrderTaxReport");
+  if (!operation || operation.name !== "tancommerceGetOrderTaxReport") {
+    throw new Error("The tax report operation was not registered.");
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const result = await operation.run({ startDate: today, endDate: today }, staffContext());
+  expect(result).toMatchObject({
+    ordersIncluded: 1,
+    totalsByCurrency: [{ currency: "USD", taxAmount: 125 }],
+  });
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({ purpose: "analytics-report" }),
+  );
 });
 
 it("finds an older host-authorized order to report its refund tax on the recorded date", async () => {
@@ -4272,6 +4344,10 @@ it("processes a queued product sales CSV, emails an idempotent link, and returns
     pricingSnapshot: { currency: "USD", adjustments: { discount: 0 } },
     refundLedger: { orderId: "product-sales-export-private-order", entries: [] },
   });
+  const backgroundOrderDiscovery = vi.fn(async (_input: { purpose?: "analytics-report" }) => ({
+    orderIds: ["product-sales-export-private-order"],
+    nextCursor: null,
+  }));
   const config = {
     authorize: async () => true,
     listAuthorizedOrders: async () => ({
@@ -4281,10 +4357,7 @@ it("processes a queued product sales CSV, emails an idempotent link, and returns
     backgroundExport: {
       resolveStaffSession: async (userId: string) =>
         userId === "staff-1" ? staffContext().session : null,
-      listAuthorizedOrders: async () => ({
-        orderIds: ["product-sales-export-private-order"],
-        nextCursor: null,
-      }),
+      listAuthorizedOrders: backgroundOrderDiscovery,
       authorize: async () => true,
       urlForJob: (jobId: string) =>
         `https://store.example.test/admin/product-sales-report?exportJob=${jobId}`,
@@ -4327,6 +4400,9 @@ it("processes a queued product sales CSV, emails an idempotent link, and returns
     await getStorage()
   ).getDocument(productSalesReportCsvExportJobCollection.name, jobId);
   expect(persistedAfterProcessing?.doc).toMatchObject({ status: "ready" });
+  expect(backgroundOrderDiscovery).toHaveBeenCalledWith(
+    expect.objectContaining({ purpose: "analytics-report" }),
+  );
   expect(processed.reduce((total, result) => total + result.ready, 0)).toBe(1);
   expect(processed.reduce((total, result) => total + result.emailed, 0)).toBe(1);
   expect(processed.reduce((total, result) => total + result.failed, 0)).toBe(0);

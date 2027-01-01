@@ -90,6 +90,18 @@ import {
   setAuthorizedAdminDownloadAccess,
 } from "./download-entitlements.ts";
 
+type AnalyticsOrderDiscoveryInput = Omit<
+  Parameters<OrderAdministrationConfig["listAuthorizedOrders"]>[0],
+  "purpose"
+>;
+
+function listAuthorizedAnalyticsOrders(
+  config: OrderAdministrationConfig,
+  input: AnalyticsOrderDiscoveryInput,
+) {
+  return config.listAuthorizedOrders({ ...input, purpose: "analytics-report" });
+}
+
 const idSchema = z
   .string()
   .min(1)
@@ -701,7 +713,7 @@ async function runProductSalesReport(
           nextCursor: z.string().min(1).max(1024).nullable(),
         })
         .parse(
-          await config.listAuthorizedOrders({
+          await listAuthorizedAnalyticsOrders(config, {
             ...staff,
             cursor,
             limit: 50,
@@ -2310,6 +2322,7 @@ async function processProductSalesCsvExportJob(
       listAuthorizedOrders: (input) =>
         backgroundExport.listAuthorizedOrders({
           session,
+          ...(input.purpose ? { purpose: input.purpose } : null),
           ...(input.cursor ? { cursor: input.cursor } : null),
           limit: input.limit,
           placedAtFrom: input.placedAtFrom ?? "",
@@ -3225,7 +3238,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -3398,7 +3411,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -3525,7 +3538,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -3628,6 +3641,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           placedAt: string;
           status: string;
           shopperKind: "account" | "guest" | null;
+          customerEmail?: string;
         }> = [];
 
         while (true) {
@@ -3639,7 +3653,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -3703,6 +3717,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               placedAt: result.placedAt,
               status: result.summary.status,
               shopperKind: result.shopperKind,
+              ...(result.customerEmail ? { customerEmail: result.customerEmail } : null),
             });
           }
 
@@ -3968,7 +3983,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -4326,7 +4341,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                 nextCursor: z.string().min(1).max(1024).nullable(),
               })
               .parse(
-                await config.listAuthorizedOrders({
+                await listAuthorizedAnalyticsOrders(config, {
                   ...staff,
                   cursor,
                   limit: 50,
@@ -4484,7 +4499,12 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               nextCursor: z.string().min(1).max(1024).nullable(),
             })
             .safeParse(
-              await config.listAuthorizedOrders({ ...staff, cursor, limit: 50, paymentWindow }),
+              await listAuthorizedAnalyticsOrders(config, {
+                ...staff,
+                cursor,
+                limit: 50,
+                paymentWindow,
+              }),
             );
           if (
             !page.success ||

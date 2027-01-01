@@ -1244,14 +1244,14 @@
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": ["m15-integration-boundaries.md", "m15-operator-status.md"],
-      "remainingGaps": "Local tests cover allowlisted CMS handler state, cron schedules, redacted dead-letter summaries and re-enablement for future events. Full system reports, operational logs, dead-letter replay and host verification remain open.",
+      "remainingGaps": "Local tests cover allowlisted CMS handler state, cron schedules, redacted dead-letter summaries and re-enablement for future events. The WooCommerce 11.4 HPOS metadata row-count check is assessed as not applicable to the current pluggable CMS document-storage contract; see m13-hpos-metadata-health-assessment.md. Full system reports, operational logs, dead-letter replay and independently deployed-host verification remain open.",
       "countingRole": "capability",
       "coveredBy": [],
       "deltaSources": [
         "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#new-site-health-check-for-hpos-order-metadata"
       ],
       "deltaScope": "System Health diagnostic for oversized HPOS order metadata; 11.4 HPOS check",
-      "assessmentRevision": "393b0665716be4e24328e854327023b89db665ee"
+      "assessmentRevision": "f5833671efe21527a7d16c9265c50ac561c232d7"
     },
     {
       "id": "INT-11",
@@ -2630,12 +2630,16 @@
     {
       "id": "REP-02",
       "reference": "Analytics report families and date filters",
-      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
-      "sourceVersion": "11.3.2",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woocommerce-analytics/",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/packages/js/date/src/index.ts",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
+      ],
+      "sourceVersion": "11.4.1",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
-      "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Verify exact report set at tag before freeze.",
+      "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Date-only leap-year ranges remain calendar-stable west of UTC. Every report discovery identifies analytics purpose. Hosts consistently exclude imported orders and associated refunds, and reject unknown eligibility without returning partial totals. Verify the exact report set at tag before freeze.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
@@ -2646,29 +2650,40 @@
         "m13-tax-report.md",
         "m13-shipping-revenue-component.md",
         "m13-customer-orders-report.md",
-        "m13-stock-report.md"
+        "m13-stock-report.md",
+        "m13-report-reconciliation.md",
+        "m13-product-sales-period-comparison.md",
+        "m13-analytics-import-exclusion.md"
       ],
-      "remainingGaps": "Report families have bounded local evidence. Verify cross-report reconciliation and date filters. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "The 11.4.1 date-only leap-year delta is locally tested under America/Los_Angeles. A shared saved-order fixture locally reconciles product, coupon, shipping, and tax outputs. All core report discovery paths pass a shared analytics-report purpose. Local tests verify that report output follows the host-returned eligible order IDs and a host discovery failure fails closed. Representative host imported-order/refund exclusion, unknown eligibility, and re-inclusion behavior remain unverified. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, and released-artifact evidence remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },
     {
       "id": "REP-03",
-      "reference": "Analytics dashboard, export and role access",
-      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
-      "sourceVersion": "11.3.2",
+      "reference": "Analytics dashboard, customer records, export and role access",
+      "sourceUrls": [
+        "https://woocommerce.com/document/woocommerce-analytics/",
+        "https://woocommerce.com/document/woocommerce-analytics/customers-report/",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/Controller.php",
+        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/DataStore.php"
+      ],
+      "sourceVersion": "11.4.1",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
-      "boundary": "tancommerce reporting; CMS authorization; starter presentation",
-      "acceptance": "M13: only authorized staff see/export analytics; a repeated export is deterministic for the same source snapshot and declared filters.",
+      "boundary": "tancommerce customer/report contracts; host customer identity; CMS authorization; starter presentation",
+      "acceptance": "M13: only authorized staff see or export customer analytics. Registered customers and guests sharing an email follow an explicit identity policy. Supported customer identity, location, activity, order-count, spend, average-value and role fields have declared data provenance and privacy controls. Filters, sorting, customer views and CSV export are bounded, deterministic, and tenant-scoped. Verify the 11.4.1 source field inventory.",
       "historicalEvidenceLinks": [],
       "assessment": "bounded_local_evidence",
       "evidenceFiles": [
         "m13-product-sales-csv.md",
         "m13-category-report-csv.md",
-        "m13-downloads-report.md"
+        "m13-downloads-report.md",
+        "m13-customer-orders-report.md",
+        "m13-customer-analytics-11-4-1.md",
+        "m13-customer-email-aggregate.md"
       ],
-      "remainingGaps": "Only documented staff exports are covered. Verify dashboard and all export authorization paths. Independent host and released-artifact evidence remain open.",
+      "remainingGaps": "Aggregate distinct valid checkout email counts are locally implemented and verified without returning raw addresses. The existing report still has no canonical order-to-customer relation, registered-user linkage, profile/location/activity/lifetime-spend fields, full customer filters or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open.",
       "countingRole": "capability",
       "coveredBy": []
     },

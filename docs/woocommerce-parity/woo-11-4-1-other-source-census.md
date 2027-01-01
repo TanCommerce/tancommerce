@@ -7,6 +7,10 @@ covers every other changed blob in the WooCommerce plugin tree between
 and [11.4.1](https://github.com/woocommerce/woocommerce/tree/11.4.1/plugins/woocommerce).
 The trees were fetched on 2026-12-26 without truncation.
 
+The separate shared package [`packages/js/date/src/index.ts`](https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/packages/js/date/src/index.ts)
+is outside the plugin-tree path scope. Its 11.3.2-to-11.4.1 source delta and
+REP-02 mapping are recorded in the [shared date package review](./woo-11-4-1-shared-package-diff-review.md).
+
 | Classification                               | Changed paths |
 | -------------------------------------------- | ------------- |
 | Runtime, including templates and client code | 374           |

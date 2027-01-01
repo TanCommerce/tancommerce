@@ -707,7 +707,12 @@ export async function readAuthorizedStoreOrderCustomerReport(value: {
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
-  return { summary: storeOrderSummary(detail), placedAt, shopperKind };
+  return {
+    summary: storeOrderSummary(detail),
+    placedAt,
+    shopperKind,
+    ...(detail.customerEmail ? { customerEmail: detail.customerEmail } : null),
+  };
 }
 
 /** Read the original pricing snapshot only after the host authorizes a report row. */
