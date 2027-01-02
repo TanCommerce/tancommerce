@@ -4447,7 +4447,7 @@
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce customer/report contracts; host customer identity; CMS authorization; starter presentation",
-      "acceptance": "M13: only authorized staff see or export customer analytics. Registered customers and guests sharing an email follow an explicit identity policy. Supported customer identity, location, activity, order-count, spend, average-value and role fields have declared data provenance and privacy controls. Filters, sorting, customer views and CSV export are bounded, deterministic, and tenant-scoped. Verify the 11.4.1 source field inventory.",
+      "acceptance": "M13: only authorized staff see or export customer analytics. Registered customers and guests sharing an email follow an explicit identity policy. Supported customer identity, location, activity, order-count, spend, average-value and role fields have declared data provenance and privacy controls. Filters, sorting, customer views and CSV export are bounded, deterministic, and tenant-scoped. Compare against the 11.4.2 source field inventory.",
       "historicalEvidenceLinks": [],
       "countingRole": "capability",
       "coveredBy": [],
@@ -4461,7 +4461,7 @@
           "m13-customer-analytics-11-4-1.md",
           "m13-customer-email-aggregate.md"
         ],
-        "remainingGaps": "Aggregate distinct valid checkout email counts are locally implemented and verified without returning raw addresses. The existing report still has no canonical order-to-customer relation, registered-user linkage, profile/location/activity/lifetime-spend fields, full customer filters or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open."
+        "remainingGaps": "The bounded email-grouped customer spend report has local implementation and focused test evidence. It does not establish a canonical order-to-customer relation or registered-user linkage, profile/location/activity/role fields, search/filter/sort, customer views or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open."
       },
       "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
@@ -4478,14 +4478,20 @@
       ],
       "targetEvidenceFiles11_4_2": [
         "docs/woocommerce-parity/m13-11-4-2-rep-03-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-customer-spend-report-2027-01-02.md",
         "docs/woocommerce-parity/m13-customer-analytics-11-4-1.md",
         "docs/woocommerce-parity/m13-customer-email-aggregate.md",
         "docs/woocommerce-parity/m13-customer-orders-report.md",
+        "packages/core/src/customer-analytics-report.ts",
+        "packages/core/tests/customer-analytics-report.test.ts",
+        "packages/core/tests/order-administration.test.ts",
+        "packages/starter/src/routes/admin.customers-report.tsx",
+        "packages/starter/tests/admin-customers-report-screen.test.tsx",
         "packages/core/tests/customer-orders-report.test.ts",
         "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
         "packages/starter/tests/staff-customers.test.ts"
       ],
-      "remainingGaps11_4_2": "Local aggregate order classification and normalized valid-email counts have evidence without raw addresses. Full registered/guest customer identity, profile/location/activity fields, search/filter/sort, customer CSV/background export, representative-host tenant authorization, imported-order policy, and released-consumer behavior remain unimplemented or unverified."
+      "remainingGaps11_4_2": "A bounded local customer report now groups eligible orders by normalized saved email and currency and reports count, net spend, average value, and date range. Full registered/guest customer identity, profile/location/activity/role fields, search/filter/sort, customer views and CSV/background export, representative-host tenant authorization, imported-order policy, independent WooCommerce response comparison, and released-consumer behavior remain unimplemented or unverified."
     },
     {
       "id": "REP-04",
