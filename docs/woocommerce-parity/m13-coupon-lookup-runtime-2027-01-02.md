@@ -8,10 +8,12 @@ The tagged [Coupons data store](https://github.com/woocommerce/woocommerce/blob/
 
 ## Observed result
 
-The fixture saved coupon `reference-3-off` with ID `11`, applied it to order `12`, and synchronized the coupon report lookup. The saved coupon item contained `coupon_info` `[11,"reference-3-off","fixed_product",3]`. The data store resolved ID `11`. The lookup was empty before synchronization. `sync_order_coupons(12)` returned `true` and wrote one row with `order_id=12`, `coupon_id=11`, `discount_amount=3`, and the order's creation timestamp.
+The fixture saved coupon `reference-3-off` with ID `11`, applied it to completed order `12`, and synchronized the coupon report lookup. The saved coupon item contained `coupon_info` `[11,"reference-3-off","fixed_product",3]`. The data store resolved ID `11`. The lookup was empty before synchronization. `sync_order_coupons(12)` returned `true` and wrote one row with `order_id=12`, `coupon_id=11`, `discount_amount=3`, and the order's creation timestamp.
+
+The tagged Coupons Stats data store was then queried for the order's UTC day. Its totals were `amount=3`, `coupons_count=1`, and `orders_count=1`. The one daily interval returned the same three values for 2027-01-02.
 
 This confirms the normal WooCommerce coupon-item identity and lookup synchronization path in the named runtime. It resolves the lookup-population concern noted in the earlier [Revenue refund fixture](./woo-11-4-2-revenue-refund-fixture-2027-01-02.md), whose order's lookup row had been absent. That earlier fixture remains valid for its refund, tax, and net-revenue comparisons, while its coupon and pre-discount gross-sales values remain excluded.
 
 ## Remaining comparison limits
 
-This check did not query the Coupons report or Revenue report API after synchronization. It does not establish coupon totals, distinct coupon counts, period grouping, filters, export behavior, coupon deletion or legacy-metadata cases, TanCommerce equivalence, host behavior, or released behavior. Those remain open for M13.
+This check establishes one Coupons Stats data-store query for a single coupon, completed order, and UTC day. It does not establish Revenue API coupon totals, multiple coupons or orders, other time zones or interval lengths, filters, export behavior, coupon deletion or legacy-metadata cases, TanCommerce equivalence, host behavior, or released behavior. Those remain open for M13.
