@@ -102,6 +102,11 @@ type RevenueReportResult = {
     complete: boolean;
     totalsByCurrency: Array<RevenueCurrencyTotals>;
   }>;
+  hourlyTotalsBySlot: Array<{
+    hour: string;
+    utcOffset: string;
+    totalsByCurrency: Array<RevenueCurrencyTotals>;
+  }>;
 };
 
 function localDate(placedAt: string, timeZone: string) {
@@ -234,6 +239,64 @@ function refundEventDate(timestamp: number, timeZone: string) {
   return localDate(date.toISOString(), timeZone);
 }
 
+function localHour(timestamp: number, timeZone: string) {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) {
+    throw new CmsError("Revenue report event time is unavailable.", "CONFLICT");
+  }
+  let parts: Array<Intl.DateTimeFormatPart>;
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "longOffset",
+    }).formatToParts(date);
+  } catch {
+    throw new CmsError("Revenue report store time zone is unavailable.", "CONFLICT");
+  }
+  const values = new Map(parts.map(({ type, value }) => [type, value]));
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  const hour = values.get("hour");
+  const minute = values.get("minute");
+  const zone = values.get("timeZoneName");
+  if (!year || !month || !day || !hour || !minute || !zone) {
+    throw new CmsError("Revenue report event time is unavailable.", "CONFLICT");
+  }
+  const utcOffset = zone === "GMT" ? "+00:00" : zone.replace(/^GMT/, "");
+  return {
+    date: `${year}-${month}-${day}`,
+    minute,
+    hour: `${hour}:00`,
+    utcOffset,
+    key: `${year}-${month}-${day}|${hour}:00|${utcOffset}`,
+  };
+}
+
+function hourlySlotsForDate(date: string, timeZone: string) {
+  const center = Date.parse(`${date}T00:00:00.000Z`);
+  const slots = new Map<string, { hour: string; utcOffset: string; key: string }>();
+  // Quarter-hour steps include zones whose offsets are not whole hours and retain
+  // repeated local hours as separate slots when daylight saving time ends.
+  for (
+    let timestamp = center - 18 * 60 * 60 * 1000;
+    timestamp <= center + 42 * 60 * 60 * 1000;
+    timestamp += 15 * 60 * 1000
+  ) {
+    const local = localHour(timestamp, timeZone);
+    if (local.date === date && local.minute === "00") {
+      slots.set(local.key, { hour: local.hour, utcOffset: local.utcOffset, key: local.key });
+    }
+  }
+  return [...slots.values()];
+}
+
 function emptyCurrencyTotal(): CurrencyTotal {
   return {
     orders: 0,
@@ -263,6 +326,7 @@ function buildRevenueReportInternal(
     interval: RevenueReportInterval;
     weekStartsOn: number;
     dateType: "created" | "paid" | "completed";
+    eventHourKey?: string;
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -289,7 +353,13 @@ function buildRevenueReportInternal(
           : order.placedAt;
     const date = reportAt ? localDate(reportAt, input.timeZone) : null;
     const saleInRange =
-      saleReportable && date !== null && date >= input.startDate && date <= input.endDate;
+      saleReportable &&
+      date !== null &&
+      date >= input.startDate &&
+      date <= input.endDate &&
+      (input.eventHourKey === undefined ||
+        (reportAt !== undefined &&
+          localHour(Date.parse(reportAt), input.timeZone).key === input.eventHourKey));
     const marketplaceRefund = order.marketplaceRefundedAmount ?? 0;
     const emptyLedger =
       order.refundLedger === undefined ||
@@ -322,7 +392,12 @@ function buildRevenueReportInternal(
         continue;
       }
       const refundDate = refundEventDate(timestamp, input.timeZone);
-      if (refundDate >= input.startDate && refundDate <= input.endDate) {
+      if (
+        refundDate >= input.startDate &&
+        refundDate <= input.endDate &&
+        (input.eventHourKey === undefined ||
+          localHour(timestamp, input.timeZone).key === input.eventHourKey)
+      ) {
         refundsInRange.push(entry);
       }
     }
@@ -609,6 +684,30 @@ function buildRevenueReportInternal(
         return periods;
       })()
     : [];
+  const hourlyTotalsBySlot =
+    includeDailyTotals && input.startDate === input.endDate && input.interval === "day"
+      ? hourlySlotsForDate(input.startDate, input.timeZone).map(({ hour, utcOffset, key }) => {
+          const report = buildRevenueReportInternal(
+            { ...input, eventHourKey: key, orders: input.orders },
+            false,
+          );
+          const currencies = new Map(
+            report.totalsByCurrency.map((total) => [total.currency, total]),
+          );
+          for (const total of totalsByCurrency) {
+            if (!currencies.has(total.currency)) {
+              currencies.set(total.currency, emptyCurrencyTotals(total.currency));
+            }
+          }
+          return {
+            hour,
+            utcOffset,
+            totalsByCurrency: [...currencies.values()].sort((left, right) =>
+              left.currency.localeCompare(right.currency),
+            ),
+          };
+        })
+      : [];
 
   return {
     startDate: input.startDate,
@@ -626,6 +725,7 @@ function buildRevenueReportInternal(
     interval: input.interval,
     totalsByInterval,
     dailyTotalsByDate,
+    hourlyTotalsBySlot,
   };
 }
 

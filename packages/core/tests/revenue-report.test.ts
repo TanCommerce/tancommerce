@@ -111,6 +111,44 @@ it("returns daily per-currency rows using store-local order placement dates", ()
   expect(report.totalsByCurrency).toMatchObject([
     { currency: "USD", orders: 3, itemsSold: 6, couponCount: 1, grossSales: 23_000 },
   ]);
+  expect(report.hourlyTotalsBySlot).toEqual([]);
+});
+
+it("keeps repeated and missing daylight-saving hours distinct in hourly revenue rows", () => {
+  const fallBack = buildRevenueReport({
+    startDate: "2026-11-01",
+    endDate: "2026-11-01",
+    timeZone: "America/Los_Angeles",
+    interval: "day",
+    orders: [
+      { ...baseOrder, placedAt: "2026-11-01T08:15:00.000Z" },
+      {
+        ...baseOrder,
+        orderId: "order-2",
+        placedAt: "2026-11-01T09:15:00.000Z",
+        refundLedger: { orderId: "order-2", entries: [] },
+      },
+    ],
+  });
+  expect(fallBack.hourlyTotalsBySlot).toHaveLength(25);
+  expect(
+    fallBack.hourlyTotalsBySlot
+      .filter((slot) => slot.hour === "01:00")
+      .map((slot) => [slot.utcOffset, slot.totalsByCurrency[0]?.orders]),
+  ).toEqual([
+    ["-07:00", 1],
+    ["-08:00", 1],
+  ]);
+
+  const springForward = buildRevenueReport({
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "America/Los_Angeles",
+    interval: "day",
+    orders: [],
+  });
+  expect(springForward.hourlyTotalsBySlot).toHaveLength(23);
+  expect(springForward.hourlyTotalsBySlot.some((slot) => slot.hour === "02:00")).toBe(false);
 });
 
 it("groups paid-date revenue by the recorded payment date and falls back for legacy paid orders", () => {
