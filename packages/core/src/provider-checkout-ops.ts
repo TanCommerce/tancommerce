@@ -5,6 +5,7 @@ import type {
   ProviderCheckoutOptions,
   ProviderCheckoutRouteOptions,
   ResolveCartOwner,
+  StripeCheckoutOptions,
   TanCommerceOptions,
 } from "./types.ts";
 
@@ -14,16 +15,17 @@ const checkoutId = z.string().regex(/^checkout-[a-f0-9]{64}$/);
 export function providerCheckoutOps(
   name: string,
   resolveOwner: ResolveCartOwner,
-  config: ProviderCheckoutOptions,
+  config: ProviderCheckoutOptions | undefined,
   resolveShopperKind?: TanCommerceOptions["resolveShopperKind"],
+  stripeCheckout?: StripeCheckoutOptions,
 ) {
-  const routes: Array<ProviderCheckoutRouteOptions> = [config, ...(config.alternatives ?? [])].map(
-    (route) => ({
-      ...route,
-      scope: { ...route.scope },
-      requirements: structuredClone(route.requirements),
-    }),
-  );
+  const routes: Array<ProviderCheckoutRouteOptions> = (
+    config ? [config, ...(config.alternatives ?? [])] : []
+  ).map((route) => ({
+    ...route,
+    scope: { ...route.scope },
+    requirements: structuredClone(route.requirements),
+  }));
   const configuredIds = new Set<string>();
   for (const route of routes) {
     if (typeof route.verify !== "function") {
@@ -71,7 +73,7 @@ export function providerCheckoutOps(
         }
         const reservation = readReservation(row.doc);
         const marketplaceCheckout = hasMarketplaceState(row.doc);
-        return routes.flatMap((route) => {
+        const available = routes.flatMap((route) => {
           try {
             const marketplaceRequirement = route.requirements.marketplace;
             const expectedTiming =
@@ -127,6 +129,41 @@ export function providerCheckoutOps(
             return [];
           }
         });
+        if (!stripeCheckout || marketplaceCheckout) {
+          return available;
+        }
+        try {
+          const { createStripeCheckoutClient } =
+            await import("./payment-provider/stripe-provider.ts");
+          createStripeCheckoutClient();
+          const { orderCollection } = await import("./collections/index.ts");
+          const { readExistingOrderPaymentTarget } = await import("./existing-order-payment.ts");
+          const order = await storage.getDocument(orderCollection.name, input.checkoutId);
+          if (!order || order.deletedAt) {
+            return available;
+          }
+          const target = readExistingOrderPaymentTarget(name, order, row, {
+            allowPaymentAttempt:
+              row.doc.providerAttempt !== undefined && row.doc.providerAttempt !== null,
+          });
+          if (available.some((provider) => provider.id === "stripe")) {
+            return available;
+          }
+          return [
+            ...available,
+            {
+              id: "stripe",
+              label: "Stripe",
+              currency: target.amount.currency,
+              style: "hosted" as const,
+              paymentMethods: ["card"],
+              features: [],
+              marketplace: null,
+            },
+          ];
+        } catch {
+          return available;
+        }
       },
     }),
     defineOp({
@@ -173,7 +210,7 @@ export function providerCheckoutOps(
       method: "POST",
       access: "public",
       description:
-        "Start a configured hosted provider payment for an eligible unpaid order owned by the current shopper.",
+        "Start a configured hosted provider or first-party Stripe payment for an eligible unpaid order owned by the current shopper.",
       input: z.strictObject({
         orderId: checkoutId,
         providerId: z
@@ -185,7 +222,21 @@ export function providerCheckoutOps(
         const shopper = await owner(ctx);
         const { assertCheckoutPaymentSelection } = await import("./payment-selection-settings.ts");
         await assertCheckoutPaymentSelection(Boolean(input.providerId));
-        const providerId = input.providerId ?? (routes.length === 1 ? routes[0]?.providerId : null);
+        const hasStripe = Boolean(stripeCheckout);
+        const providerCount = routes.length + (hasStripe && !configuredIds.has("stripe") ? 1 : 0);
+        const providerId =
+          input.providerId ??
+          (providerCount === 1 ? (hasStripe ? "stripe" : routes[0]?.providerId) : null);
+        if (providerId === "stripe" && stripeCheckout && !configuredIds.has("stripe")) {
+          const { startExistingStripeOrderPayment } = await import("./checkout-start.ts");
+          return startExistingStripeOrderPayment(
+            name,
+            shopper,
+            input.orderId,
+            ctx.request,
+            stripeCheckout,
+          );
+        }
         const route = routes.find((candidate) => candidate.providerId === providerId);
         if (!route) {
           throw new CmsError("Select an available payment provider.", "BAD_REQUEST", {

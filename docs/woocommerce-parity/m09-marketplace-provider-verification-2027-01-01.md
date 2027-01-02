@@ -124,3 +124,20 @@ The runner did not reach its signed webhook, transfers, refund, or seller
 recovery steps. Its cleanup restored the temporary seller-binding metadata.
 The unpaid session was then expired through the Stripe test API and read back as
 expired. This is an incomplete checkout attempt, not provider-backed acceptance.
+
+## Paystack account recheck — 2027-01-02 03:24 UTC
+
+A read-only request using the configured Paystack test key fetched the
+[subaccount list](https://paystack.com/docs/v2/api/subaccount/) and each
+individual detail. All three requests returned HTTP 200. Two test-domain NGN
+subaccounts remain active, both report `is_verified=false`, and each detail
+reports matching integration ownership. Identifiers and bank details are
+omitted. Paystack's [subaccount verification guidance](https://support.paystack.com/en/articles/2125314)
+describes an indefinite first-payout delay until an authorized dashboard user
+verifies a new or changed subaccount. No provider write, checkout, refund, or
+payout was attempted. The current account still has no verified seller
+destinations for the M09 acceptance gate.
+
+The local starter environment still has no Flutterwave v4 OAuth client ID or
+client secret. Its test-shaped v3 secret cannot authenticate v4. No v4 request
+was made and no provider object was created or changed.

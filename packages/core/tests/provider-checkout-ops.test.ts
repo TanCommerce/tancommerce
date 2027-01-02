@@ -9,6 +9,7 @@ import { createMarketplaceAllocation } from "../src/marketplace-allocation.ts";
 import { createScopedPaymentProviderRegistry } from "../src/payment-provider/registry.ts";
 import {
   confirmShopper,
+  checkoutEvent,
   context,
   otherShopper,
   op,
@@ -16,6 +17,10 @@ import {
   owner,
   providerInitialize,
   providerVerify,
+  stripeCheckoutConfig,
+  stripeFixture,
+  webhook,
+  webhookSecret,
   setItem,
   writeVariant,
 } from "./checkout-fixture.ts";
@@ -542,6 +547,199 @@ it("starts an owned unpaid order payment using the stored amount and is idempote
     code: "NOT_FOUND",
   });
   expect(providerInitialize).toHaveBeenCalledOnce();
+}, 20_000);
+
+it("lists built-in Stripe for an owned unpaid order when only stripeCheckout is configured", async () => {
+  await setItem(owner, "sand", 1);
+  const checkout = await confirmShopper(owner);
+  const attempt = await getAs(context, { collection: "checkout_attempt", id: checkout.id });
+  if (!attempt) {
+    throw new Error("The checkout attempt is missing.");
+  }
+  const { readReservation } = await import("../src/checkout-store.ts");
+  const reservation = readReservation(attempt.doc);
+  const amount = reservation.quote.payableAmount;
+  if (amount === undefined) {
+    throw new Error("The fixture checkout has no payable amount.");
+  }
+  await commitDocument(
+    "checkout_attempt",
+    checkout.id,
+    { ...attempt.doc, reservationState: "consumed", paymentStatus: "pending", published: false },
+    { ctx: context, expectedRevision: z.int().positive().parse(attempt.doc._revision) },
+  );
+  await commitDocument("order", checkout.id, {
+    checkoutAttemptId: checkout.id,
+    orderNumber: checkout.id,
+    offlineStoreKey: "tancommerce",
+    offlinePayment: {
+      method: "bank_transfer",
+      title: "Bank transfer",
+      description: "Transfer the total",
+      instructions: "Use your order number.",
+      bankAccounts: [{ accountName: "Store", accountNumber: "12345", bankName: "Fixture" }],
+      settingsRevision: 1,
+      dueAmount: amount,
+      currency: reservation.quote.currency,
+    },
+    amount,
+    currency: reservation.quote.currency,
+    pricingSnapshot: {
+      currency: reservation.quote.currency,
+      subtotal: reservation.quote.subtotal,
+      payableAmount: amount,
+    },
+    customerEmail: "buyer@example.com",
+    status: "on-hold",
+    paymentStatus: "unpaid",
+    fulfillmentStatus: "ready",
+    published: false,
+  });
+  const stripe = stripeFixture();
+
+  const cartOperationNames = createCartOps(
+    "tancommerce",
+    () => "shopper:first",
+    true,
+    stripeCheckoutConfig,
+  ).map((operation) => operation.name);
+  expect(cartOperationNames).toContain("tancommerceListPaymentProviders");
+  expect(cartOperationNames).toContain("tancommerceStartExistingOrderPayment");
+
+  const { providerCheckoutOps } = await import("../src/provider-checkout-ops.ts");
+  const ops = providerCheckoutOps(
+    "tancommerce",
+    (request) => {
+      const cookie = request.headers.get("cookie");
+      return cookie === `test-session=${owner}`
+        ? "shopper:first"
+        : cookie === `test-session=${otherShopper}`
+          ? "shopper:second"
+          : null;
+    },
+    undefined,
+    undefined,
+    stripeCheckoutConfig,
+  );
+  const list = ops.find((candidate) => candidate.name === "tancommerceListPaymentProviders");
+  if (!list) {
+    throw new Error("The payment provider listing operation is missing.");
+  }
+  await expect(list.run({ checkoutId: checkout.id }, marketplaceContext(owner))).resolves.toEqual([
+    {
+      id: "stripe",
+      label: "Stripe",
+      currency: reservation.quote.currency,
+      style: "hosted",
+      paymentMethods: ["card"],
+      features: [],
+      marketplace: null,
+    },
+  ]);
+  const pay = ops.find((candidate) => candidate.name === "tancommerceStartExistingOrderPayment");
+  if (!pay) {
+    throw new Error("The existing-order payment operation is missing.");
+  }
+  stripe.settings.loseResponse = true;
+  await expect(
+    pay.run({ orderId: checkout.id, providerId: "stripe" }, marketplaceContext(owner)),
+  ).rejects.toThrow("Stripe checkout could not be loaded. Retry this checkout.");
+  expect(stripe.creates).toHaveLength(1);
+  stripe.settings.loseResponse = false;
+  await expect(
+    pay.run({ orderId: checkout.id, providerId: "stripe" }, marketplaceContext(owner)),
+  ).resolves.toMatchObject({
+    status: "ready",
+    checkoutId: checkout.id,
+    url: "https://checkout.stripe.com/c/pay/cs_test_1",
+  });
+  await expect(
+    pay.run({ orderId: checkout.id, providerId: "stripe" }, marketplaceContext(owner)),
+  ).resolves.toMatchObject({
+    status: "ready",
+    checkoutId: checkout.id,
+    url: "https://checkout.stripe.com/c/pay/cs_test_1",
+  });
+  expect(stripe.creates).toHaveLength(2);
+  expect(stripe.creates[0]?.key).toBe(`tancommerce-${checkout.id}`);
+  expect(stripe.creates[1]?.key).toBe(`tancommerce-${checkout.id}`);
+  expect(stripe.creates[1]?.form.get("line_items[0][price_data][unit_amount]")).toBe(
+    String(amount),
+  );
+  await expect(
+    pay.run({ orderId: checkout.id, providerId: "stripe" }, marketplaceContext(otherShopper)),
+  ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  const storedOrder = await getAs(context, { collection: "order", id: checkout.id });
+  if (!storedOrder) {
+    throw new Error("The unpaid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      ...storedOrder.doc,
+      amount: amount + 1,
+      pricingSnapshot: {
+        ...z
+          .object({ currency: z.string(), subtotal: z.int(), payableAmount: z.int() })
+          .passthrough()
+          .parse(storedOrder.doc.pricingSnapshot),
+        payableAmount: amount + 1,
+      },
+      published: false,
+    },
+    { ctx: context, expectedRevision: z.int().positive().parse(storedOrder.doc._revision) },
+  );
+  await expect(
+    pay.run({ orderId: checkout.id, providerId: "stripe" }, marketplaceContext(owner)),
+  ).rejects.toThrow("This order is not eligible for payment.");
+  expect(stripe.creates).toHaveLength(2);
+  const changedOrder = await getAs(context, { collection: "order", id: checkout.id });
+  if (!changedOrder) {
+    throw new Error("The changed unpaid order is missing.");
+  }
+  await commitDocument(
+    "order",
+    checkout.id,
+    {
+      ...changedOrder.doc,
+      amount,
+      pricingSnapshot: {
+        ...z
+          .object({ currency: z.string(), subtotal: z.int(), payableAmount: z.int() })
+          .passthrough()
+          .parse(changedOrder.doc.pricingSnapshot),
+        payableAmount: amount,
+      },
+      published: false,
+    },
+    { ctx: context, expectedRevision: z.int().positive().parse(changedOrder.doc._revision) },
+  );
+  const session = [...stripe.created.values()][0];
+  if (!session) {
+    throw new Error("Stripe did not create an order payment session.");
+  }
+  stripe.capture(session);
+  vi.stubEnv("STRIPE_WEBHOOK_SECRET", webhookSecret);
+  const event = await webhook(checkoutEvent("evt_existingorderpayment", session));
+  expect(event.status).toBe(204);
+  expect(await getAs(context, { collection: "order", id: checkout.id })).toMatchObject({
+    doc: {
+      amount,
+      paymentStatus: "paid",
+      status: "processing",
+      stripePaymentIntentId: "pi_cs_test_1",
+    },
+  });
+  const paidOrder = await getAs(context, { collection: "order", id: checkout.id });
+  expect(paidOrder?.doc).toMatchObject({ offlinePayment: null, offlineStoreKey: "" });
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
+  expect((await webhook(checkoutEvent("evt_existingorderpayment", session))).status).toBe(204);
+  expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
+    4,
+  );
 }, 20_000);
 
 it("refuses to start a generic payment with an orphaned marketplace binding", async () => {

@@ -295,6 +295,71 @@ export async function settleStripeCheckout(
       evidence?.state === "pending" || evidence?.state === "ignored" ? evidence.state : "processed";
     if (state === "processed" && reservation.paymentStatus !== "paid") {
       if (evidence?.state === "captured") {
+        const preexistingOrder = await tx.getDocument(orders, attemptId);
+        if (preexistingOrder && !preexistingOrder.deletedAt) {
+          let targetAmount: { amount: number; currency: string };
+          try {
+            const { readExistingOrderPaymentTarget } = await import("./existing-order-payment.ts");
+            const target = readExistingOrderPaymentTarget(
+              z.string().min(1).parse(attempt.doc.storeId),
+              preexistingOrder,
+              attempt,
+              { allowPaymentAttempt: true },
+            );
+            targetAmount = target.amount;
+          } catch {
+            return "pending";
+          }
+          if (targetAmount.amount !== amount || targetAmount.currency !== quote.currency) {
+            return "pending";
+          }
+          const paidAt = notice.stripePaidEventAt ?? new Date().toISOString();
+          const paidOrder = {
+            ...preexistingOrder.doc,
+            offlinePayment: null,
+            offlineStoreKey: "",
+          };
+          await putTransactionalDocument({
+            tx,
+            collection: orders,
+            id: attemptId,
+            title:
+              typeof preexistingOrder.doc.orderNumber === "string"
+                ? preexistingOrder.doc.orderNumber
+                : attemptId,
+            existing: preexistingOrder,
+            expectedRevision: revision.parse(preexistingOrder.doc._revision),
+            document: {
+              ...paidOrder,
+              status: "processing",
+              paymentStatus: "paid",
+              paidAt,
+              stripePaymentIntentId: evidence.intentId,
+              published: false,
+            },
+          });
+          await issueDownloadGrants(tx, attemptId, reservation.downloadSnapshot ?? []);
+          await putTransactionalDocument({
+            tx,
+            collection: attempts,
+            id: attemptId,
+            title: typeof attempt.doc.cartKey === "string" ? attempt.doc.cartKey : attemptId,
+            existing: attempt,
+            expectedRevision: revision.parse(attempt.doc._revision),
+            document: {
+              ...attempt.doc,
+              paymentStatus: "paid",
+              reservationState: "consumed",
+              completedEffects: [
+                ...new Set([
+                  "payment",
+                  ...(z.array(z.string()).safeParse(attempt.doc.completedEffects).data ?? []),
+                ]),
+              ],
+            },
+          });
+          return "processed";
+        }
         const allocated = await allocateStock(
           tx,
           attemptId,

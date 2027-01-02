@@ -9,6 +9,7 @@ import { getCheckoutStorage, readReservation } from "./checkout-store.ts";
 import {
   cartCollection,
   checkoutAttemptCollection,
+  orderCollection,
   productVariantCollection,
 } from "./collections/index.ts";
 import { createStripeCheckoutClient } from "./payment-provider/stripe-provider.ts";
@@ -19,6 +20,7 @@ import {
 } from "./payment-provider/stripe-identity.ts";
 import { recheckStripeCheckoutEvents } from "./stripe-webhook.ts";
 import { hasMarketplaceState } from "./marketplace-state.ts";
+import { readExistingOrderPaymentTarget } from "./existing-order-payment.ts";
 import {
   bindStripeMarketplaceDestinations,
   prepareStripeMarketplaceDestinations,
@@ -532,6 +534,232 @@ async function startCheckout(
     throw new CmsError("Stripe did not return a valid checkout URL.", "INTERNAL");
   }
   return { checkoutId: id, url: url.href };
+}
+
+/** Start an idempotent first-party Stripe Session for a verified unpaid offline order. */
+export async function startExistingStripeOrderPayment(
+  name: string,
+  owner: string,
+  orderId: string,
+  request: Request | undefined,
+  options: StripeCheckoutOptions,
+) {
+  if (!request) {
+    throw new CmsError("A shopper session is required.", "UNAUTHORIZED");
+  }
+  const id = z
+    .string()
+    .regex(/^checkout-[a-f0-9]{64}$/)
+    .parse(orderId);
+  const storage = await getCheckoutStorage();
+  const key = cartId(name, owner);
+  const initialAttempt = ownedAttempt(await storage.getDocument(collection, id), key);
+  const initialOrder = await storage.getDocument(orderCollection.name, id);
+  if (!initialOrder || initialOrder.deletedAt) {
+    throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+  }
+  const initialTarget = readExistingOrderPaymentTarget(name, initialOrder, initialAttempt, {
+    allowPaymentAttempt: true,
+  });
+  if (hasMarketplaceState(initialAttempt.doc)) {
+    throw new CmsError("Marketplace order payment is unavailable.", "NOT_CONFIGURED");
+  }
+  const stripe = createStripeCheckoutClient();
+  const stripeAccountId = await requestStripe(() => stripe.accountId());
+  if (!stripeRequestSchema.shape.stripeAccountId.safeParse(stripeAccountId).success) {
+    throw new CmsError("Stripe did not return a platform account.", "INTERNAL");
+  }
+  let stripeCustomerId: string | undefined;
+  if (options.resolveStripeCustomerId) {
+    const resolved = await options.resolveStripeCustomerId({ request, owner });
+    if (resolved !== null) {
+      const valid = z
+        .string()
+        .regex(/^cus_[a-zA-Z0-9]{1,64}$/)
+        .safeParse(resolved);
+      if (!valid.success) {
+        throw new CmsError("The configured Stripe Customer could not be used.", "NOT_CONFIGURED");
+      }
+      stripeCustomerId = valid.data;
+    }
+  }
+  const prepared = await storage.transaction(async (tx) => {
+    await tx.getDocument(cartCollection.name, key);
+    const row = ownedAttempt(await tx.getDocument(collection, id), key);
+    const order = await tx.getDocument(orderCollection.name, id);
+    if (!order || order.deletedAt || hasMarketplaceState(row.doc)) {
+      throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+    }
+    const target = readExistingOrderPaymentTarget(name, order, row, { allowPaymentAttempt: true });
+    if (
+      target.amount.amount !== initialTarget.amount.amount ||
+      target.amount.currency !== initialTarget.amount.currency ||
+      target.customerEmail !== initialTarget.customerEmail
+    ) {
+      throw new CmsError("This order changed while payment was starting.", "CONFLICT");
+    }
+    const existing = readStripeRequest(row.doc);
+    if (existing) {
+      if (
+        existing.stripeAccountId !== stripeAccountId ||
+        existing.stripeSessionOptions.livemode !== stripe.livemode ||
+        existing.stripeSessionOptions.customerEmail !== target.customerEmail ||
+        (existing.stripeSessionOptions.customerId ?? null) !== (stripeCustomerId ?? null)
+      ) {
+        throw new CmsError("This order belongs to a different Stripe payment request.", "CONFLICT");
+      }
+      return { ...existing, amount: target.amount };
+    }
+    const hasStoredProviderAttempt =
+      row.doc.providerAttempt !== undefined &&
+      row.doc.providerAttempt !== null &&
+      !(
+        typeof row.doc.providerAttempt === "object" &&
+        !Array.isArray(row.doc.providerAttempt) &&
+        Object.keys(row.doc.providerAttempt).length === 0
+      );
+    if (
+      hasProviderIdentity(row.doc.providerIdentity) ||
+      hasStoredProviderAttempt ||
+      Boolean(row.doc.providerReferenceKey) ||
+      Boolean(row.doc.providerSessionKey)
+    ) {
+      throw new CmsError("This order already has a payment request.", "CONFLICT");
+    }
+    const idempotencyKey = `tancommerce-${id}`;
+    await assertLegacyStripeReferenceAvailable(
+      tx,
+      id,
+      stripeAccountId,
+      "stripeIdempotencyKey",
+      idempotencyKey,
+    );
+    const expiresAt = (Math.ceil(Date.now() / 1000) + sessionDurationSeconds) * 1000;
+    const environment: "live" | "test" = stripe.livemode ? "live" : "test";
+    const successUrl = returnUrl(options.successUrl, id, stripe.livemode);
+    const cancelUrl = returnUrl(options.cancelUrl, id, stripe.livemode);
+    const checkout = {
+      stripeAccountId,
+      stripeIdempotencyKey: idempotencyKey,
+      providerReferenceKey: stripeIdentityKey(
+        "reference",
+        stripeAccountId,
+        environment,
+        idempotencyKey,
+      ),
+      providerIdentity: {
+        provider: "stripe" as const,
+        account: stripeAccountId,
+        environment,
+        reference: idempotencyKey,
+      },
+      stripeSessionOptions: {
+        livemode: stripe.livemode,
+        successUrl,
+        cancelUrl,
+        customerEmail: target.customerEmail,
+        customerId: stripeCustomerId,
+        expiresAt,
+      },
+    };
+    await saveAttempt(tx, id, row.doc, checkout);
+    return { ...checkout, stripeSessionId: undefined, amount: target.amount };
+  });
+
+  const expiresAt = prepared.stripeSessionOptions.expiresAt;
+  if (!expiresAt) {
+    throw new CmsError("The Stripe payment session could not be prepared.", "INTERNAL");
+  }
+  const session = await requestStripe(() =>
+    prepared.stripeSessionId
+      ? stripe.retrieveSession(prepared.stripeSessionId)
+      : stripe.createSession({
+          orderDraftId: id,
+          amount: prepared.amount,
+          successUrl: prepared.stripeSessionOptions.successUrl,
+          cancelUrl: prepared.stripeSessionOptions.cancelUrl,
+          idempotencyKey: prepared.stripeIdempotencyKey,
+          expiresAt: expiresAt / 1000,
+          customerEmail: prepared.stripeSessionOptions.customerEmail,
+          customerId: prepared.stripeSessionOptions.customerId,
+        }),
+  );
+  const sessionCustomerId =
+    typeof session.customer === "string" ? session.customer : session.customer?.id;
+  const url = URL.parse(session.url ?? "");
+  if (
+    !sessionIdSchema.safeParse(session.id).success ||
+    !session.id.startsWith(stripe.livemode ? "cs_live_" : "cs_test_") ||
+    session.livemode !== stripe.livemode ||
+    session.mode !== "payment" ||
+    session.metadata?.checkoutAttemptId !== id ||
+    session.amount_total !== prepared.amount.amount ||
+    session.currency?.toUpperCase() !== prepared.amount.currency ||
+    session.expires_at !== expiresAt / 1000 ||
+    (sessionCustomerId ?? null) !== (prepared.stripeSessionOptions.customerId ?? null) ||
+    !url ||
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password
+  ) {
+    throw new CmsError("Stripe returned a session that does not match the order.", "INTERNAL");
+  }
+  if (!prepared.stripeSessionId) {
+    await storage.transaction(async (tx) => {
+      const row = ownedAttempt(await tx.getDocument(collection, id), key);
+      const order = await tx.getDocument(orderCollection.name, id);
+      if (!order || order.deletedAt) {
+        throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+      }
+      const target = readExistingOrderPaymentTarget(name, order, row, {
+        allowPaymentAttempt: true,
+      });
+      const current = readStripeRequest(row.doc);
+      if (
+        !current ||
+        current.stripeIdempotencyKey !== prepared.stripeIdempotencyKey ||
+        current.stripeAccountId !== stripeAccountId ||
+        target.amount.amount !== prepared.amount.amount ||
+        target.amount.currency !== prepared.amount.currency
+      ) {
+        throw new CmsError("The Stripe order payment identity changed.", "CONFLICT");
+      }
+      await assertLegacyStripeReferenceAvailable(
+        tx,
+        id,
+        stripeAccountId,
+        "stripeSessionId",
+        session.id,
+      );
+      await saveAttempt(tx, id, row.doc, {
+        stripeSessionId: session.id,
+        providerSessionKey: stripeIdentityKey(
+          "session",
+          stripeAccountId,
+          stripe.livemode ? "live" : "test",
+          session.id,
+        ),
+        providerIdentity: {
+          provider: "stripe",
+          account: stripeAccountId,
+          environment: stripe.livemode ? "live" : "test",
+          reference: prepared.stripeIdempotencyKey,
+          session: session.id,
+        },
+      });
+    });
+    await recheckStripeCheckoutEvents(id, stripe);
+  }
+  const refreshed = ownedAttempt(await storage.getDocument(collection, id), key);
+  const order = await storage.getDocument(orderCollection.name, id);
+  if (!order || order.deletedAt) {
+    throw new CmsError("This order is not eligible for payment.", "CONFLICT");
+  }
+  readExistingOrderPaymentTarget(name, order, refreshed, { allowPaymentAttempt: true });
+  if (session.status !== "open") {
+    return { status: "unknown" as const, checkoutId: id };
+  }
+  return { status: "ready" as const, checkoutId: id, url: url.href };
 }
 
 /** Server-selected marketplace routing, bound before the provider request. */
