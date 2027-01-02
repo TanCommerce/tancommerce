@@ -1,5 +1,12 @@
 # tancommerce
 
+## 0.18.1
+
+### Patch Changes
+
+- 4258333: Add a staff-authorized customer spend report grouped by saved order email and currency, plus the starter admin screen.
+- f3d5512: Enable first-party Stripe Checkout for eligible existing unpaid orders.
+
 ## 0.18.0
 
 ### Minor Changes
