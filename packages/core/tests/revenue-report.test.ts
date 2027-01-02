@@ -813,55 +813,55 @@ it("rejects product refund quantities that exceed a saved line across refund eve
   ).toThrow("Revenue product refund quantity exceeds its saved order line");
 });
 
-it("fails closed on a product report when a shipping-only refund has no product row", () => {
+it("omits a shipping-only refund when WooCommerce has no product lookup row", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
-  expect(() =>
-    buildRevenueReport({
-      startDate: "2026-12-20",
-      endDate: "2026-12-20",
-      timeZone: "UTC",
-      segmentBy: "product",
-      orders: [
-        {
-          ...baseOrder,
-          placedAt: "2026-12-19T12:00:00.000Z",
-          status: "partially_refunded",
-          paymentStatus: "partially_refunded",
-          refundedAmount: 50,
-          items: [
-            { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
-          ],
-          pricingSnapshot: {
-            currency: "USD",
-            subtotal: 1000,
-            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
-          },
-          refundLedger: {
-            orderId: "order-1",
-            entries: [
-              {
-                requestId: "00000000-0000-4000-8000-000000000001",
-                digest: "a".repeat(64),
-                actor: "staff-1",
-                amount: 50,
-                currency: "USD",
-                method: "manual",
-                components: {
-                  items: [],
-                  shipping: { amount: 50, taxAmount: 0, taxes: [] },
-                  fees: [],
-                },
-                externalReference: "refund-1",
-                status: "recorded",
-                createdAt: refundedAt,
-                refundedAt,
-              },
-            ],
-          },
+  const report = buildRevenueReport({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    segmentBy: "product",
+    orders: [
+      {
+        ...baseOrder,
+        placedAt: "2026-12-19T12:00:00.000Z",
+        status: "partially_refunded",
+        paymentStatus: "partially_refunded",
+        refundedAmount: 50,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 1000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
         },
-      ],
-    }),
-  ).toThrow("Revenue product segments cannot attribute a refund without a product line");
+        refundLedger: {
+          orderId: "order-1",
+          entries: [
+            {
+              requestId: "00000000-0000-4000-8000-000000000001",
+              digest: "a".repeat(64),
+              actor: "staff-1",
+              amount: 50,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [],
+                shipping: { amount: 50, taxAmount: 0, taxes: [] },
+                fees: [],
+              },
+              externalReference: "refund-1",
+              status: "recorded",
+              createdAt: refundedAt,
+              refundedAt,
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toEqual([]);
 });
 
 it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two coupons", () => {

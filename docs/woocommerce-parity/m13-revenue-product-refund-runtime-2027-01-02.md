@@ -6,7 +6,8 @@ Observed on 2027-01-02 in the repository's isolated local WooCommerce test
 environment using WordPress 7.1, WooCommerce 11.4.2, PHP 8.3, and MariaDB 11.8.
 The disposable fixture creates a taxable two-unit product order with $10.00
 shipping under a temporary 10% product and shipping tax rate. It then records
-two partial refunds on the same day. Each refund returns one unit for $25.00
+two partial refunds on the same day and a third shipping-only refund on the
+following day. Each refund returns one unit for $25.00
 before tax and $2.50 product tax, plus $2.50 shipping and $0.25 shipping tax.
 It synchronizes order stats and product lookup rows for the order and both
 refunds before querying Revenue with `segmentby=product`. The fixture restores
@@ -26,7 +27,9 @@ WooCommerce 11.4.2 saved one sale row and two negative refund rows.
 | Refund 1 |       -1 |     -$25.00 |      -$2.50 |   -$2.50 |               -$30.25 |
 | Refund 2 |       -1 |     -$25.00 |      -$2.50 |   -$2.50 |               -$30.25 |
 
-Across both dates, the WooCommerce product segment reported zero net items,
+The separate shipping-only refund has no product lookup row and contributes no
+product segment refund row. Across the sale and item-refund dates, the
+WooCommerce product segment reported zero net items,
 $60.50 total sales, -$60.50 in the `refunds` segment field, $5.00 product tax,
 $5.00 shipping, $50.00 net revenue, and three order-stat rows. The sale-day
 segment had two items and one order row. The refund-day segment had two
@@ -44,7 +47,7 @@ remains an explicit response contract limitation for field-level parity.
 ## Limits
 
 This runtime comparison covers one product, two refund events, one refunded
-unit per event, and one product tax rate. It does not verify fee-only or
-shipping-only refund attribution, another currency, representative-host
-behavior, or released behavior. This is bounded local runtime evidence and
+unit per event, and one product tax rate. The shipping-only omission is verified for this product query. Fee-only refund
+behavior, another currency, representative-host behavior, and released
+behavior remain unverified. This is bounded local runtime evidence and
 does not close M13 or WooCommerce core parity.

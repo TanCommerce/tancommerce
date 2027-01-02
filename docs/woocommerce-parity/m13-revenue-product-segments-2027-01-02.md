@@ -41,8 +41,7 @@ WooCommerce 11.4.2 fixtures verify the one-cent shipping result for two lines
 with the same product ID and two coupons, plus taxed item-and-shipping refunds for one and two product IDs
 on their refund event dates. Saved item refunds map through historical variant
 identity, and saved shipping refunds are split by refunded item quantity.
-Taxed item and shipping refunds now have an executable WooCommerce comparison. Fee-only and shipping-only product segment rows remain unsupported
-pending executable comparisons. Product names are not
+Taxed item and shipping refunds now have executable WooCommerce comparisons. A shipping-only refund with no product lookup row is omitted from product segments, matching WooCommerce. Fee-only refund behavior remains unverified. Product names are not
 stored on line snapshots, so the starter labels rows with saved product IDs.
 WooCommerce product segments have no `gross_sales` column, so TanCommerce
 returns `grossSales: null` for product rows. Unsupported cases return a conflict

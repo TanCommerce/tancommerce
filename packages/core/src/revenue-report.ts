@@ -1210,10 +1210,7 @@ export function buildRevenueReport(input: {
             );
           }
           if (components.items.length === 0) {
-            throw new CmsError(
-              "Revenue product segments cannot attribute a refund without a product line.",
-              "CONFLICT",
-            );
+            continue;
           }
           const productRefundItems = components.items.filter(
             (item) => itemsByVariant.get(item.variantId)?.productId === productId,
