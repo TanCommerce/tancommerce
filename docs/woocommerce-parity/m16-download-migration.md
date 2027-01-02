@@ -79,6 +79,20 @@ and rejection of access-bearing fields.
 A representative deployed host, licensed source export and provider/host
 verification remain open.
 
+On 2027-01-02, the following local CMS-backed entitlement and reporting tests
+passed 32 tests across five files:
+
+```sh
+vp test packages/core/tests/digital-download.test.ts packages/core/tests/admin-download-access.test.ts packages/core/tests/download-quantity.test.ts packages/core/tests/download-report.test.ts packages/core/tests/download-report-csv.test.ts
+```
+
+These exercise private grant ownership, unpaid and expired denial, captured
+Stripe and registered-provider settlement, download listing, partial-refund
+retention, staff revoke/restore and regeneration, per-unit limits, and report
+filters. They verify TanCommerce core behavior against local CMS storage. They
+do not import historical WooCommerce permissions or verify a representative
+host, provider account, licensed source export, or released consumer.
+
 ## Per-unit limits
 
 The preview sets `downloadLimitPerUnit` on the product or variation. Checkout
