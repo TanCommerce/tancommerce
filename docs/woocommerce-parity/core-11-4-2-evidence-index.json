@@ -4824,7 +4824,7 @@
         "docs/woocommerce-parity/m05-existing-order-payment.md"
       ],
       "targetEvidenceFiles11_4_2": ["docs/woocommerce-parity/m05-existing-order-payment.md"],
-      "remainingGaps11_4_2": "Only configured hosted provider routes for existing on-hold bank-transfer or cheque orders are supported. Marketplace orders, cash on delivery, other order shapes, a time-based order-expiry policy, deliberate new attempts after definitive provider failure, the starter built-in stripeCheckout path, external host verification, provider sandbox verification, and released-consumer verification remain open."
+      "remainingGaps11_4_2": "Existing on-hold bank-transfer or cheque orders can use configured hosted provider routes or the first-party Stripe Checkout route. Marketplace orders, cash on delivery, other order shapes, a time-based order-expiry policy, deliberate new attempts after definitive provider failure, external host verification, provider sandbox settlement verification, and released-consumer verification remain open."
     }
   ]
 }
