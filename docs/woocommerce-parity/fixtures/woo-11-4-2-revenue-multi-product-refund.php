@@ -122,12 +122,12 @@ $order->set_address(
 	),
 	'shipping'
 );
-$order->add_product( $product, 1 );
+$order->add_product( $product, 2 );
 $order->add_product( $second_product, 1 );
 $shipping = new WC_Order_Item_Shipping();
 $shipping->set_method_title( 'Reference shipping' );
 $shipping->set_method_id( 'flat_rate' );
-$shipping->set_total( '10.00' );
+$shipping->set_total( '12.00' );
 $order->add_item( $shipping );
 $order->calculate_totals( true );
 $order->set_date_paid( new WC_DateTime( '2026-11-03 12:00:00', new DateTimeZone( 'UTC' ) ) );
@@ -140,14 +140,14 @@ $second_line_item_id = $line_item_ids[1];
 $shipping_item_id = array_key_first( $order->get_items( 'shipping' ) );
 $refund = wc_create_refund(
 	array(
-		'amount'   => 66.00,
+		'amount'   => 94.60,
 		'reason'   => 'Product-segment parity fixture',
 		'order_id' => $order->get_id(),
 		'date_created' => new WC_DateTime( '2026-11-04 12:00:00', new DateTimeZone( 'UTC' ) ),
 		'line_items' => array(
-			$line_item_id        => array( 'qty' => 1, 'refund_total' => 25.00, 'refund_tax' => array( $tax_rate_id => 2.50 ) ),
+			$line_item_id        => array( 'qty' => 2, 'refund_total' => 50.00, 'refund_tax' => array( $tax_rate_id => 5.00 ) ),
 			$second_line_item_id => array( 'qty' => 1, 'refund_total' => 30.00, 'refund_tax' => array( $tax_rate_id => 3.00 ) ),
-			$shipping_item_id    => array( 'qty' => 1, 'refund_total' => 5.00, 'refund_tax' => array( $tax_rate_id => 0.50 ) ),
+			$shipping_item_id    => array( 'qty' => 1, 'refund_total' => 6.00, 'refund_tax' => array( $tax_rate_id => 0.60 ) ),
 		),
 	)
 );

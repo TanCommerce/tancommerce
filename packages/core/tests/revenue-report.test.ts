@@ -590,15 +590,15 @@ it("allocates a multi-product refund shipping amount across refunded product qua
         placedAt: "2026-12-19T12:00:00.000Z",
         status: "partially_refunded",
         paymentStatus: "partially_refunded",
-        refundedAmount: 650,
+        refundedAmount: 890,
         items: [
-          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          { variantId: "variant-mug", productId: "product-mug", quantity: 2, unitAmount: 1000 },
           { variantId: "variant-cup", productId: "product-cup", quantity: 1, unitAmount: 2000 },
         ],
         pricingSnapshot: {
           currency: "USD",
-          subtotal: 3000,
-          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 100 },
+          subtotal: 4000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 150 },
         },
         refundLedger: {
           orderId: "order-1",
@@ -607,15 +607,15 @@ it("allocates a multi-product refund shipping amount across refunded product qua
               requestId: "00000000-0000-4000-8000-000000000002",
               digest: "b".repeat(64),
               actor: "staff-1",
-              amount: 650,
+              amount: 890,
               currency: "USD",
               method: "manual",
               components: {
                 items: [
-                  { variantId: "variant-mug", quantity: 1, amount: 250, taxAmount: 0, taxes: [] },
+                  { variantId: "variant-mug", quantity: 2, amount: 500, taxAmount: 0, taxes: [] },
                   { variantId: "variant-cup", quantity: 1, amount: 300, taxAmount: 0, taxes: [] },
                 ],
-                shipping: { amount: 100, taxAmount: 0, taxes: [] },
+                shipping: { amount: 90, taxAmount: 0, taxes: [] },
                 fees: [],
               },
               externalReference: "refund-multi-product",
@@ -633,13 +633,13 @@ it("allocates a multi-product refund shipping amount across refunded product qua
     {
       segmentId: "product-cup",
       totalsByCurrency: [
-        { orders: 2, itemsSold: 0, returns: 350, netSales: 1700, shipping: 0, totalSales: 1700 },
+        { orders: 2, itemsSold: 0, returns: 330, netSales: 1700, shipping: 20, totalSales: 1720 },
       ],
     },
     {
       segmentId: "product-mug",
       totalsByCurrency: [
-        { orders: 2, itemsSold: 0, returns: 300, netSales: 750, shipping: 0, totalSales: 750 },
+        { orders: 2, itemsSold: 0, returns: 560, netSales: 1500, shipping: 40, totalSales: 1540 },
       ],
     },
   ]);
