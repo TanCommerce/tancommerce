@@ -65,3 +65,16 @@ against CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
 This is local candidate evidence only. It does not establish a registry-only
 consumer, a released artifact, licensed WooCommerce Min/Max execution, approval
 of the complete extension inventory, or full M14 parity.
+
+## Post-merge main recheck on 2027-01-02
+
+After PR #783 merged, the same focused tests and isolated candidate consumer
+were rerun from `origin/main` at `9e209455e13745970dfd40961afc1b617dfc9a86`.
+The 29 passing and 7 skipped focused tests remained unchanged. All 12 candidate
+consumer scenarios passed again for TanCommerce `0.18.0`, Min/Max `0.4.0`, and
+CMS `0.1.0`. The TanCommerce candidate archive SHA-256 was
+`77c15c6c049a616aacb392547af78c5e84b1b02bdd3d3dc14a507bc188acf0ff`.
+
+The consumer remains a locally packed candidate. Public registry installation,
+licensed WooCommerce execution, independent inventory approval, and full M14
+parity remain unverified.
