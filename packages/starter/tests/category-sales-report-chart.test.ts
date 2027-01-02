@@ -291,6 +291,22 @@ it("adds duplicate date and currency rows without exceeding safe integer bounds"
   expect(result.series[0]?.values).toEqual([3000]);
 });
 
+it("preserves negative refund-event values in revenue chart series", () => {
+  const result = buildCategorySalesChartSeries({
+    current: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      dailyTotalsByCurrency: [
+        { date: "2026-12-20", currency: "USD", itemsSold: 1, netSales: 2000, orders: 1 },
+        { date: "2026-12-21", currency: "USD", itemsSold: -1, netSales: -900, orders: 0 },
+      ],
+    },
+    metric: "itemsSold",
+  });
+
+  expect(result.series[0]?.values).toEqual([1, -1]);
+});
+
 it("rejects chart totals beyond safe integer bounds", () => {
   expect(() =>
     buildCategorySalesChartSeries({

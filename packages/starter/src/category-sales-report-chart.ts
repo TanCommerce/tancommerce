@@ -269,7 +269,7 @@ function sumByInterval(
     }
     const bucket = formatDate(key);
     const total = (totals.get(bucket) ?? 0n) + BigInt(row[metric]);
-    if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < BigInt(Number.MIN_SAFE_INTEGER)) {
       throw new RangeError("Category report chart totals exceed supported bounds.");
     }
     totals.set(bucket, total);
@@ -289,7 +289,7 @@ function sumHourly(
       }
       return sum + BigInt(row[metric]);
     }, 0n);
-    if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+    if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < BigInt(Number.MIN_SAFE_INTEGER)) {
       throw new RangeError("Category report chart totals exceed supported bounds.");
     }
     return Number(total);

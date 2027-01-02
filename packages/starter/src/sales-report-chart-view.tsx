@@ -45,6 +45,9 @@ export function SalesReportChart({
   comparison,
   title = "Category sales trends",
   description = "Whole-store totals.",
+  dateDescription = "order placement dates",
+  metricOptions = chartMetrics,
+  intervalOptions,
   headingId = "sales-report-chart-heading",
   products = [],
   variants,
@@ -53,11 +56,19 @@ export function SalesReportChart({
   comparison?: SalesReportChartData;
   title?: string;
   description?: string;
+  dateDescription?: string;
+  metricOptions?: ReadonlyArray<{ id: SalesReportChartMetric; label: string }>;
+  intervalOptions?: ReadonlyArray<SalesReportChartInterval>;
   headingId?: string;
   products?: ReadonlyArray<SalesReportProduct>;
   variants?: ReadonlyArray<SalesReportVariant>;
 }) {
-  const [metric, setMetric] = useState<SalesReportChartMetric>("itemsSold");
+  const [selectedMetric, setSelectedMetric] = useState<SalesReportChartMetric>(
+    metricOptions[0]?.id ?? "orders",
+  );
+  const metric = metricOptions.some((option) => option.id === selectedMetric)
+    ? selectedMetric
+    : (metricOptions[0]?.id ?? "orders");
   const [interval, setInterval] = useState<SalesReportChartInterval>("day");
   const [chartType, setChartType] = useState<"line" | "bar">("line");
   const [showCurrent, setShowCurrent] = useState(true);
@@ -65,7 +76,8 @@ export function SalesReportChart({
   const [currency, setCurrency] = useState("");
   const currentDailyTotals = current.dailyTotalsByCurrency ?? [];
   const comparisonDailyTotals = comparison?.dailyTotalsByCurrency ?? [];
-  const intervals = getSalesReportChartIntervals(current.startDate, current.endDate);
+  const intervals =
+    intervalOptions ?? getSalesReportChartIntervals(current.startDate, current.endDate);
   const selectedInterval = intervals.includes(interval) ? interval : "day";
   const currentHourlyTotals = current.hourlyTotalsBySlot ?? [];
   const comparisonHourlyTotals = comparison?.hourlyTotalsBySlot ?? [];
@@ -142,6 +154,7 @@ export function SalesReportChart({
       ? productSegments.flatMap((segment) => segment.series)
       : (chartData?.series ?? [])
   ).filter((series) => (series.period === "current" ? showCurrent : showComparison));
+  const minimum = Math.min(0, ...visibleSeries.flatMap((series) => series.values));
   const maximum = Math.max(1, ...visibleSeries.flatMap((series) => series.values));
   const width = 800;
   const height = 240;
@@ -155,17 +168,18 @@ export function SalesReportChart({
     chartData && chartData.dates.length > 1
       ? left + (index / (chartData.dates.length - 1)) * plotWidth
       : left + plotWidth / 2;
-  const pointY = (value: number) => top + plotHeight - (value / maximum) * plotHeight;
+  const pointY = (value: number) => top + ((maximum - value) / (maximum - minimum)) * plotHeight;
+  const zeroY = pointY(0);
   const xLabelStride = Math.max(1, Math.ceil((chartData?.dates.length ?? 0) / 8));
-  const metricLabel = chartMetrics.find((option) => option.id === metric)?.label ?? "Items sold";
+  const metricLabel = metricOptions.find((option) => option.id === metric)?.label ?? "Items sold";
 
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{title}</h2>
       <p>
-        {description} Totals use order placement dates in {current.timeZone}. Counts combine
-        currencies. Net sales stay separate by currency. Weekly buckets start on{" "}
-        {weekDays[currentWeekStartsOn]}. The displayed chart uses the current period
+        {description} Totals use {dateDescription} in {current.timeZone}. Counts combine currencies.
+        Net sales stay separate by currency. Weekly buckets start on {weekDays[currentWeekStartsOn]}
+        . The displayed chart uses the current period
         {comparison ? " and comparison period by interval position." : "."}
         {selectedInterval === "hour"
           ? " Hour buckets use store-local time and include the UTC offset to distinguish repeated daylight-saving hours."
@@ -191,14 +205,14 @@ export function SalesReportChart({
       </label>
       <fieldset className="cms-commerce-chart-options">
         <legend>Chart metric</legend>
-        {chartMetrics.map((option) => (
+        {metricOptions.map((option) => (
           <label className="cms-commerce-check" key={option.id}>
             <input
               type="radio"
               name="sales-report-chart-metric"
               value={option.id}
               checked={metric === option.id}
-              onChange={() => setMetric(option.id)}
+              onChange={() => setSelectedMetric(option.id)}
             />
             {option.label}
           </label>
@@ -304,8 +318,8 @@ export function SalesReportChart({
                         className="cms-commerce-chart-axis"
                         x1={left}
                         x2={width - right}
-                        y1={top + plotHeight}
-                        y2={top + plotHeight}
+                        y1={segmentPointY(0)}
+                        y2={segmentPointY(0)}
                       />
                       {chartType === "line"
                         ? segmentSeries.map((series) => {
@@ -334,14 +348,15 @@ export function SalesReportChart({
                                 index * bandWidth +
                                 seriesIndex * (bandWidth / segmentSeries.length);
                               const y = segmentPointY(value);
+                              const baseline = segmentPointY(0);
                               return (
                                 <rect
                                   className={`cms-commerce-chart-bar cms-commerce-chart-bar--${series.period}`}
-                                  height={top + plotHeight - y}
+                                  height={Math.abs(baseline - y)}
                                   key={`${series.id}:${index}`}
                                   width={barWidth}
                                   x={x}
-                                  y={y}
+                                  y={Math.min(baseline, y)}
                                 />
                               );
                             }),
@@ -380,8 +395,8 @@ export function SalesReportChart({
                   className="cms-commerce-chart-axis"
                   x1={left}
                   x2={width - right}
-                  y1={top + plotHeight}
-                  y2={top + plotHeight}
+                  y1={zeroY}
+                  y2={zeroY}
                 />
                 {chartType === "line"
                   ? visibleSeries.map((series) => {
@@ -411,11 +426,11 @@ export function SalesReportChart({
                         return (
                           <rect
                             className={`cms-commerce-chart-bar cms-commerce-chart-bar--${series.period}`}
-                            height={top + plotHeight - y}
+                            height={Math.abs(zeroY - y)}
                             key={`${series.id}:${index}`}
                             width={barWidth}
                             x={x}
-                            y={y}
+                            y={Math.min(zeroY, y)}
                           />
                         );
                       }),
@@ -449,7 +464,7 @@ export function SalesReportChart({
               <table>
                 <caption>
                   {intervalLabels[selectedInterval]} {metricLabel.toLocaleLowerCase()} values
-                  grouped by store-local order placement time
+                  grouped by {dateDescription}
                 </caption>
                 <thead>
                   <tr>

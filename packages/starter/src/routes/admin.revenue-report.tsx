@@ -10,6 +10,7 @@ import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { revenueReportCsv } from "../revenue-report-csv.ts";
 import { getSalesReportChartIntervals } from "../category-sales-report-chart.ts";
+import { SalesReportChart } from "../sales-report-chart-view.tsx";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
@@ -54,6 +55,15 @@ const reportSchema = z.object({
       totalsByCurrency: z.array(currencyTotalSchema),
     }),
   ),
+  dailyTotalsByDate: z
+    .array(
+      z.object({
+        date: z.iso.date(),
+        complete: z.boolean(),
+        totalsByCurrency: z.array(currencyTotalSchema),
+      }),
+    )
+    .default([]),
 });
 
 async function loadReport(request: Request, input: z.infer<typeof searchSchema>) {
@@ -110,6 +120,44 @@ function RevenueReportScreen() {
           (interval) => interval !== "hour",
         )
       : (["day", "week", "month", "quarter", "year"] as const);
+  const chartMetricOptions = report
+    ? [
+        ...((report.dailyTotalsByDate ?? []).some((day) =>
+          day.totalsByCurrency.some((total) => total.itemsSold === null),
+        )
+          ? []
+          : [{ id: "itemsSold" as const, label: "Items sold" }]),
+        ...((report.dailyTotalsByDate ?? []).some((day) =>
+          day.totalsByCurrency.some((total) => total.netSales === null),
+        )
+          ? []
+          : [{ id: "netSales" as const, label: "Net sales" }]),
+        { id: "orders" as const, label: "Orders" },
+      ]
+    : [{ id: "orders" as const, label: "Orders" }];
+  const revenueChartData = report
+    ? {
+        startDate: report.startDate,
+        endDate: report.endDate,
+        timeZone: report.timeZone,
+        dailyTotalsByCurrency: (report.dailyTotalsByDate ?? []).flatMap(
+          ({ date, totalsByCurrency }) =>
+            totalsByCurrency.map((total) => ({
+              date,
+              currency: total.currency,
+              itemsSold: total.itemsSold ?? 0,
+              netSales: total.netSales ?? 0,
+              orders: total.orders,
+            })),
+        ),
+      }
+    : null;
+  const revenueChartDateDescription =
+    report?.dateBasis === "payment_recorded"
+      ? "order payment dates and refund event dates"
+      : report?.dateBasis === "completion_recorded"
+        ? "order completion dates and refund event dates"
+        : "order creation dates and refund event dates";
   const content = (
     <main className="cms-commerce-admin">
       <h1>Revenue report</h1>
@@ -161,6 +209,17 @@ function RevenueReportScreen() {
                 : "created"}{" "}
             from {report.startDate} through {report.endDate} ({report.timeZone}).
           </p>
+          {revenueChartData ? (
+            <SalesReportChart
+              current={revenueChartData}
+              title="Revenue trends"
+              description="Whole-store revenue indicators."
+              dateDescription={revenueChartDateDescription}
+              headingId="revenue-trends-heading"
+              metricOptions={chartMetricOptions}
+              intervalOptions={intervalOptions}
+            />
+          ) : null}
           {!report.complete && (
             <p role="alert">
               The report is incomplete. It does not estimate missing sales, refund allocations, or

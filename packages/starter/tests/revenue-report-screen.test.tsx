@@ -210,11 +210,17 @@ it("renders a negative item count for a refund-only interval", () => {
       totalsByInterval: [
         { intervalStart: "2026-12-20", complete: true, totalsByCurrency: [refundOnly] },
       ],
+      dailyTotalsByDate: [{ date: "2026-12-20", complete: true, totalsByCurrency: [refundOnly] }],
     },
   });
 
   const table = screen.getByRole("table", { name: "Revenue by day" });
   expect(within(table).getAllByRole("row")[1]?.textContent).toContain("-1");
+  expect(screen.getByRole("heading", { name: "Revenue trends" })).toBeTruthy();
+  expect(screen.getByRole("img", { name: /Items sold by day/ })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Bar" }));
+  const refundBar = document.querySelector<SVGRectElement>("rect.cms-commerce-chart-bar--current");
+  expect(Number(refundBar?.getAttribute("height"))).toBeGreaterThan(0);
 });
 
 it("sorts revenue intervals through the shared TanStack admin table", () => {
