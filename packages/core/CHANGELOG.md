@@ -1,5 +1,25 @@
 # tancommerce
 
+## 0.18.0
+
+### Minor Changes
+
+- aba8f02: Add staff product-taxonomy bulk editing and searchable variation selection in the starter catalog and bundle editor. The server operation enforces staff access and published-product visibility, and the variation search remains distinct from WooCommerce REST API compatibility.
+- 2ec35b8: Add an owner-authorized hosted payment operation for eligible existing unpaid orders and expose it from the starter account order page.
+- 0a04007: Record independently authorized historical amount-only refunds for captured orders with exclusive fee taxes and supported shipping, coupon and tax adjustments without moving money or restoring stock.
+- bf1181d: Record independently authorized historical amount-only refunds for orders with untaxed fees and optional untaxed shipping. Reconcile stored fee evidence without moving money or restoring stock.
+- b9a1a3b: Add host-authorized preview and reversible CMS trash for eligible unpaid orders under the configured retention policy. Linked checkout attempts and orders with financial or fulfillment evidence remain protected.
+- b2ee0b1: Attribute recorded product-item refunds to their refund event date in product and category sales reports, including daily and hourly totals. Refund rows can be negative and do not increase order counts. Reports remain incomplete when refund allocation or a trustworthy event timestamp is unavailable.
+- 463d659: Add a separate registration privacy notice with staff settings, public read access and store setup transfer. The host remains responsible for registration and consent.
+- 868b8dc: Allow authorized unpaid order retention trash when a same-store checkout has a released reservation and no provider or settlement evidence. Preserve the checkout and bind its state to the preview.
+
+### Patch Changes
+
+- 1af6095: Add product-row SKU display, sorting, and CSV values to the product sales report.
+- 699f9b0: Make most-stocked report ordering deterministic across equal inventory quantities and storage batches.
+- 699f9b0: Identify analytics-report order discovery so hosts can apply imported-order inclusion policy consistently across reports.
+- 699f9b0: Add privacy-preserving distinct checkout email counts to the staff customer orders report.
+
 ## 0.17.0
 
 ### Minor Changes

@@ -39,6 +39,6 @@
   },
   "peerDependencies": {
     "@tanstack/cms-core": "0.1.0",
-    "tancommerce": ">=0.17.0"
+    "tancommerce": ">=0.18.0"
   }
 }
