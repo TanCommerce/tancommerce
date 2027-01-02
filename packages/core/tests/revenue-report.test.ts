@@ -645,6 +645,78 @@ it("allocates a multi-product refund shipping amount across refunded product qua
   ]);
 });
 
+it("rejects product refund quantities that exceed a saved line across refund events", () => {
+  const firstRefundAt = Date.parse("2026-12-19T12:00:00.000Z");
+  const secondRefundAt = Date.parse("2026-12-20T12:00:00.000Z");
+
+  expect(() =>
+    buildRevenueReport({
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      segmentBy: "product",
+      orders: [
+        {
+          ...baseOrder,
+          placedAt: "2026-12-18T12:00:00.000Z",
+          status: "partially_refunded",
+          paymentStatus: "partially_refunded",
+          refundedAmount: 200,
+          items: [
+            { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          ],
+          pricingSnapshot: {
+            currency: "USD",
+            subtotal: 1000,
+            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          },
+          refundLedger: {
+            orderId: "order-1",
+            entries: [
+              {
+                requestId: "00000000-0000-4000-8000-000000000003",
+                digest: "c".repeat(64),
+                actor: "staff-1",
+                amount: 100,
+                currency: "USD",
+                method: "manual",
+                components: {
+                  items: [
+                    { variantId: "variant-mug", quantity: 1, amount: 100, taxAmount: 0, taxes: [] },
+                  ],
+                  fees: [],
+                },
+                externalReference: "refund-first",
+                status: "recorded",
+                createdAt: firstRefundAt,
+                refundedAt: firstRefundAt,
+              },
+              {
+                requestId: "00000000-0000-4000-8000-000000000004",
+                digest: "d".repeat(64),
+                actor: "staff-1",
+                amount: 100,
+                currency: "USD",
+                method: "manual",
+                components: {
+                  items: [
+                    { variantId: "variant-mug", quantity: 1, amount: 100, taxAmount: 0, taxes: [] },
+                  ],
+                  fees: [],
+                },
+                externalReference: "refund-second",
+                status: "recorded",
+                createdAt: secondRefundAt,
+                refundedAt: secondRefundAt,
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue product refund quantity exceeds its saved order line");
+});
+
 it("fails closed on a product report when a shipping-only refund has no product row", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
   expect(() =>

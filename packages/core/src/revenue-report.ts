@@ -1026,6 +1026,27 @@ export function buildRevenueReport(input: {
       if (itemsByVariant.size !== lines.length) {
         throw new CmsError("Revenue product order lines are duplicated.", "CONFLICT");
       }
+      const recordedRefundQuantities = new Map<string, bigint>();
+      for (const entry of refundLedger.data.entries) {
+        if (entry.status !== "recorded" || !entry.components) {
+          continue;
+        }
+        for (const item of entry.components.items) {
+          recordedRefundQuantities.set(
+            item.variantId,
+            (recordedRefundQuantities.get(item.variantId) ?? 0n) + BigInt(item.quantity),
+          );
+        }
+      }
+      for (const [variantId, quantity] of recordedRefundQuantities) {
+        const line = itemsByVariant.get(variantId);
+        if (line && quantity > BigInt(line.quantity)) {
+          throw new CmsError(
+            "Revenue product refund quantity exceeds its saved order line.",
+            "CONFLICT",
+          );
+        }
+      }
       const discountsByVariant = new Map<string, bigint>();
       for (const coupon of coupons) {
         if (coupon.discount > 0 && !coupon.lineDiscounts) {
@@ -1208,21 +1229,6 @@ export function buildRevenueReport(input: {
             (sum, item) => sum + BigInt(item.quantity),
             0n,
           );
-          const originalQuantities = new Map<string, bigint>();
-          for (const refundItem of components.items) {
-            originalQuantities.set(
-              refundItem.variantId,
-              (originalQuantities.get(refundItem.variantId) ?? 0n) + BigInt(refundItem.quantity),
-            );
-          }
-          for (const [variantId, quantity] of originalQuantities) {
-            if (quantity > BigInt(itemsByVariant.get(variantId)!.quantity)) {
-              throw new CmsError(
-                "Revenue product refund quantity exceeds its saved order line.",
-                "CONFLICT",
-              );
-            }
-          }
           const refundShipping = components.shipping;
           const allocatedShipping = refundShipping
             ? roundQuantityShare(refundShipping.amount, productRefundQuantity, totalRefundQuantity)
