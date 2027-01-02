@@ -116,7 +116,11 @@ establish v4 authentication, same-account sender and recipient eligibility,
 marketplace checkout, transfers, notifications, or refunds. No provider object
 was created or changed.
 
-The Stripe full-refund two-seller acceptance runner is running separately and
-is waiting for a human to submit its Stripe test checkout. Until its signed
-webhook and provider readbacks complete, this recheck adds no new Stripe
-checkout, transfer, payout, refund, or seller-recovery evidence.
+The Stripe full-refund two-seller acceptance attempt created a TanCommerce
+hosted test Checkout Session and displayed it for manual test-card completion.
+No payment was submitted before the runner's ten-minute wait expired. A
+read-only provider check found the session open and unpaid with no PaymentIntent.
+The runner did not reach its signed webhook, transfers, refund, or seller
+recovery steps. Its cleanup restored the temporary seller-binding metadata.
+The unpaid session was then expired through the Stripe test API and read back as
+expired. This is an incomplete checkout attempt, not provider-backed acceptance.
