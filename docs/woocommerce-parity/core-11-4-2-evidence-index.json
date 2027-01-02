@@ -324,10 +324,10 @@
       "id": "CAT-007",
       "reference": "Product inventory settings, wc_get_low_stock_amount",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L250-L375",
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-stock-functions.php#L2120-L2162"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/wc-stock-functions.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -340,7 +340,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local tests cover stock policy, thresholds, backorders and notices. Parent-managed shared stock, zero-minute holds, all WooCommerce threshold/recipient precedence, full stock-status parity, representative-host verification and released-artifact proof remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -407,9 +411,9 @@
       "id": "CAT-010",
       "reference": "Add to cart and quantity validation",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php#L1192"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-cart.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -422,7 +426,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Valid cart and quantity enforcement has bounded local coverage across current catalog, variation, stock and server-authoritative line paths. Full WooCommerce product-type combinations, host storefront behavior and released-consumer evidence remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -430,9 +438,9 @@
       "id": "CAT-011",
       "reference": "Cart totals",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php#L1613"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-cart.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03", "M04"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -445,7 +453,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Server-derived cart and checkout totals, currency checks and stale state handling have local evidence. Full tax, shipping, coupon, fee, provider combinations, representative-host behavior and released-consumer checkout remain unverified.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -453,9 +465,9 @@
       "id": "CAT-012",
       "reference": "Checkout and registration",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L225"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-checkout.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03", "M06"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -468,7 +480,11 @@
         "evidenceFiles": ["m06-m07-operations-local-evidence.md"],
         "remainingGaps": "Only the documented local scenarios are covered. Verify remaining functionality, host configuration and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Configured guest policy, host-resolved identity and access denial have local evidence. TanCommerce delegates registration and account behavior to the host, so WooCommerce account/registration parity and independent host verification remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -814,9 +830,9 @@
       "id": "CAT-022",
       "reference": "Cart item identity and mutation",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-cart.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-cart.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -833,7 +849,11 @@
         ],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Cart mutation, product/variation/configuration identity, owner checks and client-price rejection have local evidence. Broader host session/token transports, advanced option combinations and released-consumer evidence remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -841,9 +861,10 @@
       "id": "CAT-023",
       "reference": "Checkout field validation and order creation",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-checkout.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/StoreApi/Routes/V1/Checkout.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03", "M06"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -856,7 +877,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-11-4-2-cart-checkout-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Required server validation, failed persistence/provider start, retry behavior, cancellation and settlement have local evidence. Existing-unpaid-order payment, coupon use on unpaid-order edits, provider/host combinations and released artifacts remain open.",
       "deltaReviewGroups": ["D1142-01"],
       "deltaSourcePaths": [
         "plugins/woocommerce/includes/class-wc-ajax.php",
@@ -3345,7 +3370,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "Merchant hides an otherwise online-published product from POS; hidden, unpublished or deleted products cannot be sold through stale catalog data. Eligible product search and a supported scanner resolve the authoritative product/variation identity. Product type eligibility is explicit; reference docs conflict on virtual-product support and must be resolved against the pinned app artifact.",
       "historicalEvidenceLinks": [],
@@ -3372,7 +3398,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "The host obtains the same server quote as online checkout. A cashier can add a permitted one-off amount; tax applicability, coupon exclusion for custom amounts, rounding and discount allocation follow server policy. Forged price/tax/coupon data, stale catalog and unauthorized custom charges fail before payment.",
       "historicalEvidenceLinks": [],
@@ -3400,7 +3427,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "Cash tender records amount received/change and produces one paid order. Card uses only a provider/device configuration explicitly verified for the host's country; decline/disconnect permits safe retry or another method without duplicate charge/order. Unsupported provider, device or region is returned explicitly.",
       "historicalEvidenceLinks": [],
@@ -3424,7 +3452,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "Successful POS sale appears with online orders, is attributed to the POS channel, and updates shared stock once. Concurrent online/POS purchase cannot oversell. Failed/unknown payment reconciles without a duplicate order or stock movement.",
       "historicalEvidenceLinks": [],
@@ -3447,7 +3476,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "Successful payment can send an authorized receipt; printer error is visible and retry or email fallback does not create another sale or disclose another customer's details. Unsupported printer/platform is stated before purchase where possible.",
       "historicalEvidenceLinks": [],
@@ -3471,7 +3501,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "Authorized staff can find only orders permitted by their grant; refund amount, provider eligibility, restock and customer receipt follow core refund rules. Ineligible provider/order, partial refund conflict, replay and unauthorized staff action fail safely.",
       "historicalEvidenceLinks": [],
@@ -3495,7 +3526,8 @@
       ],
       "sourceVersion": "11.3.2",
       "milestones": ["M03", "M05", "M06", "M07"],
-      "requiredForCoreClaim": true,
+      "requiredForCoreClaim": false,
+      "coreScopeDecision": "Excluded from the WooCommerce core claim because this row covers Woo Mobile POS app, device, regional, hardware or in-person-sale behavior. POS is not among the five currently selected extension targets. See docs/woocommerce-parity/m03-pos-core-scope-review-2027-01-02.md.",
       "boundary": "tancommerce shared commerce contracts; host device and provider integration",
       "acceptance": "For every published host/device/provider configuration, a supported device and region can complete an eligible transaction; unsupported OS, country, non-native currency or tender is rejected clearly before creating an order or taking payment. Resolve offline behavior against the pinned app: cached POS startup has shipped, while the Woo POS overview says in-person sales cannot transact offline; offline must never silently appear paid or bypass server stock/payment validation.",
       "historicalEvidenceLinks": [],
