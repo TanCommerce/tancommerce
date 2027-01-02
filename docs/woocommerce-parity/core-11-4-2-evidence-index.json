@@ -367,9 +367,9 @@
       "id": "CAT-009",
       "reference": "Catalog units and display settings",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php#L70-L170"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/admin/settings/class-wc-settings-products.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M07"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -387,9 +387,13 @@
         "evidenceFiles": ["m02-catalog-settings-evidence.md"],
         "remainingGaps": "Weight, dimension and placeholder settings and supported cart behavior are locally covered. Merchant-configurable cart redirection is covered by the current starter. AJAX preference, theme parity and released-consumer verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local placeholder fallback and authorization, dimension conversion, variant weight inheritance, and sold-individually cart scenarios pass. Full merchant setup UI, all WooCommerce options, rendered storefront equivalence, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-010",
