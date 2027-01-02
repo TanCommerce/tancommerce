@@ -4282,12 +4282,24 @@
     {
       "id": "REP-01",
       "reference": "Analytics reports, date filters and export",
-      "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
+      "sourceUrls": [
+        "https://woocommerce.com/document/woocommerce-analytics/",
+        "https://woocommerce.com/document/woocommerce-analytics/categories-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/coupons-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/customers-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/downloads-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/orders-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/products-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/variations-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/revenue-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/stock-report/",
+        "https://woocommerce.com/document/woocommerce-analytics/taxes-report/"
+      ],
       "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
-      "acceptance": "M13: fixture totals reconcile; authorized reports/export only. Verify exact 11.3.2 report inventory.",
+      "acceptance": "M13: fixture totals reconcile; authorized reports/export only. Verify the WooCommerce 11.4.2 core report inventory and keep separate extension reports outside the core denominator.",
       "historicalEvidenceLinks": [],
       "countingRole": "capability",
       "coveredBy": [],
@@ -4316,6 +4328,7 @@
       ],
       "targetEvidenceFiles11_4_2": [
         "docs/woocommerce-parity/m13-11-4-2-rep-01-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-11-4-2-report-inventory-crosswalk-2027-01-02.md",
         "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
         "packages/core/tests/report-reconciliation.test.ts",
         "packages/core/tests/product-sales-report.test.ts",
@@ -4346,7 +4359,7 @@
         "packages/starter/tests/download-report-chart.test.ts",
         "packages/starter/tests/tax-report-screen.test.tsx"
       ],
-      "remainingGaps11_4_2": "Local report operations, date/status handling for named report families, selected admin screens, CSV serialization, the 11.4.2 formula-escaping regression, and one product-sales loader request guard have evidence. Exact WooCommerce report inventory and output equivalence, representative-host authorization and imported-order/refund policy, all route/filter combinations, browser spreadsheet behavior, and released-consumer behavior remain open."
+      "remainingGaps11_4_2": "The current official WooCommerce report and dashboard inventory is mapped in the 2027-01-02 crosswalk. Local report operations, selected date/status handling, admin screens, CSV serialization, the 11.4.2 formula-escaping regression, and one product-sales loader request guard have evidence. Report output equivalence, representative-host authorization and imported-order/refund policy, all route/filter combinations, browser spreadsheet behavior, and released-consumer behavior remain open."
     },
     {
       "id": "REP-02",
@@ -4396,6 +4409,7 @@
       ],
       "targetEvidenceFiles11_4_2": [
         "docs/woocommerce-parity/m13-11-4-2-rep-02-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-11-4-2-report-inventory-crosswalk-2027-01-02.md",
         "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
         "packages/core/tests/report-reconciliation.test.ts",
         "packages/core/tests/product-sales-report.test.ts",
@@ -4418,7 +4432,7 @@
         "packages/starter/tests/category-sales-report-period-comparison.test.ts",
         "packages/starter/tests/tax-report-screen.test.tsx"
       ],
-      "remainingGaps11_4_2": "Named local report families and filters have test evidence. Exact WooCommerce report inventory and response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
+      "remainingGaps11_4_2": "The current official WooCommerce Analytics report inventory is mapped in the 2027-01-02 crosswalk. Named local report families and selected filters have test evidence. Report response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
     },
     {
       "id": "REP-03",
