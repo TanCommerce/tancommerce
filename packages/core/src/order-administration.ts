@@ -117,6 +117,7 @@ type RefundMethodOrderSource = {
 const orderLineSchema = z
   .object({
     variantId: idSchema,
+    productId: idSchema.optional(),
     attributeTermIds: variationTermIdsSchema.optional(),
     quantity: z.int().positive().safe(),
     backorderedQuantity: z.int().positive().safe().optional(),
@@ -336,6 +337,7 @@ function readOrderFields(
         }
       })(),
       variantId: item.variantId,
+      ...(item.productId ? { productId: item.productId } : null),
       ...(item.attributeTermIds ? { attributeTermIds: item.attributeTermIds } : null),
       quantity: item.quantity,
       ...(item.backorderedQuantity !== undefined

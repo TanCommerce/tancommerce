@@ -44,6 +44,7 @@ type OrderOverrides = Partial<{
   marketplaceRefundedAmount: number;
   items: Array<{
     variantId: string;
+    productId?: string;
     quantity: number;
     backorderedQuantity?: number;
     unitAmount: number;
@@ -2369,7 +2370,15 @@ it("reads an order detail only after rechecking host authorization in its storag
         unrelated: "private adjustment",
       },
     },
-    items: [{ variantId: "mug-blue", quantity: 2, backorderedQuantity: 1, unitAmount: 2300 }],
+    items: [
+      {
+        variantId: "mug-blue",
+        productId: "mug-product",
+        quantity: 2,
+        backorderedQuantity: 1,
+        unitAmount: 2300,
+      },
+    ],
   });
   const authorize = vi.fn(async ({ orderId }: { orderId: string }) => orderId === "order-owned");
   const [, get] = orderAdministrationOps({
@@ -2398,6 +2407,7 @@ it("reads an order detail only after rechecking host authorization in its storag
     items: [
       {
         variantId: "mug-blue",
+        productId: "mug-product",
         quantity: 2,
         backorderedQuantity: 1,
         unitAmount: 2300,

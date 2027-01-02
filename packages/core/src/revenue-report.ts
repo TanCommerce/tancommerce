@@ -51,7 +51,12 @@ export type RevenueReportOrder = {
   paymentStatus: string;
   currency: string;
   refundedAmount: number;
-  items?: ReadonlyArray<{ quantity: number }>;
+  items?: ReadonlyArray<{
+    quantity: number;
+    variantId?: string;
+    productId?: string;
+    unitAmount?: number;
+  }>;
   pricingSnapshot: unknown;
   refundLedger: unknown;
   marketplaceRefundedAmount?: unknown;
