@@ -22,6 +22,11 @@ export type CustomerAnalyticsInput = {
   startDate: string;
   endDate: string;
   timeZone: string;
+  search?: string;
+  sortBy?: "email" | "orderCount" | "totalSpend" | "firstOrderAt" | "lastOrderAt";
+  direction?: "asc" | "desc";
+  limit?: number;
+  cursor?: string;
 };
 
 function localDate(placedAt: string, timeZone: string) {
@@ -141,11 +146,51 @@ export function buildCustomerAnalyticsReport(input: CustomerAnalyticsInput) {
     groups.set(key, current);
   }
 
+  const search = input.search?.trim().toLowerCase() ?? "";
+  const sortBy = input.sortBy ?? "email";
+  const direction = input.direction ?? "asc";
+  const limit = input.limit ?? 50;
+  const offset = input.cursor === undefined ? 0 : Number(input.cursor);
+  if (
+    (input.search !== undefined && input.search.length > 254) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100 ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    (input.cursor !== undefined && !/^\d{1,16}$/.test(input.cursor))
+  ) {
+    throw new CmsError("Customer analytics pagination or search is invalid.", "BAD_REQUEST");
+  }
+
   const customers = [...groups.values()]
-    .sort(
-      (left, right) =>
-        left.email.localeCompare(right.email) || left.currency.localeCompare(right.currency),
-    )
+    .filter((group) => !search || group.email.includes(search))
+    .sort((left, right) => {
+      if (sortBy === "totalSpend") {
+        const currencyComparison = left.currency.localeCompare(right.currency);
+        if (currencyComparison !== 0) {
+          return currencyComparison;
+        }
+      }
+      const comparison =
+        sortBy === "totalSpend"
+          ? left.totalSpend < right.totalSpend
+            ? -1
+            : left.totalSpend > right.totalSpend
+              ? 1
+              : 0
+          : sortBy === "orderCount"
+            ? left.orderCount - right.orderCount
+            : sortBy === "firstOrderAt" || sortBy === "lastOrderAt"
+              ? left[sortBy].localeCompare(right[sortBy])
+              : left.email.localeCompare(right.email);
+      const directedComparison = direction === "desc" ? comparison * -1 : comparison;
+      return (
+        directedComparison ||
+        left.email.localeCompare(right.email) ||
+        left.currency.localeCompare(right.currency)
+      );
+    })
     .map((group) => {
       const totalSpend = Number(group.totalSpend);
       return {
@@ -160,6 +205,11 @@ export function buildCustomerAnalyticsReport(input: CustomerAnalyticsInput) {
         lastOrderAt: group.lastOrderAt,
       };
     });
+  const customerCount = customers.length;
+  if (offset > customerCount) {
+    throw new CmsError("Customer analytics cursor is outside the result set.", "BAD_REQUEST");
+  }
+  const nextOffset = offset + limit;
 
   return {
     startDate: input.startDate,
@@ -167,7 +217,12 @@ export function buildCustomerAnalyticsReport(input: CustomerAnalyticsInput) {
     timeZone: input.timeZone,
     identityBasis: "normalized_order_email" as const,
     spendBasis: "order_amount_less_recorded_refunds" as const,
-    customers,
-    customerCount: customers.length,
+    search: input.search?.trim() ?? "",
+    sortBy,
+    direction,
+    limit,
+    customers: customers.slice(offset, nextOffset),
+    customerCount,
+    nextCursor: nextOffset < customerCount ? String(nextOffset) : null,
   };
 }

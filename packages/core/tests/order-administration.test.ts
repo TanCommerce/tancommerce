@@ -1131,20 +1131,31 @@ it("returns staff-only customer aggregates from authorized order snapshots", asy
   const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
     (candidate) => candidate.name === "tancommerceGetCustomersReport",
   );
-  expect(operation).toBeDefined();
+  if (!operation || operation.name !== "tancommerceGetCustomersReport") {
+    throw new Error("Customer analytics operation is unavailable.");
+  }
 
-  const result = await operation?.run(
-    { startDate: "2026-03-08", endDate: "2026-03-08" },
+  const result = await operation.run(
+    {
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      search: "SHOPPER",
+      sortBy: "totalSpend",
+      direction: "desc",
+      limit: 1,
+    },
     staffContext(),
   );
   expect(result).toMatchObject({
     identityBasis: "normalized_order_email",
     spendBasis: "order_amount_less_recorded_refunds",
+    search: "SHOPPER",
+    sortBy: "totalSpend",
+    direction: "desc",
+    limit: 1,
+    nextCursor: "1",
     customerCount: 2,
-    customers: [
-      { email: "shopper@example.test", currency: "EUR", orderCount: 1, totalSpend: 800 },
-      { email: "shopper@example.test", currency: "USD", orderCount: 2, totalSpend: 3000 },
-    ],
+    customers: [{ email: "shopper@example.test", currency: "EUR", orderCount: 1, totalSpend: 800 }],
   });
   expect(authorize).toHaveBeenCalledTimes(4);
   expect(JSON.stringify(result)).not.toContain("private@example.test");

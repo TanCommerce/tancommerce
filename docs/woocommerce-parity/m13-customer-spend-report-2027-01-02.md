@@ -35,6 +35,10 @@ change is required for this bounded increment.
   stored order amount less the recorded refund amount. Order count, average
   order value, first order date, and last order date use the inclusive
   store-local date range.
+- Staff can search by email substring, sort by email, order count, spend, or
+  first/last order date, and request cursor pages of up to 100 rows. Sorting
+  uses deterministic email/currency tie-breaks. Spend sorting groups currencies
+  separately and compares minor-unit amounts only within a currency.
 - Mixed currencies remain separate. No conversion occurs. Malformed money,
   refunds greater than the order amount, or unsafe aggregate values fail closed.
 - The starter exposes the report to authorized human staff in a route using the
@@ -50,6 +54,7 @@ change is required for this bounded increment.
 | A customer has orders in multiple currencies                                             | Separate currency rows are returned without FX                                                 | Same core tests                                                                                                |
 | Missing or invalid order email                                                           | The order is not represented as an identified customer row                                     | Same core tests                                                                                                |
 | An order is outside the selected store-local range or has an excluded status             | It is not included                                                                             | Same core tests                                                                                                |
+| Staff searches, sorts, and walks result pages                                            | Search is normalized, sorting is stable, and bounded pages continue by cursor                  | `packages/core/tests/customer-analytics-report.test.ts`                                                        |
 | Discovery repeats an order, returns a malformed page, or host authorization denies a row | The operation fails closed or omits the unauthorized row without exposing it                   | Order administration integration tests                                                                         |
 | A human staff session opens the starter report                                           | Customer rows, order count, spend, average value, and dates render through the CMS admin shell | `packages/starter/tests/admin-customers-report-screen.test.tsx`                                                |
 | An API-key session opens the route                                                       | Customer rows and the admin shell are withheld                                                 | Same starter test                                                                                              |
@@ -57,21 +62,21 @@ change is required for this bounded increment.
 
 ## Evidence state
 
-| Stage                  | State                                  | Evidence                                                                                                                                                                                                                                                                             |
-| ---------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Specified              | Bounded behavior specified             | This document, WooCommerce 11.4.2 source reference, explicit email grouping and spend policies, failure cases, and remaining gaps                                                                                                                                                    |
-| Implemented            | Candidate implementation present       | Core operation and aggregation, starter route/navigation, client-operation type coverage, and changeset are in the candidate branch                                                                                                                                                  |
-| Locally verified       | Focused tests and starter build passed | `vp check` passed across 1,254 files. `vp run --filter @tancommerce/starter build` passed. The three aggregation tests, staff operation test, and two starter screen tests passed. Full workspace tests, hygiene, package quality, and host/released-artifact checks remain pending. |
-| Provider/host verified | Not established                        | No independent representative host or deployed tenant test was run. Payment-provider verification is not applicable to this read-only report.                                                                                                                                        |
-| Merged                 | Not merged                             | This is a local main-based candidate.                                                                                                                                                                                                                                                |
-| Released               | Not established                        | No package publication or released-consumer verification was performed.                                                                                                                                                                                                              |
+| Stage                  | State                            | Evidence                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Specified              | Bounded behavior specified       | This document, WooCommerce 11.4.2 source reference, explicit email grouping and spend policies, failure cases, and remaining gaps                                                                                                                                                                                                                                              |
+| Implemented            | Candidate implementation present | Core operation and aggregation, starter route/navigation, client-operation type coverage, and changeset are in the candidate branch                                                                                                                                                                                                                                            |
+| Locally verified       | Focused tests and builds passed  | Core and starter builds passed. `vp check`, aggregation, filtering/pagination, staff authorization and discovery-failure tests passed, along with both starter screen tests. The full order-administration suite passed 98 tests. Hygiene, package lint, declaration, and evidence-index checks passed. Full workspace tests and host/released-artifact checks remain pending. |
+| Provider/host verified | Not established                  | No independent representative host or deployed tenant test was run. Payment-provider verification is not applicable to this read-only report.                                                                                                                                                                                                                                  |
+| Merged                 | Not merged                       | This is a local main-based candidate.                                                                                                                                                                                                                                                                                                                                          |
+| Released               | Not established                  | No package publication or released-consumer verification was performed.                                                                                                                                                                                                                                                                                                        |
 
 ## Gaps that remain open
 
 This does not establish full WooCommerce Customers report parity. TanCommerce
 does not yet provide canonical registered-account identity, user name or role,
-location, registration or last-active date, guest-account linking, search,
-filters, sorting, single-customer views, selected-field CSV, asynchronous
+location, registration or last-active date, guest-account linking, multi-field
+filters, single-customer views, selected-field CSV, asynchronous
 exports, or released-artifact evidence. It excludes orders with missing or
 invalid email from the customer rows while retaining them in other order
 reports. A representative host must prove tenant-scoped discovery and

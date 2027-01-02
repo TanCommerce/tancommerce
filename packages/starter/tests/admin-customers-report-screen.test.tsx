@@ -36,7 +36,12 @@ it("shows email-based spend and order totals in the CMS admin shell", async () =
       timeZone: "UTC",
       identityBasis: "normalized_order_email",
       spendBasis: "order_amount_less_recorded_refunds",
-      customerCount: 1,
+      search: "",
+      sortBy: "email",
+      direction: "asc",
+      limit: 50,
+      nextCursor: "1",
+      customerCount: 2,
       customers: [
         {
           email: "shopper@example.test",
@@ -75,6 +80,8 @@ it("shows email-based spend and order totals in the CMS admin shell", async () =
   expect(screen.getByText("shopper@example.test")).toBeTruthy();
   expect(screen.getByText("$25.00")).toBeTruthy();
   expect(screen.getByText("$12.50")).toBeTruthy();
+  expect(screen.getByLabelText("Email contains")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Next customer page" })).toBeTruthy();
   expect(document.body.textContent).toContain("canonical customer directory");
 });
 

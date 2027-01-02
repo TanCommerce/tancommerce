@@ -126,3 +126,83 @@ it("fails closed for duplicate orders, malformed money, reversed refunds, and in
   expect(() => build([{ ...base, currency: "usd" }])).toThrow("money is unavailable");
   expect(() => build([base], "2026-03-09", "2026-03-08")).toThrow("date range is invalid");
 });
+
+it("filters, sorts within currency, and paginates with a deterministic cursor", () => {
+  const orders = [
+    {
+      orderId: "alpha-low",
+      placedAt: "2026-03-08T12:00:00.000Z",
+      status: "processing",
+      customerEmail: "alpha@example.test",
+      amount: 1000,
+      refundedAmount: 0,
+      currency: "USD",
+    },
+    {
+      orderId: "alpha-high",
+      placedAt: "2026-03-08T13:00:00.000Z",
+      status: "processing",
+      customerEmail: "alpha@example.test",
+      amount: 3000,
+      refundedAmount: 0,
+      currency: "USD",
+    },
+    {
+      orderId: "beta",
+      placedAt: "2026-03-08T14:00:00.000Z",
+      status: "fulfilled",
+      customerEmail: "beta@example.test",
+      amount: 9000,
+      refundedAmount: 0,
+      currency: "EUR",
+    },
+  ];
+  const first = buildCustomerAnalyticsReport({
+    orders,
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    search: "ALPHA",
+    sortBy: "totalSpend",
+    direction: "desc",
+    limit: 1,
+  });
+  expect(first).toMatchObject({
+    customerCount: 1,
+    customers: [{ email: "alpha@example.test", totalSpend: 4000 }],
+    nextCursor: null,
+  });
+
+  const all = buildCustomerAnalyticsReport({
+    orders,
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    sortBy: "totalSpend",
+    direction: "desc",
+    limit: 1,
+  });
+  expect(all.customers[0]?.currency).toBe("EUR");
+  expect(all.nextCursor).toBe("1");
+  const second = buildCustomerAnalyticsReport({
+    orders,
+    startDate: "2026-03-08",
+    endDate: "2026-03-08",
+    timeZone: "UTC",
+    sortBy: "totalSpend",
+    direction: "desc",
+    limit: 1,
+    cursor: all.nextCursor ?? undefined,
+  });
+  expect(second.customers[0]?.currency).toBe("USD");
+  expect(second.nextCursor).toBeNull();
+  expect(() =>
+    buildCustomerAnalyticsReport({
+      orders,
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      timeZone: "UTC",
+      cursor: "-1",
+    }),
+  ).toThrow("pagination or search is invalid");
+});

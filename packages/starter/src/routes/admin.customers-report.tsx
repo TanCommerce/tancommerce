@@ -12,6 +12,14 @@ import "../admin-commerce.css";
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  search: z.string().max(254).optional(),
+  sortBy: z.enum(["email", "orderCount", "totalSpend", "firstOrderAt", "lastOrderAt"]).optional(),
+  direction: z.enum(["asc", "desc"]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .optional(),
 });
 const customerSchema = z.object({
   email: z.email().max(254),
@@ -28,15 +36,20 @@ const reportSchema = z.object({
   timeZone: z.string().min(1),
   identityBasis: z.literal("normalized_order_email"),
   spendBasis: z.literal("order_amount_less_recorded_refunds"),
+  search: z.string(),
+  sortBy: z.enum(["email", "orderCount", "totalSpend", "firstOrderAt", "lastOrderAt"]),
+  direction: z.enum(["asc", "desc"]),
+  limit: z.int().positive().max(100),
+  nextCursor: z
+    .string()
+    .regex(/^\d{1,16}$/)
+    .nullable(),
   customers: z.array(customerSchema),
   customerCount: z.int().nonnegative(),
 });
 type CustomersReport = z.infer<typeof reportSchema>;
 
-async function loadCustomersReport(
-  request: Request,
-  input: { startDate?: string; endDate?: string },
-) {
+async function loadCustomersReport(request: Request, input: z.infer<typeof searchSchema>) {
   if (!input.startDate && !input.endDate) {
     return { report: null, reportUnavailable: false };
   }
@@ -47,6 +60,11 @@ async function loadCustomersReport(
     const response = await cmsCheckoutRequest(request, "tancommerceGetCustomersReport", {
       startDate: input.startDate,
       endDate: input.endDate,
+      search: input.search,
+      sortBy: input.sortBy,
+      direction: input.direction,
+      limit: input.limit,
+      cursor: input.cursor,
     });
     if (!response.ok) {
       return { report: null, reportUnavailable: true };
@@ -126,6 +144,37 @@ function CustomersReportScreen() {
           required
           defaultValue={search.endDate}
         />
+        <label htmlFor="customers-search">Email contains</label>
+        <input
+          id="customers-search"
+          type="search"
+          name="search"
+          maxLength={254}
+          defaultValue={search.search}
+        />
+        <label htmlFor="customers-sort-by">Sort by</label>
+        <select id="customers-sort-by" name="sortBy" defaultValue={search.sortBy ?? "email"}>
+          <option value="email">Email</option>
+          <option value="orderCount">Order count</option>
+          <option value="totalSpend">Net spend</option>
+          <option value="firstOrderAt">First order</option>
+          <option value="lastOrderAt">Last order</option>
+        </select>
+        <label htmlFor="customers-sort-direction">Direction</label>
+        <select
+          id="customers-sort-direction"
+          name="direction"
+          defaultValue={search.direction ?? "asc"}
+        >
+          <option value="asc">Ascending</option>
+          <option value="desc">Descending</option>
+        </select>
+        <label htmlFor="customers-limit">Rows per page</label>
+        <select id="customers-limit" name="limit" defaultValue={search.limit ?? 50}>
+          <option value="25">25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
         <button type="submit">Run customers report</button>
       </form>
       {result.reportUnavailable ? (
@@ -133,8 +182,8 @@ function CustomersReportScreen() {
       ) : report ? (
         <>
           <p>
-            {report.customerCount} email-based customer rows from {report.startDate} through{" "}
-            {report.endDate} ({report.timeZone}).
+            Showing {report.customers.length} of {report.customerCount} email-based customer rows
+            from {report.startDate} through {report.endDate} ({report.timeZone}).
           </p>
           <AdminDataTable
             caption="Customer order and spend totals by currency"
@@ -160,6 +209,18 @@ function CustomersReportScreen() {
           />
           {report.customers.length === 0 ? (
             <p role="status">No eligible orders with valid email addresses were found.</p>
+          ) : null}
+          {report.nextCursor ? (
+            <form method="get" action="/admin/customers-report">
+              <input type="hidden" name="startDate" value={report.startDate} />
+              <input type="hidden" name="endDate" value={report.endDate} />
+              <input type="hidden" name="search" value={report.search} />
+              <input type="hidden" name="sortBy" value={report.sortBy} />
+              <input type="hidden" name="direction" value={report.direction} />
+              <input type="hidden" name="limit" value={report.limit} />
+              <input type="hidden" name="cursor" value={report.nextCursor} />
+              <button type="submit">Next customer page</button>
+            </form>
           ) : null}
           <p>
             This report does not include registration dates, roles, customer profile location, or

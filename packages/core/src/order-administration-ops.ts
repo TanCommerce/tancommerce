@@ -168,6 +168,23 @@ const orderReportInputSchema = z
     message: "The report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const customerAnalyticsReportInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    search: z.string().trim().max(254).optional(),
+    sortBy: z.enum(["email", "orderCount", "totalSpend", "firstOrderAt", "lastOrderAt"]).optional(),
+    direction: z.enum(["asc", "desc"]).optional(),
+    limit: z.int().min(1).max(100).optional(),
+    cursor: z
+      .string()
+      .regex(/^\d{1,16}$/)
+      .optional(),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
 const downloadReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -3733,11 +3750,19 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       method: "GET",
       access: "public",
       description:
-        "Return staff-authorized customer order counts and net spend grouped by normalized order email and currency.",
-      input: orderReportInputSchema,
+        "Return a staff-authorized, searchable and paginated customer report grouped by normalized order email and currency.",
+      input: customerAnalyticsReportInputSchema,
       async run(input, context) {
         const staff = requireStaffOrderAccess(context);
-        const { startDate, endDate } = orderReportInputSchema.parse(input);
+        const {
+          startDate,
+          endDate,
+          search,
+          sortBy,
+          direction,
+          limit,
+          cursor: pageCursor,
+        } = customerAnalyticsReportInputSchema.parse(input);
         const timeZone = await loadStoreTimeZone();
         const range = storeCalendarDateRange({ startDate, endDate, timeZone });
         if (!range) {
@@ -3843,7 +3868,17 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           cursor = page.nextCursor;
         }
 
-        return buildCustomerAnalyticsReport({ orders, startDate, endDate, timeZone });
+        return buildCustomerAnalyticsReport({
+          orders,
+          startDate,
+          endDate,
+          timeZone,
+          search,
+          sortBy,
+          direction,
+          limit,
+          cursor: pageCursor,
+        });
       },
     }),
     defineOp({

@@ -4461,7 +4461,7 @@
           "m13-customer-analytics-11-4-1.md",
           "m13-customer-email-aggregate.md"
         ],
-        "remainingGaps": "The bounded email-grouped customer spend report has local implementation and focused test evidence. It does not establish a canonical order-to-customer relation or registered-user linkage, profile/location/activity/role fields, search/filter/sort, customer views or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open."
+        "remainingGaps": "Aggregate distinct valid checkout email counts are locally implemented and verified without returning raw addresses. The existing report still has no canonical order-to-customer relation, registered-user linkage, profile/location/activity/lifetime-spend fields, full customer filters or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open."
       },
       "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
@@ -4491,7 +4491,7 @@
         "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
         "packages/starter/tests/staff-customers.test.ts"
       ],
-      "remainingGaps11_4_2": "A bounded local customer report now groups eligible orders by normalized saved email and currency and reports count, net spend, average value, and date range. Full registered/guest customer identity, profile/location/activity/role fields, search/filter/sort, customer views and CSV/background export, representative-host tenant authorization, imported-order policy, independent WooCommerce response comparison, and released-consumer behavior remain unimplemented or unverified."
+      "remainingGaps11_4_2": "A bounded local customer report now groups eligible orders by normalized saved email and currency and reports count, net spend, average value, and date range. Email search, deterministic sort, and cursor paging are implemented. Full registered/guest customer identity, profile/location/activity/role fields, multi-field filters, customer views and CSV/background export, representative-host tenant authorization, imported-order policy, independent WooCommerce response comparison, and released-consumer behavior remain unimplemented or unverified."
     },
     {
       "id": "REP-04",
