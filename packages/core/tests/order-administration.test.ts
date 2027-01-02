@@ -6338,6 +6338,71 @@ it("discovers revenue by completion date and uses the saved completion timestamp
   );
 });
 
+it("discovers older orders with refunds in the requested event-date range", async () => {
+  const oldOrderId = "revenue-old-refund-event";
+  await order(oldOrderId, {
+    placedAt: "2026-11-12T10:00:00.000Z",
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 4600,
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 4600,
+      adjustments: { discount: 0, tax: 0, shipping: 0, taxBreakdown: { taxAmount: 0 } },
+    },
+    refundLedger: {
+      orderId: oldOrderId,
+      entries: [
+        {
+          requestId: "22222222-2222-4222-8222-222222222222",
+          digest: "d".repeat(64),
+          actor: "staff-1",
+          amount: 4600,
+          currency: "USD",
+          method: "manual",
+          components: {
+            items: [{ variantId: "mug-blue", quantity: 2, amount: 4600, taxAmount: 0, taxes: [] }],
+            fees: [],
+          },
+          externalReference: "refund-revenue-old-order",
+          status: "recorded",
+          createdAt: Date.parse("2026-12-21T12:00:00.000Z"),
+          refundedAt: Date.parse("2026-12-21T12:00:00.000Z"),
+        },
+      ],
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async ({ refundActivity }: { refundActivity?: true }) => ({
+    orderIds: refundActivity ? [oldOrderId] : [],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    listAuthorizedOrders,
+    authorize: async ({ orderId: authorizedOrderId }) => authorizedOrderId === oldOrderId,
+  }).find(({ name }) => name === "tancommerceGetRevenueReport");
+  if (!operation || operation.name !== "tancommerceGetRevenueReport") {
+    throw new Error("Revenue report operation is unavailable.");
+  }
+
+  await expect(
+    operation.run(
+      { startDate: "2026-12-21", endDate: "2026-12-21", interval: "day", dateType: "created" },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({
+    complete: true,
+    totalsByCurrency: [{ currency: "USD", orders: 0, returns: 4600, netSales: -4600 }],
+  });
+  expect(listAuthorizedOrders).toHaveBeenNthCalledWith(
+    1,
+    expect.objectContaining({ placedAtFrom: "2026-12-21T00:00:00.000Z" }),
+  );
+  expect(listAuthorizedOrders).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ refundActivity: true }),
+  );
+});
+
 it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {
   const now = Date.now();
   const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();

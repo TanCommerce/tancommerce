@@ -3403,6 +3403,7 @@ export const orderCollection = defineCollection({
       name: "refundedAmount",
       label: "Recorded Refund Total (minor units)",
       type: "number",
+      index: true,
       access: { read: [], write: [] },
     },
     {

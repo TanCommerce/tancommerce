@@ -1205,6 +1205,8 @@ export type OrderAdministrationConfig = {
     paymentWindow?: { from: string; through: string };
     /** Filter completed orders by their recorded completion time. */
     completedWindow?: { from: string; through: string };
+    /** Discover orders with refund-ledger records for refund-event-date reporting. */
+    refundActivity?: true;
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */
   authorize: (input: {
