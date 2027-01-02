@@ -57,7 +57,6 @@ function planRefundedOrders(input, adjustment) {
   const { source, refundObservations } = input ?? {};
   if (
     !supportedReferenceVersions.has(source?.woocommerceVersion) ||
-    (source.woocommerceVersion === "11.4.2" && adjustment !== "none") ||
     !Array.isArray(source.orders) ||
     !source.orders.length ||
     source.orders.length > 100 ||

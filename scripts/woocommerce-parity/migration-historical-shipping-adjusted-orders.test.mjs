@@ -68,6 +68,9 @@ function fixture(kind) {
 }
 
 void test("plans unpaid shipping and adjustments and rejects inconsistent shipping evidence", () => {
+  const current = fixture("discountTax");
+  current.source.woocommerceVersion = "11.4.2";
+  assert.equal(planHistoricalShippingAdjustedOrders(current).referenceVersion, "11.4.2");
   for (const kind of ["tax", "discount", "discountTax"]) {
     const input = fixture(kind);
     const plan = planHistoricalShippingAdjustedOrders(input);

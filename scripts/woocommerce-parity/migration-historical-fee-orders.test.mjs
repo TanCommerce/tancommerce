@@ -42,6 +42,8 @@ void test("plans captured and unpaid untaxed fees with exact totals", () => {
     planHistoricalFeeOrders(input).request.orders[0].fees,
     paid.request.orders[0].fees,
   );
+  input.source.woocommerceVersion = "11.4.2";
+  assert.equal(planHistoricalFeeOrders(input).referenceVersion, "11.4.2");
 });
 
 void test("rejects changed totals, taxable, duplicate, negative and annotated fees", () => {

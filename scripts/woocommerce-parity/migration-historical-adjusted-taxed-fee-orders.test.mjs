@@ -97,6 +97,17 @@ void test("reconciles shared rate across historical products, fees, discounts an
     const unpaid = planHistoricalAdjustedTaxedFeeOrders(input);
     assert.deepEqual(unpaid.request.orders[0].taxedFees, result.taxedFees);
   }
+  const current = fixture(true);
+  current.source.woocommerceVersion = "11.4.2";
+  Object.assign(current.source.orders[0], {
+    status: "pending",
+    date_paid: null,
+    date_paid_gmt: null,
+    transaction_id: "",
+    payment_method: "",
+    payment_method_title: "",
+  });
+  assert.equal(planHistoricalAdjustedTaxedFeeOrders(current).referenceVersion, "11.4.2");
 });
 
 void test("rejects mismatched, duplicate, compound and unmapped historical taxes", () => {

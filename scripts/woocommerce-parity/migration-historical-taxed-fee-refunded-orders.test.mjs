@@ -79,7 +79,7 @@ void test("plans a verified amount-only refund with exclusive fee taxes", () => 
   assert.equal(planHistoricalTaxedFeeRefundedOrders(input).request.orders[0].refund.amount, 2730);
   const current = fixture();
   current.source.woocommerceVersion = "11.4.2";
-  assert.throws(() => planHistoricalTaxedFeeRefundedOrders(current));
+  assert.equal(planHistoricalTaxedFeeRefundedOrders(current).referenceVersion, "11.4.2");
 });
 
 void test("rejects mismatched refund, capture, tax and itemized evidence", () => {

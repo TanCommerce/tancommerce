@@ -115,7 +115,7 @@ void test("plans exclusive tax and coupon refunds with complete independent evid
   assert.throws(() => planHistoricalAdjustedRefundedOrders(invalid));
   const current = adjustedFixture("discountTax");
   current.source.woocommerceVersion = "11.4.2";
-  assert.throws(() => planHistoricalAdjustedRefundedOrders(current));
+  assert.equal(planHistoricalAdjustedRefundedOrders(current).referenceVersion, "11.4.2");
 });
 
 void test("rejects missing, changed, unsupported or unverified refund evidence", () => {
@@ -166,7 +166,7 @@ void test("plans shipping refunds only with matching shipping and capture eviden
   assert.throws(() => planHistoricalShippingRefundedOrders(fixture()));
   const current = shippingFixture();
   current.source.woocommerceVersion = "11.4.2";
-  assert.throws(() => planHistoricalShippingRefundedOrders(current));
+  assert.equal(planHistoricalShippingRefundedOrders(current).referenceVersion, "11.4.2");
   for (const change of [
     (m) => (m.payments[0].capturedAmount = 2400),
     (m) => (m.source.orders[0].shipping_lines[0].total_tax = "1.00"),

@@ -51,6 +51,8 @@ void test("plans independently mapped fee tax for captured and pending orders", 
     planHistoricalTaxedFeeOrders(input).request.orders[0].taxedFees,
     paid.request.orders[0].taxedFees,
   );
+  input.source.woocommerceVersion = "11.4.2";
+  assert.equal(planHistoricalTaxedFeeOrders(input).referenceVersion, "11.4.2");
 });
 
 void test("rejects compound, unmapped, inconsistent and mixed fee taxes", () => {

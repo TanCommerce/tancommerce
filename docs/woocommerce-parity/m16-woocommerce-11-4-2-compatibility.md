@@ -3,7 +3,7 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, amount-only unadjusted historical refund planning, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, adjusted unpaid history for discounts, line/shipping/fee tax and shipping, historical refunds across reviewed adjustment shapes, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
@@ -17,13 +17,14 @@ coupon, shipping, fee, tax or refund adjustment and report the input source
 version. Guest-order and paid-order history planners accept 11.4.2 for
 unadjusted records. Paid history requires a supplied, matching captured-payment
 observation, and does not verify it with the provider. Read-only refund reconciliation accepts 11.4.2 and
-reports the source version. Historical refund planning accepts 11.4.2 only for
-unadjusted orders with independently observed amount-only refunds. Coupon, tax,
-shipping and fee refund plans remain 11.4.1-only because they delegate to
-adjustment planners whose reviewed source-version gate remains 11.4.1.
-Product-download settings accept 11.4.2 and
-preserve the source version in the plan. Adjusted-order financial evidence
-remains explicitly 11.4.1-only. Their 11.4.2
+reports the source version. The unpaid historical adjustment planners for
+discounts, line and shipping tax, shipping, and fees accept 11.4.2 and report
+the source version. Historical refund planning accepts the same reviewed
+adjustment shapes with independently observed amount-only refunds. These paths
+do not verify payment or refund observations with the provider. Adjusted paid
+order financial evidence and the combined M16 rehearsal remain 11.4.1-only.
+Product-download settings accept 11.4.2 and preserve the source version in the
+plan. Their 11.4.2
 coverage is limited to fields each tool consumes. The combined
 migration rehearsal and remaining M16 planners/reconcilers still require
 11.4.1, and their reports remain pinned to 11.4.1. M16 migration evidence as a
@@ -31,8 +32,8 @@ whole therefore does not establish support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
 customer reconciliation, simple product CSV, variable catalog, variable CSV,
-tax-rate, tax-class, bounded order, guest-history, paid-history, amount-only
-unadjusted historical refund planning, refund reconciliation, and
+tax-rate, tax-class, bounded order, guest-history, paid-history, unpaid
+adjustment planning, historical refund planning, refund reconciliation, and
 product-download tools have 11.4.2 fixtures. Tools that emit
 `referenceVersion` report the input snapshot's version. Their plans still
 mark cutover unavailable where that field exists. The identity preview
@@ -57,7 +58,12 @@ applies when WooCommerce creates variations from defaults. The WooCommerce
 tax-rate and tax-class source files are also absent from the 11.4.2 diff. The
 reviewed TanCommerce variable CSV path consumes exported variation fields and
 maps defaults explicitly. The tax planners consume the unchanged tax source
-fields. Refund reconciliation compares source refund IDs and amounts with
+fields. The historical adjustment planners consume order coupon, line-tax,
+shipping, fee and refund fields. Corresponding WooCommerce REST order
+controller and order data-store files do not appear in the tagged source
+inventory. Their 11.4.2 fixtures verify the consumed fields and emitted source
+version without asserting broader WooCommerce behavior. Refund reconciliation
+compares source refund IDs and amounts with
 target observations and does not issue refunds. No refund REST controller or
 refund data-store source changed in the tag diff. The product download planner
 maps product-file metadata only. It does not migrate historical entitlements,

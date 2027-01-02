@@ -21,7 +21,7 @@ export function planHistoricalDiscountOrders({
   couponRules,
 }) {
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !["11.4.1", "11.4.2"].includes(source?.woocommerceVersion) ||
     !Array.isArray(source.orders) ||
     !source.orders.length ||
     source.orders.length > 100 ||
@@ -147,7 +147,7 @@ export function planHistoricalDiscountOrders({
     }
   }
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     request: diagnostics.length ? null : { sourceKey, orders, apply: false },
