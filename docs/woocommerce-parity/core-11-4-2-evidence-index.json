@@ -294,8 +294,12 @@
     {
       "id": "CAT-006",
       "reference": "Virtual and downloadable flags",
-      "sourceUrls": ["https://woocommerce.com/document/managing-products/product-editor-settings/"],
-      "sourceVersion": "11.3.2",
+      "sourceUrls": [
+        "https://woocommerce.com/document/virtual-downloadable/",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-download.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-download-handler.php"
+      ],
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M11"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -308,9 +312,13 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-lookup-orders-csv-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local paid-order grant, shopper ownership, unpaid/expired denial, private delivery, revocation, quantity, and attributed partial-refund scenarios pass. Full merchant configuration, all WooCommerce expiry/file-storage options, host durability, and released-consumer behavior remain open."
     },
     {
       "id": "CAT-007",
@@ -638,9 +646,9 @@
       "id": "CAT-018",
       "reference": "Product lookup and variation resolution",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-data-store-cpt.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/data-stores/class-wc-product-data-store-cpt.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -657,7 +665,7 @@
         "evidenceFiles": ["m02-wildcard-variation-selection.md"],
         "remainingGaps": "Verify all storefront and API selection paths and released consumers. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-04"],
       "deltaSourcePaths": [
         "plugins/woocommerce/client/admin/client/lib/async-requests/index.js",
@@ -669,13 +677,20 @@
         "plugins/woocommerce/tests/php/includes/rest-api/class-wc-rest-authentication-tests.php",
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/RateLimitsTests.php",
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Utilities/CartTokenUtilsTests.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-lookup-orders-csv-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local SKU discovery, public visibility filtering, product/variant ID correlation, and invalid or ambiguous input scenarios pass. Deleted-product behavior, all REST and Store API lookup paths, host routing, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-019",
       "reference": "Virtual product shipping behavior",
-      "sourceUrls": ["https://woocommerce.com/document/virtual-downloadable/"],
-      "sourceVersion": "11.3.2",
+      "sourceUrls": [
+        "https://woocommerce.com/document/virtual-downloadable/",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-simple.php"
+      ],
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M04"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -688,18 +703,23 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-lookup-orders-csv-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local virtual-only and mixed-cart shipping scenarios pass. Hosted method presentation, all provider-calculated shipping combinations, and released-consumer behavior remain open."
     },
     {
       "id": "CAT-020",
       "reference": "Catalog product CSV import/export",
       "sourceUrls": [
         "https://woocommerce.com/document/product-csv-importer-exporter/",
-        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/import/class-wc-product-csv-importer.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M15", "M16"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -725,7 +745,7 @@
         ],
         "remainingGaps": "Featured flags, short descriptions, purchase notes, customs fields and numeric variation GTINs have bounded local evidence. WooCommerce 11.4.1 did not persist variation purchase notes on CSV import. Stable-SKU external and grouped imports and exports and bounded existing variation price and stock updates are locally covered. Other product types, media, custom metadata, host and release checks remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-03"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
@@ -740,15 +760,19 @@
         "plugins/woocommerce/tests/e2e/tests/product/product-bulk-edit-taxonomies.spec.ts",
         "plugins/woocommerce/tests/php/includes/data-stores/class-wc-product-data-store-cpt-test.php",
         "plugins/woocommerce/tests/php/src/Internal/Utilities/FilesystemUtilTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-lookup-orders-csv-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local simple and variable CSV parsing, validation, SKU, safety, selected import/retry, and representable export scenarios pass. Complete WooCommerce field inventory, extension columns, large-file behavior, hosted admin interaction, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-021",
       "reference": "Product editor inventory and stock status",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/admin/meta-boxes/class-wc-meta-box-product-data.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/admin/meta-boxes/class-wc-meta-box-product-data.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -765,7 +789,7 @@
         ],
         "remainingGaps": "Local CMS saves, cart limits, shared variation stock allocation and restoration, and bounded parent-managed stock migration are covered. Browser editor, other host adapters and released consumers remain unverified."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-03"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
@@ -780,7 +804,11 @@
         "plugins/woocommerce/tests/e2e/tests/product/product-bulk-edit-taxonomies.spec.ts",
         "plugins/woocommerce/tests/php/includes/data-stores/class-wc-product-data-store-cpt-test.php",
         "plugins/woocommerce/tests/php/src/Internal/Utilities/FilesystemUtilTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-lookup-orders-csv-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local staff variant inventory editing, denial of public/invalid edits, and sold-individually enforcement across variants pass. Full product-editor parity, all inventory combinations, host authorization integration, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-022",
@@ -917,9 +945,10 @@
       "id": "CAT-025",
       "reference": "Shopper lists and saved products",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/ShopperLists"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Internal/ShopperLists/ShopperListItem.php",
+        "https://developer.woocommerce.com/2026/06/26/shopper-lists/"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M12"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -940,7 +969,11 @@
         ],
         "remainingGaps": "Account lists, saved cart lines and persisted wishlist choices are locally covered. Combining different choices for the same wildcard cart variant, custom host placement, independent host and published artifact verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-11-4-2-catalog-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Account-list CRUD, access isolation, visibility checks and the saved-list/cart boundary have bounded local evidence. Sharing, broad guest-list behavior, wildcard-option combinations, independent host identity/storage verification and released-consumer evidence remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -951,7 +984,7 @@
         "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/",
         "https://developer.woocommerce.com/2026/12/01/mpn-in-woocommerce-11-4/"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -970,7 +1003,11 @@
         ],
         "remainingGaps": "Mapped REST variation MPN import, CSV export and bounded SKU-based MPN updates are locally covered. Full variation CSV import, independent host and released-artifact verification remain open. Numeric variation GTIN export and mapped migration are locally verified against WooCommerce 11.4.1."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-11-4-2-catalog-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Product and variation MPN text and bounded CSV/update paths have local evidence, including leading-zero preservation. Standard variable-product and variation CSV creation remains unsupported, and host/released-artifact evidence is open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -980,7 +1017,7 @@
       "sourceUrls": [
         "https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -997,7 +1034,11 @@
         ],
         "remainingGaps": "Independent host and released-artifact evidence remain open. Starter controls and disjunctive counts have local evidence."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-11-4-2-catalog-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Multi-selection and independently scoped collection state have local starter evidence. Dynamic facet counts, variation-specific matching, broader WooCommerce combinations and independent host/released-consumer verification remain open.",
       "deltaReviewGroups": ["D1142-03"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
@@ -1047,7 +1088,7 @@
       "sourceUrls": [
         "https://developer.woocommerce.com/2026/12/01/woocommerce-11-4-pre-release/#better-previews-for-shared-store-links"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -1066,7 +1107,11 @@
         ],
         "remainingGaps": "Verify host metadata integration and released consumer. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-11-4-2-catalog-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Product, shop and search previews have bounded local evidence for safe public-origin URLs, sanitization and public catalog data. Full category route verification, privacy review of search terms, independent host verification and released-consumer evidence remain open.",
       "deltaReviewGroups": ["D1142-06"],
       "deltaSourcePaths": [
         "packages/php/email-editor/changelog/fix-social-link-icon-alt",
@@ -1964,9 +2009,10 @@
       "reference": "Core CSV product importer/exporter (product CSV docs, tagged importer)",
       "sourceUrls": [
         "https://woocommerce.com/document/product-csv-importer-exporter/",
-        "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/includes/import"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/import/class-wc-product-csv-importer.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02", "M15", "M16"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce integration contracts; CMS and host; optional integration ownership per row",
@@ -1988,7 +2034,11 @@
         ],
         "remainingGaps": "Whole-day variation sale schedules have bounded planner and WooCommerce runtime evidence. Verify remaining import/export fields, independent hosts and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-11-4-2-catalog-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Core product CSV behavior has bounded local evidence for selected product types, exact strings, malformed/formula-bearing input, authorization and preview/apply retry safety. Import breadth, variation rows, relationships, assets, full WooCommerce warning parity, independent host storage and released-artifact checks remain open.",
       "deltaReviewGroups": ["D1142-03", "D1142-05"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
