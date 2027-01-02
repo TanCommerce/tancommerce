@@ -497,6 +497,20 @@ it("offers store-local hourly intervals for a single-day revenue chart", () => {
             ],
           },
         ],
+        hourlyTotalsByHour: [
+          {
+            hour: "01:00",
+            totalsByCurrency: [
+              { ...hourlyTotal, orders: 2, grossSales: 2000, netSales: 2000, totalSales: 2000 },
+            ],
+          },
+          {
+            hour: "02:00",
+            totalsByCurrency: [
+              { ...hourlyTotal, orders: 0, grossSales: 0, netSales: 0, totalSales: 0 },
+            ],
+          },
+        ],
       },
     },
     { startDate: "2026-12-20", endDate: "2026-12-20" },
@@ -505,7 +519,8 @@ it("offers store-local hourly intervals for a single-day revenue chart", () => {
   const interval = screen.getByLabelText("Chart interval");
   fireEvent.change(interval, { target: { value: "hour" } });
   expect(screen.getByRole("img", { name: /Total sales by hour/ })).toBeTruthy();
-  expect(document.body.textContent).toContain("UTC-08:00");
+  expect(document.body.textContent).not.toContain("UTC-08:00");
+  expect(document.body.textContent).toContain("01:00");
 });
 
 it("does not render an empty hourly chart without an observed currency", () => {

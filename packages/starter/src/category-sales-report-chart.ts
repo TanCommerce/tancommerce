@@ -30,7 +30,7 @@ export function isSalesReportChartCurrencyMetric(metric: SalesReportChartMetric)
 
 type HourlySlot = {
   hour: string;
-  utcOffset: string;
+  utcOffset?: string;
   totalsByCurrency: ReadonlyArray<{
     currency: string;
     itemsSold: number;
@@ -362,8 +362,12 @@ function buildHourlyChartSeries(input: {
   }
   const currentSlots = input.current.hourlyTotalsBySlot ?? [];
   const comparisonSlots = input.comparison?.hourlyTotalsBySlot ?? [];
-  const dates = currentSlots.map((slot) => `${slot.hour}|${slot.utcOffset}`);
-  const labels = currentSlots.map((slot) => `${slot.hour} UTC${slot.utcOffset}`);
+  const dates = currentSlots.map((slot) =>
+    slot.utcOffset ? `${slot.hour}|${slot.utcOffset}` : slot.hour,
+  );
+  const labels = currentSlots.map((slot) =>
+    slot.utcOffset ? `${slot.hour} UTC${slot.utcOffset}` : slot.hour,
+  );
   if (!isSalesReportChartCurrencyMetric(input.metric)) {
     const series: Array<CategorySalesChartSeries> = [
       {

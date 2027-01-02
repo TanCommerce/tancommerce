@@ -86,6 +86,14 @@ const reportSchema = z.object({
       }),
     )
     .default([]),
+  hourlyTotalsByHour: z
+    .array(
+      z.object({
+        hour: z.string().regex(/^\d{2}:00$/),
+        totalsByCurrency: z.array(currencyTotalSchema),
+      }),
+    )
+    .default([]),
 });
 
 async function loadReport(request: Request, input: z.infer<typeof searchSchema>) {
@@ -334,9 +342,11 @@ function RevenueReportScreen() {
               totalSales: total.totalSales ?? 0,
             })),
         ),
-        hourlyTotalsBySlot: (report.hourlyTotalsBySlot ?? []).map((slot) => ({
+        hourlyTotalsBySlot: ((report.hourlyTotalsByHour?.length ?? 0) > 0
+          ? report.hourlyTotalsByHour
+          : (report.hourlyTotalsBySlot ?? [])
+        ).map((slot) => ({
           hour: slot.hour,
-          utcOffset: slot.utcOffset,
           totalsByCurrency: slot.totalsByCurrency.map((total) => ({
             currency: total.currency,
             itemsSold: total.itemsSold ?? 0,
@@ -373,9 +383,11 @@ function RevenueReportScreen() {
               totalSales: total.totalSales ?? 0,
             })),
         ),
-        hourlyTotalsBySlot: (comparisonReport.hourlyTotalsBySlot ?? []).map((slot) => ({
+        hourlyTotalsBySlot: ((comparisonReport.hourlyTotalsByHour?.length ?? 0) > 0
+          ? comparisonReport.hourlyTotalsByHour
+          : (comparisonReport.hourlyTotalsBySlot ?? [])
+        ).map((slot) => ({
           hour: slot.hour,
-          utcOffset: slot.utcOffset,
           totalsByCurrency: slot.totalsByCurrency.map((total) => ({
             currency: total.currency,
             itemsSold: total.itemsSold ?? 0,

@@ -369,7 +369,7 @@ it("returns daily per-currency rows using store-local order placement dates", ()
   expect(report.hourlyTotalsBySlot).toEqual([]);
 });
 
-it("keeps repeated and missing daylight-saving hours distinct in hourly revenue rows", () => {
+it("keeps offset-specific hour slots and also aggregates WooCommerce local-hour revenue", () => {
   const fallBack = buildRevenueReport({
     startDate: "2026-11-01",
     endDate: "2026-11-01",
@@ -394,6 +394,10 @@ it("keeps repeated and missing daylight-saving hours distinct in hourly revenue 
     ["-07:00", 1],
     ["-08:00", 1],
   ]);
+  expect(fallBack.hourlyTotalsByHour).toHaveLength(24);
+  expect(fallBack.hourlyTotalsByHour.find(({ hour }) => hour === "01:00")).toMatchObject({
+    totalsByCurrency: [{ orders: 2, couponCount: 1, grossSales: 20_000 }],
+  });
 
   const springForward = buildRevenueReport({
     startDate: "2026-03-08",
@@ -404,6 +408,8 @@ it("keeps repeated and missing daylight-saving hours distinct in hourly revenue 
   });
   expect(springForward.hourlyTotalsBySlot).toHaveLength(23);
   expect(springForward.hourlyTotalsBySlot.some((slot) => slot.hour === "02:00")).toBe(false);
+  expect(springForward.hourlyTotalsByHour).toHaveLength(23);
+  expect(springForward.hourlyTotalsByHour.some((slot) => slot.hour === "02:00")).toBe(false);
 });
 
 it("groups paid-date revenue by the recorded payment date and falls back for legacy paid orders", () => {

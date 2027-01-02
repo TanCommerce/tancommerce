@@ -126,6 +126,10 @@ type RevenueReportResult = {
     utcOffset: string;
     totalsByCurrency: Array<RevenueCurrencyTotals>;
   }>;
+  hourlyTotalsByHour: Array<{
+    hour: string;
+    totalsByCurrency: Array<RevenueCurrencyTotals>;
+  }>;
   segments?: Array<RevenueReportSegment>;
 };
 
@@ -299,6 +303,14 @@ function localHour(timestamp: number, timeZone: string) {
   };
 }
 
+function matchesEventHour(
+  input: { timeZone: string; eventHourKey?: string; eventHourKeys?: ReadonlySet<string> },
+  timestamp: number,
+) {
+  const key = localHour(timestamp, input.timeZone).key;
+  return input.eventHourKeys ? input.eventHourKeys.has(key) : key === input.eventHourKey;
+}
+
 function hourlySlotsForDate(date: string, timeZone: string) {
   const center = Date.parse(`${date}T00:00:00.000Z`);
   const slots = new Map<string, { hour: string; utcOffset: string; key: string }>();
@@ -348,6 +360,7 @@ function buildRevenueReportInternal(
     weekStartsOn: number;
     dateType: "created" | "paid" | "completed";
     eventHourKey?: string;
+    eventHourKeys?: ReadonlySet<string>;
     couponSegmentKey?: string;
     allowRepeatedOrders?: boolean;
   },
@@ -380,9 +393,8 @@ function buildRevenueReportInternal(
       date !== null &&
       date >= input.startDate &&
       date <= input.endDate &&
-      (input.eventHourKey === undefined ||
-        (reportAt !== undefined &&
-          localHour(Date.parse(reportAt), input.timeZone).key === input.eventHourKey));
+      ((input.eventHourKey === undefined && input.eventHourKeys === undefined) ||
+        (reportAt !== undefined && matchesEventHour(input, Date.parse(reportAt))));
     const marketplaceRefund = order.marketplaceRefundedAmount ?? 0;
     const emptyLedger =
       order.refundLedger === undefined ||
@@ -418,8 +430,8 @@ function buildRevenueReportInternal(
       if (
         refundDate >= input.startDate &&
         refundDate <= input.endDate &&
-        (input.eventHourKey === undefined ||
-          localHour(timestamp, input.timeZone).key === input.eventHourKey)
+        ((input.eventHourKey === undefined && input.eventHourKeys === undefined) ||
+          matchesEventHour(input, timestamp))
       ) {
         refundsInRange.push(entry);
       }
@@ -755,6 +767,37 @@ function buildRevenueReportInternal(
           };
         })
       : [];
+  const hourlyTotalsByHour =
+    includeDailyTotals && input.startDate === input.endDate && input.interval === "day"
+      ? (() => {
+          const hourKeys = new Map<string, Array<string>>();
+          for (const slot of hourlySlotsForDate(input.startDate, input.timeZone)) {
+            const keys = hourKeys.get(slot.hour) ?? [];
+            keys.push(slot.key);
+            hourKeys.set(slot.hour, keys);
+          }
+          return [...hourKeys].map(([hour, keys]) => {
+            const hourlyReport = buildRevenueReportInternal(
+              { ...input, eventHourKey: undefined, eventHourKeys: new Set(keys) },
+              false,
+            );
+            const currencies = new Map(
+              hourlyReport.totalsByCurrency.map((total) => [total.currency, total]),
+            );
+            for (const total of totalsByCurrency) {
+              if (!currencies.has(total.currency)) {
+                currencies.set(total.currency, emptyCurrencyTotals(total.currency));
+              }
+            }
+            return {
+              hour,
+              totalsByCurrency: [...currencies.values()].sort((left, right) =>
+                left.currency.localeCompare(right.currency),
+              ),
+            };
+          });
+        })()
+      : [];
 
   return {
     startDate: input.startDate,
@@ -773,6 +816,7 @@ function buildRevenueReportInternal(
     totalsByInterval,
     dailyTotalsByDate,
     hourlyTotalsBySlot,
+    hourlyTotalsByHour,
   };
 }
 
