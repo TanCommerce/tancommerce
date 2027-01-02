@@ -47,6 +47,7 @@ async function listAuthorizedStarterOrders({
   placedAtFrom,
   placedAtBefore,
   paymentWindow,
+  completedWindow,
 }: StarterOrderListInput) {
   if (
     !canReadOrders(session) ||
@@ -119,6 +120,12 @@ async function listAuthorizedStarterOrders({
           },
         ],
       },
+    );
+  }
+  if (completedWindow) {
+    where.push(
+      { field: "completedAt", op: "gte", value: completedWindow.from, scalar: true },
+      { field: "completedAt", op: "lte", value: completedWindow.through, scalar: true },
     );
   }
   const terms = search?.trim().split(/\s+/).filter(Boolean);

@@ -398,6 +398,7 @@ async function readAuthorizedStoreOrderRecord(value: {
       throw new CmsError("Order not found.", "NOT_FOUND");
     }
     const paidAt = z.iso.datetime().safeParse(order.doc.paidAt);
+    const completedAt = z.iso.datetime().safeParse(order.doc.completedAt);
     const shopperKind = shopperKindSchema.safeParse(order.doc.shopperKind);
     const attemptId = idSchema.safeParse(order.doc.checkoutAttemptId);
     const attempt = attemptId.success
@@ -547,6 +548,7 @@ async function readAuthorizedStoreOrderRecord(value: {
       detail,
       ...(placedAt.success ? { placedAt: placedAt.data } : null),
       ...(paidAt.success ? { paidAt: paidAt.data } : null),
+      ...(completedAt.success ? { completedAt: completedAt.data } : null),
       shopperKind: shopperKind.success ? shopperKind.data : null,
       historicalPayment: order.doc.historicalPayment,
       historicalRefund: order.doc.historicalRefund,
@@ -740,8 +742,15 @@ export async function readAuthorizedStoreOrderProductSalesForReport(value: {
   orderId: string;
   authorize: (input: { transaction: StorageOps; orderId: string }) => boolean | Promise<boolean>;
 }) {
-  const { detail, placedAt, paidAt, pricingSnapshot, refundLedger, marketplaceRefundedAmount } =
-    await readAuthorizedStoreOrderRecord(value);
+  const {
+    detail,
+    placedAt,
+    paidAt,
+    completedAt,
+    pricingSnapshot,
+    refundLedger,
+    marketplaceRefundedAmount,
+  } = await readAuthorizedStoreOrderRecord(value);
   if (!placedAt) {
     throw new CmsError("Order placement time is unavailable for reporting.", "CONFLICT");
   }
@@ -749,6 +758,7 @@ export async function readAuthorizedStoreOrderProductSalesForReport(value: {
     summary: storeOrderSummary(detail),
     placedAt,
     ...(paidAt ? { paidAt } : null),
+    ...(completedAt ? { completedAt } : null),
     items: detail.items,
     pricingSnapshot,
     refundLedger,
@@ -902,7 +912,12 @@ export async function markAuthorizedStoreOrderFulfilled(value: {
     await commitDocument(
       orderCollection.name,
       orderId,
-      { ...order.doc, status: "fulfilled", published: false },
+      {
+        ...order.doc,
+        status: "fulfilled",
+        completedAt: new Date().toISOString(),
+        published: false,
+      },
       {
         actor: "tancommerce-order-admin",
         ctx: orderAdministrationContext,

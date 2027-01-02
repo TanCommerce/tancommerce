@@ -35,6 +35,7 @@ export type RevenueReportOrder = {
   orderId: string;
   placedAt: string;
   paidAt?: string;
+  completedAt?: string;
   status: string;
   paymentStatus: string;
   currency: string;
@@ -85,7 +86,7 @@ type RevenueReportResult = {
   startDate: string;
   endDate: string;
   timeZone: string;
-  dateBasis: "order_placement" | "payment_recorded";
+  dateBasis: "order_placement" | "payment_recorded" | "completion_recorded";
   refundDateBasis: "original_order_placement";
   complete: boolean;
   totalsByCurrency: Array<RevenueCurrencyTotals>;
@@ -225,7 +226,7 @@ function buildRevenueReportInternal(
     timeZone: string;
     interval: RevenueReportInterval;
     weekStartsOn: number;
-    dateType: "created" | "paid";
+    dateType: "created" | "paid" | "completed";
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -247,7 +248,19 @@ function buildRevenueReportInternal(
     if (input.dateType === "paid" && order.paymentStatus === "no_payment_required") {
       continue;
     }
-    const date = localDate(input.dateType === "paid" ? paidAt : order.placedAt, input.timeZone);
+    if (input.dateType === "completed" && !order.completedAt) {
+      continue;
+    }
+    const reportAt =
+      input.dateType === "paid"
+        ? paidAt
+        : input.dateType === "completed"
+          ? order.completedAt
+          : order.placedAt;
+    if (!reportAt) {
+      continue;
+    }
+    const date = localDate(reportAt, input.timeZone);
     if (date < input.startDate || date > input.endDate) {
       throw new CmsError(
         "Revenue report discovery returned an order outside the date range.",
@@ -447,10 +460,16 @@ function buildRevenueReportInternal(
       if (!reportable(order)) {
         continue;
       }
-      const date = localDate(
-        input.dateType === "paid" ? (order.paidAt ?? order.placedAt) : order.placedAt,
-        input.timeZone,
-      );
+      const reportAt =
+        input.dateType === "paid"
+          ? (order.paidAt ?? order.placedAt)
+          : input.dateType === "completed"
+            ? order.completedAt
+            : order.placedAt;
+      if (!reportAt) {
+        continue;
+      }
+      const date = localDate(reportAt, input.timeZone);
       if (date < input.startDate || date > input.endDate) {
         continue;
       }
@@ -516,7 +535,11 @@ function buildRevenueReportInternal(
     endDate: input.endDate,
     timeZone: input.timeZone,
     dateBasis:
-      input.dateType === "paid" ? ("payment_recorded" as const) : ("order_placement" as const),
+      input.dateType === "paid"
+        ? ("payment_recorded" as const)
+        : input.dateType === "completed"
+          ? ("completion_recorded" as const)
+          : ("order_placement" as const),
     refundDateBasis: "original_order_placement" as const,
     complete: totalsByCurrency.every(({ complete }) => complete),
     totalsByCurrency,
@@ -534,7 +557,7 @@ export function buildRevenueReport(input: {
   timeZone: string;
   interval?: RevenueReportInterval;
   weekStartsOn?: number;
-  dateType?: "created" | "paid";
+  dateType?: "created" | "paid" | "completed";
 }) {
   return buildRevenueReportInternal(
     {

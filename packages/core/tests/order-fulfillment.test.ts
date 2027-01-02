@@ -132,6 +132,7 @@ it("records partial quantities and completes only when all units are fulfilled",
   });
   const stored = await (await getStorage()).getDocument("order", orderId);
   expect(stored?.doc.status).toBe("fulfilled");
+  expect(stored?.doc.completedAt).toBeTruthy();
 });
 it("denies unauthorized, unpaid and marketplace requests without writing", async () => {
   const input = {

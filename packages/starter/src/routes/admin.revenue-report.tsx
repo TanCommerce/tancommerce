@@ -16,7 +16,7 @@ const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]).default("day"),
-  dateType: z.enum(["created", "paid"]).default("paid"),
+  dateType: z.enum(["created", "paid", "completed"]).default("paid"),
 });
 const amount = z.int().safe().nullable();
 const currencyTotalSchema = z.object({
@@ -42,7 +42,7 @@ const reportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
   timeZone: z.string().min(1),
-  dateBasis: z.enum(["order_placement", "payment_recorded"]),
+  dateBasis: z.enum(["order_placement", "payment_recorded", "completion_recorded"]),
   refundDateBasis: z.literal("original_order_placement"),
   complete: z.boolean(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]),
@@ -115,8 +115,8 @@ function RevenueReportScreen() {
       <h1>Revenue report</h1>
       <p>
         Saved product sales, coupons, tax, shipping and confirmed refunds, grouped by currency.
-        Refunds use the original order placement date. Completed-date reporting is unavailable.
-        Orders with incomplete money evidence or unsupported fees have unavailable totals.
+        Refunds use the original order placement date. Orders with incomplete money evidence or
+        unsupported fees have unavailable totals.
       </p>
       <form method="get" action="/admin/revenue-report" role="search">
         <label htmlFor="revenue-start">From date</label>
@@ -133,6 +133,7 @@ function RevenueReportScreen() {
         <select id="revenue-date-type" name="dateType" defaultValue={search.dateType}>
           <option value="created">Date created</option>
           <option value="paid">Date paid</option>
+          <option value="completed">Date completed</option>
         </select>
         <label htmlFor="revenue-interval">Group by</label>
         <select id="revenue-interval" name="interval" defaultValue={search.interval}>
@@ -152,8 +153,13 @@ function RevenueReportScreen() {
       ) : report ? (
         <>
           <p>
-            Orders {report.dateBasis === "payment_recorded" ? "paid" : "created"} from{" "}
-            {report.startDate} through {report.endDate} ({report.timeZone}).
+            Orders{" "}
+            {report.dateBasis === "payment_recorded"
+              ? "paid"
+              : report.dateBasis === "completion_recorded"
+                ? "completed"
+                : "created"}{" "}
+            from {report.startDate} through {report.endDate} ({report.timeZone}).
           </p>
           {!report.complete && (
             <p role="alert">

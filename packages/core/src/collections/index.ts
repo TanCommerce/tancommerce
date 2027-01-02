@@ -3279,6 +3279,13 @@ export const orderCollection = defineCollection({
       access: { read: [], write: [] },
     },
     {
+      name: "completedAt",
+      label: "Order Completion Time",
+      type: "text",
+      index: true,
+      access: { read: [], write: [] },
+    },
+    {
       name: "orderNumber",
       label: "Order Number",
       type: "text",

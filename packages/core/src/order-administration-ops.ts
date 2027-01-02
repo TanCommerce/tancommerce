@@ -175,7 +175,7 @@ const revenueReportInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     interval: z.enum(["day", "week", "month", "quarter", "year"]).default("week"),
-    dateType: z.enum(["created", "paid"]).default("paid"),
+    dateType: z.enum(["created", "paid", "completed"]).default("paid"),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The report start date must be on or before its end date.",
@@ -4608,10 +4608,17 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                           through: new Date(Date.parse(range.endExclusive) - 1).toISOString(),
                         },
                       }
-                    : {
-                        placedAtFrom: range.startInclusive,
-                        placedAtBefore: range.endExclusive,
-                      }),
+                    : dateType === "completed"
+                      ? {
+                          completedWindow: {
+                            from: range.startInclusive,
+                            through: new Date(Date.parse(range.endExclusive) - 1).toISOString(),
+                          },
+                        }
+                      : {
+                          placedAtFrom: range.startInclusive,
+                          placedAtBefore: range.endExclusive,
+                        }),
                 }),
               );
           } catch {
@@ -4647,9 +4654,16 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               }
               throw error;
             }
-            const reportAt = Date.parse(
-              dateType === "paid" ? (result.paidAt ?? result.placedAt) : result.placedAt,
-            );
+            const dateValue =
+              dateType === "paid"
+                ? (result.paidAt ?? result.placedAt)
+                : dateType === "completed"
+                  ? result.completedAt
+                  : result.placedAt;
+            if (!dateValue) {
+              continue;
+            }
+            const reportAt = Date.parse(dateValue);
             if (
               !Number.isFinite(reportAt) ||
               reportAt < Date.parse(range.startInclusive) ||
@@ -4661,6 +4675,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               orderId: result.summary.orderId,
               placedAt: result.placedAt,
               ...(result.paidAt ? { paidAt: result.paidAt } : null),
+              ...(result.completedAt ? { completedAt: result.completedAt } : null),
               status: result.summary.status,
               paymentStatus: result.summary.paymentStatus,
               currency: result.summary.currency,

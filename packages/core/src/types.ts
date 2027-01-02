@@ -1203,6 +1203,8 @@ export type OrderAdministrationConfig = {
     placedAtBefore?: string;
     /** Filter paid orders by confirmation time, using placement time for legacy orders. */
     paymentWindow?: { from: string; through: string };
+    /** Filter completed orders by their recorded completion time. */
+    completedWindow?: { from: string; through: string };
   }) => Promise<{ orderIds: Array<string>; nextCursor: string | null }>;
   /** Recheck the selected order's host grant within its read or completion transaction. */
   authorize: (input: {

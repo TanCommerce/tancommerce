@@ -19,6 +19,7 @@ const order = (
         amount?: number;
         currency?: string;
         placedAt?: string;
+        completedAt?: string;
         paymentStatus?: "paid" | "unpaid" | "no_payment_required";
         salesChannel?: "online" | "pos";
       },
@@ -143,6 +144,25 @@ it("filters report orders by their trusted placement time", async () => {
     limit: 10,
   });
   expect(result).toEqual({ orderIds: ["order-in-range"], nextCursor: null });
+});
+
+it("filters report orders by their recorded completion time", async () => {
+  await order("order-completed-in-range", "TC-202", "fulfilled", {
+    completedAt: "2026-03-08T23:59:59.999Z",
+  });
+  await order("order-completed-after-range", "TC-203", "fulfilled", {
+    completedAt: "2026-03-09T04:00:00.000Z",
+  });
+  const result = await starterOrderAdministration.listAuthorizedOrders({
+    session: staff,
+    request: new Request(origin),
+    completedWindow: {
+      from: "2026-03-08T05:00:00.000Z",
+      through: "2026-03-09T03:59:59.999Z",
+    },
+    limit: 10,
+  });
+  expect(result).toEqual({ orderIds: ["order-completed-in-range"], nextCursor: null });
 });
 
 it("filters and pages single-store orders using CMS storage queries", async () => {

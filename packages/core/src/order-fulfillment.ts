@@ -231,6 +231,7 @@ export async function recordAuthorizedOrderFulfillment(value: {
         ...order.doc,
         fulfillmentLedger: [...state.records, record],
         ...(complete ? { status: "fulfilled" } : null),
+        ...(complete ? { completedAt: record.recordedAt } : null),
         published: false,
       },
     });

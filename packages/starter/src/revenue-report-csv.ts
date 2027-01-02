@@ -2,7 +2,7 @@ type RevenueReport = {
   startDate: string;
   endDate: string;
   timeZone: string;
-  dateBasis: "order_placement" | "payment_recorded";
+  dateBasis: "order_placement" | "payment_recorded" | "completion_recorded";
   interval: "day" | "week" | "month" | "quarter" | "year";
   totalsByCurrency: ReadonlyArray<{
     currency: string;
@@ -73,7 +73,11 @@ export function revenueReportCsv(report: RevenueReport) {
       report.interval,
       null,
       report.timeZone,
-      report.dateBasis === "payment_recorded" ? "paid" : "created",
+      report.dateBasis === "payment_recorded"
+        ? "paid"
+        : report.dateBasis === "completion_recorded"
+          ? "completed"
+          : "created",
       total.currency,
       total.orders,
       String(total.complete),
@@ -102,7 +106,11 @@ export function revenueReportCsv(report: RevenueReport) {
         report.interval,
         period.intervalStart,
         report.timeZone,
-        report.dateBasis === "payment_recorded" ? "paid" : "created",
+        report.dateBasis === "payment_recorded"
+          ? "paid"
+          : report.dateBasis === "completion_recorded"
+            ? "completed"
+            : "created",
         null,
         0,
         "true",
@@ -131,7 +139,11 @@ export function revenueReportCsv(report: RevenueReport) {
         report.interval,
         period.intervalStart,
         report.timeZone,
-        report.dateBasis === "payment_recorded" ? "paid" : "created",
+        report.dateBasis === "payment_recorded"
+          ? "paid"
+          : report.dateBasis === "completion_recorded"
+            ? "completed"
+            : "created",
         total.currency,
         total.orders,
         String(total.complete),

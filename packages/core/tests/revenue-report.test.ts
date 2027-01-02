@@ -148,6 +148,35 @@ it("groups paid-date revenue by the recorded payment date and falls back for leg
   });
 });
 
+it("groups completed-date revenue only when the order has a recorded completion timestamp", () => {
+  const report = buildRevenueReport({
+    startDate: "2026-12-22",
+    endDate: "2026-12-22",
+    timeZone: "UTC",
+    dateType: "completed",
+    interval: "day",
+    orders: [
+      {
+        ...baseOrder,
+        orderId: "completed-order",
+        placedAt: "2026-12-20T12:00:00.000Z",
+        completedAt: "2026-12-22T12:00:00.000Z",
+        refundLedger: { orderId: "completed-order", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "not-completed",
+        refundLedger: { orderId: "not-completed", entries: [] },
+      },
+    ],
+  });
+  expect(report).toMatchObject({
+    dateBasis: "completion_recorded",
+    totalsByCurrency: [{ currency: "USD", orders: 1 }],
+    totalsByInterval: [{ intervalStart: "2026-12-22", totalsByCurrency: [{ orders: 1 }] }],
+  });
+});
+
 it("groups revenue intervals with the configured store week start and calendar boundaries", () => {
   const orders = [
     { ...baseOrder, placedAt: "2026-12-19T12:00:00.000Z" },
