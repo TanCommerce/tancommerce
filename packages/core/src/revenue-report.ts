@@ -409,14 +409,9 @@ function buildRevenueReportInternal(
         continue;
       }
       const componentAmount =
-        components.items.reduce(
-          (sum, item) => sum + BigInt(item.amount) + BigInt(item.taxAmount),
-          0n,
-        ) +
-        (components.shipping
-          ? BigInt(components.shipping.amount) + BigInt(components.shipping.taxAmount)
-          : 0n) +
-        components.fees.reduce((sum, fee) => sum + BigInt(fee.amount) + BigInt(fee.taxAmount), 0n);
+        components.items.reduce((sum, item) => sum + BigInt(item.amount), 0n) +
+        (components.shipping ? BigInt(components.shipping.amount) : 0n) +
+        components.fees.reduce((sum, fee) => sum + BigInt(fee.amount), 0n);
       if (componentAmount !== BigInt(entry.amount)) {
         throw new CmsError(
           "Revenue report refund components do not match the recorded amount.",
@@ -426,10 +421,14 @@ function buildRevenueReportInternal(
       if (!refundsInRange.includes(entry)) {
         continue;
       }
-      returns += components.items.reduce((sum, item) => sum + BigInt(item.amount), 0n);
+      returns += components.items.reduce(
+        (sum, item) => sum + BigInt(item.amount) - BigInt(item.taxAmount),
+        0n,
+      );
       refundedTax += components.items.reduce((sum, item) => sum + BigInt(item.taxAmount), 0n);
       if (components.shipping) {
-        refundedShipping += BigInt(components.shipping.amount);
+        refundedShipping +=
+          BigInt(components.shipping.amount) - BigInt(components.shipping.taxAmount);
         refundedTax += BigInt(components.shipping.taxAmount);
       }
       for (const fee of components.fees) {

@@ -341,13 +341,13 @@ it("subtracts recorded item, shipping, and tax refunds on the refund event date"
               {
                 variantId: "blue",
                 quantity: 1,
-                amount: 1000,
+                amount: 1090,
                 taxAmount: 90,
                 taxes: [{ rateId: "standard", amount: 90 }],
               },
             ],
             shipping: {
-              amount: 200,
+              amount: 230,
               taxAmount: 30,
               taxes: [{ rateId: "standard", amount: 30 }],
             },
@@ -395,13 +395,13 @@ it("includes a prior order's refund in its own date interval without recounting 
               {
                 variantId: "blue",
                 quantity: 1,
-                amount: 1000,
+                amount: 1090,
                 taxAmount: 90,
                 taxes: [{ rateId: "standard", amount: 90 }],
               },
             ],
             shipping: {
-              amount: 200,
+              amount: 230,
               taxAmount: 30,
               taxes: [{ rateId: "standard", amount: 30 }],
             },
@@ -438,6 +438,74 @@ it("includes a prior order's refund in its own date interval without recounting 
           totalSales: -1320,
         },
       ],
+    },
+  ]);
+});
+
+it("includes a saved coupon discount in the net refunded item amount and separates its tax", () => {
+  const discountedRefund = {
+    ...baseOrder,
+    orderId: "discounted-refund-order",
+    placedAt: "2026-12-19T10:00:00.000Z",
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 1035,
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 3000,
+      adjustments: {
+        discount: 300,
+        tax: 405,
+        taxBreakdown: { taxAmount: 405 },
+        shipping: 0,
+      },
+      coupon: { code: "SAVE10", discount: 300 },
+    },
+    refundLedger: {
+      orderId: "discounted-refund-order",
+      entries: [
+        {
+          requestId: "d1111111-1111-4111-8111-111111111111",
+          digest: "e".repeat(64),
+          actor: "staff",
+          amount: 1035,
+          currency: "USD",
+          status: "recorded",
+          externalReference: "discounted-refund-1",
+          createdAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          refundedAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          components: {
+            items: [
+              {
+                variantId: "blue",
+                quantity: 1,
+                amount: 1035,
+                taxAmount: 135,
+                taxes: [
+                  { rateId: "standard", amount: 90 },
+                  { rateId: "reduced", amount: 45 },
+                ],
+              },
+            ],
+            fees: [],
+          },
+        },
+      ],
+    },
+  };
+
+  expect(
+    buildRevenueReport({ ...range, orders: [discountedRefund] }).totalsByCurrency,
+  ).toMatchObject([
+    {
+      currency: "USD",
+      orders: 0,
+      returns: 900,
+      coupons: 0,
+      netSales: -900,
+      taxes: -135,
+      shipping: 0,
+      totalSales: -1035,
     },
   ]);
 });
