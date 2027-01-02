@@ -7,7 +7,7 @@ import {
   createRouter,
   RouterContextProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import "./checkout-host-fixture.ts";
@@ -141,6 +141,63 @@ it("shows and preserves report periods when the selected range has no orders", (
   expect(screen.getByText("2026-12-18: No orders for this period.")).toBeTruthy();
   expect(screen.getByText("2026-12-19: No orders for this period.")).toBeTruthy();
   expect(screen.getByText("2026-12-20: No orders for this period.")).toBeTruthy();
+});
+
+it("sorts revenue intervals through the shared TanStack admin table", () => {
+  const emptyTotal = {
+    currency: "USD",
+    orders: 0,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 0,
+    couponCount: 0,
+    grossSales: 0,
+    returns: 0,
+    coupons: 0,
+    netSales: 0,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 0,
+  };
+  renderReport({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-21",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundDateBasis: "original_order_placement",
+      complete: true,
+      interval: "day",
+      totalsByCurrency: [{ ...emptyTotal, orders: 3 }],
+      totalsByInterval: [
+        {
+          intervalStart: "2026-12-21",
+          complete: true,
+          totalsByCurrency: [{ ...emptyTotal, orders: 2 }],
+        },
+        {
+          intervalStart: "2026-12-20",
+          complete: true,
+          totalsByCurrency: [{ ...emptyTotal, orders: 1 }],
+        },
+      ],
+    },
+  });
+
+  const table = screen.getByRole("table", { name: "Revenue by day" });
+  expect(within(table).getAllByRole("row")[1]?.textContent).toContain("2026-12-21");
+  fireEvent.click(within(table).getByRole("button", { name: "Sort by Period start" }));
+  expect(
+    within(table)
+      .getByRole("columnheader", { name: /Period start/ })
+      .getAttribute("aria-sort"),
+  ).toBe("ascending");
+  expect(within(table).getAllByRole("row")[1]?.textContent).toContain("2026-12-20");
 });
 
 it("shows an unavailable state when the staff report cannot be loaded", () => {

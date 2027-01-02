@@ -185,6 +185,16 @@
   font-weight: 600;
 }
 
+.cms-commerce-admin th button {
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+}
+
 .cms-store-setup section {
   border: 1px solid var(--cms-admin-border);
   border-radius: 0.5rem;
