@@ -252,7 +252,7 @@ const productSalesReportInputSchema = z
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
-    categoryIds: z.array(idSchema).min(1).max(20).optional(),
+    categoryIds: z.array(idSchema).min(1).optional(),
     categoryMatch: z.enum(["all", "any"]).optional(),
     comparisonProductIds: z.array(idSchema).min(1).max(20).optional(),
     cursor: z
@@ -307,7 +307,7 @@ const productSalesCsvInputSchema = z
     productId: idSchema.optional(),
     search: z.string().trim().min(1).max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
-    categoryIds: z.array(idSchema).min(1).max(20).optional(),
+    categoryIds: z.array(idSchema).min(1).optional(),
     categoryMatch: z.enum(["all", "any"]).optional(),
     sortBy: z
       .enum(["product", "sku", "itemsSold", "netSales", "orders", "variationsSold"])

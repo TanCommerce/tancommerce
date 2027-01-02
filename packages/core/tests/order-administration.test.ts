@@ -3496,10 +3496,12 @@ it("fails closed when current product inventory cannot be read", async () => {
 it("filters product and variant sales by all or any directly assigned categories", async () => {
   const placedAt = new Date().toISOString();
   const today = placedAt.slice(0, 10);
+  const wideCategoryIds = Array.from({ length: 21 }, (_, index) => `wide-filter-category-${index}`);
   for (const [id, name] of [
     ["filter-category-a", "Category A"],
     ["filter-category-b", "Category B"],
-  ] as const) {
+    ...wideCategoryIds.map((id, index) => [id, `Wide category ${index + 1}`] as const),
+  ]) {
     await commitDocument(
       "product_category",
       id,
@@ -3510,7 +3512,10 @@ it("filters product and variant sales by all or any directly assigned categories
   const products = [
     { id: "category-filter-product-a", categories: ["filter-category-a"] },
     { id: "category-filter-product-b", categories: ["filter-category-b"] },
-    { id: "category-filter-product-both", categories: ["filter-category-a", "filter-category-b"] },
+    {
+      id: "category-filter-product-both",
+      categories: ["filter-category-a", "filter-category-b", ...wideCategoryIds],
+    },
     { id: "category-filter-product-unassigned", categories: [] },
   ] as const;
   for (const { id, categories } of products) {
@@ -3635,16 +3640,33 @@ it("filters product and variant sales by all or any directly assigned categories
       staffContext(),
     ),
   ).rejects.toThrow("Product category filter IDs must be unique");
-  await expect(
-    operation.run(
-      {
-        startDate: today,
-        endDate: today,
-        categoryIds: Array.from({ length: 21 }, (_, index) => `filter-category-${index}`),
-      },
-      staffContext(),
-    ),
-  ).rejects.toThrow();
+  const moreThanTwentyCategories = await operation.run(
+    {
+      startDate: today,
+      endDate: today,
+      groupBy: "product",
+      categoryIds: wideCategoryIds,
+      categoryMatch: "all",
+    },
+    staffContext(),
+  );
+  expect(moreThanTwentyCategories.items).toMatchObject([
+    { productId: "category-filter-product-both", itemsSold: 1, netSales: 1000 },
+  ]);
+  const wideFilteredCsv = await csvOperation.run(
+    {
+      startDate: today,
+      endDate: today,
+      categoryIds: wideCategoryIds,
+      categoryMatch: "all",
+    },
+    staffContext(),
+  );
+  if (!wideFilteredCsv || typeof wideFilteredCsv !== "object" || !("csv" in wideFilteredCsv)) {
+    throw new Error("Expected a ready CSV for the category filter with more than twenty IDs");
+  }
+  expect(wideFilteredCsv.csv).toContain("category-filter-product-both-variant");
+  expect(wideFilteredCsv.csv).not.toContain("category-filter-product-a-variant");
 });
 
 it("compares selected product totals by currency independently of the visible product filter", async () => {

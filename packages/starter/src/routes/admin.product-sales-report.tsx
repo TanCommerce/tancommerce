@@ -55,11 +55,9 @@ const productComparisonIdsSchema = z
   .min(1)
   .max(productComparisonLimit)
   .refine((ids) => new Set(ids).size === ids.length);
-const productCategoryFilterLimit = 20;
 const productCategoryFilterIdsSchema = z
   .array(z.string().trim().min(1).max(256))
   .min(1)
-  .max(productCategoryFilterLimit)
   .refine((ids) => new Set(ids).size === ids.length);
 function parseProductComparisonIds(value?: string | ReadonlyArray<string>) {
   if (value === undefined || value === "") {
@@ -119,10 +117,7 @@ const searchSchema = z
     q: z.string().trim().max(100).optional(),
     groupBy: z.enum(["variant", "product"]).optional(),
     categoryIds: z
-      .union([
-        z.string().max(32_000),
-        z.array(z.string().trim().min(1).max(256)).min(1).max(productCategoryFilterLimit),
-      ])
+      .union([z.string().max(32_000), z.array(z.string().trim().min(1).max(256)).min(1)])
       .optional(),
     categoryMatch: z.enum(["all", "any"]).optional(),
     categorySearch: z.string().trim().min(1).max(100).optional(),
@@ -154,7 +149,7 @@ const searchSchema = z
     if (categoryIds && parseProductCategoryFilterIds(categoryIds).length === 0) {
       context.addIssue({
         code: "custom",
-        message: `Choose up to ${productCategoryFilterLimit} distinct product categories.`,
+        message: "Choose distinct product categories.",
         path: ["categoryIds"],
       });
     }
@@ -1457,10 +1452,6 @@ function ProductSalesReportScreen() {
                         name="categoryIds"
                         value={id}
                         defaultChecked={categoryFilterIds.includes(id)}
-                        disabled={
-                          !categoryFilterIds.includes(id) &&
-                          categoryFilterIds.length >= productCategoryFilterLimit
-                        }
                       />
                       {name}
                     </label>

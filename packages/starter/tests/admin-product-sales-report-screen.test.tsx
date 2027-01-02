@@ -306,6 +306,10 @@ it("rejects invalid product report page numbers and page sizes", async () => {
     expect(validateSearch.safeParse({ page: "1", pageSize }).success).toBe(false);
   }
   expect(validateSearch.safeParse({ page: "100000", pageSize: "100" }).success).toBe(true);
+  const wideCategoryIds = JSON.stringify(
+    Array.from({ length: 21 }, (_, index) => `category-${index}`),
+  );
+  expect(validateSearch.safeParse({ categoryIds: wideCategoryIds }).success).toBe(true);
 });
 
 it("returns an out-of-range product report page to the last valid page", async () => {
