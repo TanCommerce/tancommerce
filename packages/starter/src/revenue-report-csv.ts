@@ -23,9 +23,15 @@ type RevenueReport = {
     shipping: number | null;
     totalSales: number | null;
   }>;
+  segments?: ReadonlyArray<{
+    segmentId: string;
+    segmentLabel: string;
+    totalsByCurrency: ReadonlyArray<RevenueReport["totalsByCurrency"][number]>;
+  }>;
   totalsByInterval: ReadonlyArray<{
     intervalStart: string;
     totalsByCurrency: ReadonlyArray<RevenueReport["totalsByCurrency"][number]>;
+    segments?: ReadonlyArray<NonNullable<RevenueReport["segments"]>[number]>;
   }>;
 };
 
@@ -63,6 +69,8 @@ export function revenueReportCsv(report: RevenueReport) {
       "Taxes (minor units)",
       "Shipping (minor units)",
       "Total sales (minor units)",
+      "Segment ID",
+      "Segment label",
     ],
   ];
   for (const total of report.totalsByCurrency) {
@@ -96,6 +104,42 @@ export function revenueReportCsv(report: RevenueReport) {
       total.shipping,
       total.totalSales,
     ]);
+  }
+  for (const segment of report.segments ?? []) {
+    for (const total of segment.totalsByCurrency) {
+      rows.push([
+        report.startDate,
+        report.endDate,
+        "segment",
+        report.interval,
+        null,
+        report.timeZone,
+        report.dateBasis === "payment_recorded"
+          ? "paid"
+          : report.dateBasis === "completion_recorded"
+            ? "completed"
+            : "created",
+        total.currency,
+        total.orders,
+        String(total.complete),
+        total.ordersMissingSnapshot,
+        total.ordersMissingRefundAllocation,
+        total.ordersWithUnsupportedFees,
+        total.ordersMissingItemQuantity,
+        total.ordersMissingCouponIdentity,
+        total.itemsSold,
+        total.couponCount,
+        total.grossSales,
+        total.returns,
+        total.coupons,
+        total.netSales,
+        total.taxes,
+        total.shipping,
+        total.totalSales,
+        segment.segmentId,
+        segment.segmentLabel,
+      ]);
+    }
   }
   for (const period of report.totalsByInterval) {
     if (period.totalsByCurrency.length === 0) {
@@ -163,6 +207,47 @@ export function revenueReportCsv(report: RevenueReport) {
         total.totalSales,
       ]);
     }
+    for (const segment of period.segments ?? []) {
+      for (const total of segment.totalsByCurrency) {
+        rows.push([
+          report.startDate,
+          report.endDate,
+          "segment_interval",
+          report.interval,
+          period.intervalStart,
+          report.timeZone,
+          report.dateBasis === "payment_recorded"
+            ? "paid"
+            : report.dateBasis === "completion_recorded"
+              ? "completed"
+              : "created",
+          total.currency,
+          total.orders,
+          String(total.complete),
+          total.ordersMissingSnapshot,
+          total.ordersMissingRefundAllocation,
+          total.ordersWithUnsupportedFees,
+          total.ordersMissingItemQuantity,
+          total.ordersMissingCouponIdentity,
+          total.itemsSold,
+          total.couponCount,
+          total.grossSales,
+          total.returns,
+          total.coupons,
+          total.netSales,
+          total.taxes,
+          total.shipping,
+          total.totalSales,
+          segment.segmentId,
+          segment.segmentLabel,
+        ]);
+      }
+    }
   }
-  return rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+  return (
+    rows
+      .map((row) => [...row, ...Array.from({ length: Math.max(0, 26 - row.length) }, () => null)])
+      .map((row) => row.map(cell).join(","))
+      .join("\r\n") + "\r\n"
+  );
 }

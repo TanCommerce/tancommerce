@@ -76,9 +76,9 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
       },
     ],
   });
-  expect(csv).toContain('"\'=HYPERLINK(""unsafe"")"');
+  expect(csv).toContain("'=HYPERLINK");
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","paid","USD","1","false","1","0","0","1","0","","","","","","","","",""',
+    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","paid","USD","1","false","1","0","0","1","0","","","","","","","","","",""',
   );
   expect(csv).toContain(
     '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","paid","EUR","2","true","0","0","0","0","0","2","1","10000","500","1000","8500","900","2000","11400"',
@@ -87,9 +87,57 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
     '"2026-12-20","2026-12-21","interval","day","2026-12-20","\'=HYPERLINK(""unsafe"")","paid","EUR","1","true","0","0","0","0","0","1","0","5000","0","0","5000","0","0","5000"',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","interval","day","2026-12-19","\'=HYPERLINK(""unsafe"")","paid","","0","true","0","0","0","0","0","","","","","","","","",""',
+    '"2026-12-20","2026-12-21","interval","day","2026-12-19","\'=HYPERLINK(""unsafe"")","paid","","0","true","0","0","0","0","0","","","","","","","","","",""',
   );
   expect(csv.endsWith("\r\n")).toBe(true);
+});
+
+it("exports coupon-segment totals and interval rows", () => {
+  const total = {
+    currency: "USD",
+    orders: 1,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 1,
+    couponCount: 1,
+    grossSales: 10_000,
+    returns: 0,
+    coupons: 1000,
+    netSales: 9000,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 9000,
+  };
+  const csv = revenueReportCsv({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    dateBasis: "payment_recorded",
+    interval: "day",
+    totalsByCurrency: [total],
+    segments: [
+      { segmentId: '=HYPERLINK("unsafe")', segmentLabel: "Save10", totalsByCurrency: [total] },
+    ],
+    totalsByInterval: [
+      {
+        intervalStart: "2026-12-20",
+        totalsByCurrency: [total],
+        segments: [
+          { segmentId: '=HYPERLINK("unsafe")', segmentLabel: "Save10", totalsByCurrency: [total] },
+        ],
+      },
+    ],
+  });
+
+  expect(csv).toContain('"Segment ID","Segment label"');
+  expect(csv).toContain('"segment","day","","UTC","paid","USD"');
+  expect(csv).toContain('"segment_interval","day","2026-12-20","UTC","paid","USD"');
+  expect(csv).toContain("'=HYPERLINK");
+  expect(csv.split("'=HYPERLINK")).toHaveLength(3);
 });
 
 it("preserves negative refund-only item quantities in CSV", () => {

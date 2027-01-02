@@ -22,6 +22,7 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]).default("day"),
   dateType: z.enum(["created", "paid", "completed"]).default("paid"),
+  segmentBy: z.enum(["coupon"]).optional(),
   compareTo: z.enum(["previous_period", "previous_year"]).optional(),
 });
 const amount = z.int().safe().nullable();
@@ -44,6 +45,11 @@ const currencyTotalSchema = z.object({
   shipping: amount,
   totalSales: amount,
 });
+const segmentSchema = z.object({
+  segmentId: z.string().min(1),
+  segmentLabel: z.string().min(1),
+  totalsByCurrency: z.array(currencyTotalSchema),
+});
 const reportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
@@ -58,8 +64,10 @@ const reportSchema = z.object({
       intervalStart: z.iso.date(),
       complete: z.boolean(),
       totalsByCurrency: z.array(currencyTotalSchema),
+      segments: z.array(segmentSchema).optional(),
     }),
   ),
+  segments: z.array(segmentSchema).optional(),
   dailyTotalsByDate: z
     .array(
       z.object({
@@ -423,6 +431,11 @@ function RevenueReportScreen() {
             </option>
           ))}
         </select>
+        <label htmlFor="revenue-segment-by">Segment by</label>
+        <select id="revenue-segment-by" name="segmentBy" defaultValue={search.segmentBy ?? ""}>
+          <option value="">No segmentation</option>
+          <option value="coupon">Coupon</option>
+        </select>
         <label htmlFor="revenue-compare">Compare with</label>
         <select id="revenue-compare" name="compareTo" defaultValue={search.compareTo ?? ""}>
           <option value="">No comparison</option>
@@ -588,6 +601,54 @@ function RevenueReportScreen() {
               },
             ]}
           />
+          {report.segments?.length ? (
+            <AdminDataTable
+              caption="Revenue by coupon"
+              rows={report.segments.flatMap((segment) =>
+                segment.totalsByCurrency.map((total) => ({
+                  segmentId: segment.segmentId,
+                  segmentLabel: segment.segmentLabel,
+                  ...total,
+                })),
+              )}
+              getRowId={(row) => `${row.segmentId}:${row.currency}`}
+              columns={[
+                { id: "coupon", label: "Coupon", render: (row) => row.segmentLabel },
+                { id: "currency", label: "Currency", render: (row) => row.currency },
+                { id: "orders", label: "Orders", render: (row) => row.orders },
+                {
+                  id: "items",
+                  label: "Items sold",
+                  render: (row) => row.itemsSold ?? "Unavailable",
+                },
+                {
+                  id: "coupon-count",
+                  label: "Coupons used",
+                  render: (row) => row.couponCount ?? "Unavailable",
+                },
+                {
+                  id: "coupons",
+                  label: "Coupon value",
+                  render: (row) => displayAmount(row.coupons, row.currency),
+                },
+                {
+                  id: "gross",
+                  label: "Gross sales",
+                  render: (row) => displayAmount(row.grossSales, row.currency),
+                },
+                {
+                  id: "net",
+                  label: "Net sales",
+                  render: (row) => displayAmount(row.netSales, row.currency),
+                },
+                {
+                  id: "total",
+                  label: "Total sales",
+                  render: (row) => displayAmount(row.totalSales, row.currency),
+                },
+              ]}
+            />
+          ) : null}
           {report.totalsByInterval.length > 0 && (
             <AdminDataTable
               caption={`Revenue by ${report.interval}`}
@@ -627,6 +688,48 @@ function RevenueReportScreen() {
               ]}
             />
           )}
+          {report.totalsByInterval.some((period) => period.segments?.length) ? (
+            <AdminDataTable
+              caption={`Revenue by coupon and ${report.interval}`}
+              rows={report.totalsByInterval.flatMap((period) =>
+                (period.segments ?? []).flatMap((segment) =>
+                  segment.totalsByCurrency.map((total) => ({
+                    date: period.intervalStart,
+                    segmentId: segment.segmentId,
+                    segmentLabel: segment.segmentLabel,
+                    ...total,
+                  })),
+                ),
+              )}
+              getRowId={(row) => `${row.date}:${row.segmentId}:${row.currency}`}
+              columns={[
+                { id: "date", label: "Period start", render: (row) => row.date },
+                { id: "coupon", label: "Coupon", render: (row) => row.segmentLabel },
+                { id: "currency", label: "Currency", render: (row) => row.currency },
+                { id: "orders", label: "Orders", render: (row) => row.orders },
+                {
+                  id: "items",
+                  label: "Items sold",
+                  render: (row) => row.itemsSold ?? "Unavailable",
+                },
+                {
+                  id: "coupons",
+                  label: "Coupon value",
+                  render: (row) => displayAmount(row.coupons, row.currency),
+                },
+                {
+                  id: "net",
+                  label: "Net sales",
+                  render: (row) => displayAmount(row.netSales, row.currency),
+                },
+                {
+                  id: "total",
+                  label: "Total sales",
+                  render: (row) => displayAmount(row.totalSales, row.currency),
+                },
+              ]}
+            />
+          ) : null}
           {report.totalsByInterval
             .filter((period) => period.totalsByCurrency.length === 0)
             .map((period) => (

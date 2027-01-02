@@ -148,6 +148,72 @@ it("offers created and paid order date types and labels a paid-date report", () 
   expect(screen.getByText(/Refunds use their recorded event date/)).toBeTruthy();
 });
 
+it("shows coupon-segment totals and interval values when requested", () => {
+  const total = {
+    currency: "USD",
+    orders: 1,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 1,
+    couponCount: 1,
+    grossSales: 10_000,
+    returns: 0,
+    coupons: 1000,
+    netSales: 9000,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 9000,
+  };
+  renderReport(
+    {
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        timeZone: "UTC",
+        dateBasis: "payment_recorded",
+        refundDateBasis: "refund_event_date",
+        complete: true,
+        interval: "day",
+        totalsByCurrency: [total],
+        segments: [
+          {
+            segmentId: "SAVE10",
+            segmentLabel: "Save10",
+            totalsByCurrency: [total],
+          },
+        ],
+        totalsByInterval: [
+          {
+            intervalStart: "2026-12-20",
+            complete: true,
+            totalsByCurrency: [total],
+            segments: [
+              {
+                segmentId: "SAVE10",
+                segmentLabel: "Save10",
+                totalsByCurrency: [total],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    { segmentBy: "coupon" },
+  );
+
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Segment by" }).value).toBe(
+    "coupon",
+  );
+  expect(screen.getByRole("table", { name: "Revenue by coupon" })).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Revenue by coupon and day" })).toBeTruthy();
+  expect(screen.getAllByText("Save10")).toHaveLength(2);
+});
+
 it("shows the previous-period Revenue chart series when comparison data is available", () => {
   const total = {
     currency: "USD",
