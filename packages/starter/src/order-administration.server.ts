@@ -48,6 +48,7 @@ async function listAuthorizedStarterOrders({
   placedAtBefore,
   paymentWindow,
   completedWindow,
+  refundActivity,
 }: StarterOrderListInput) {
   if (
     !canReadOrders(session) ||
@@ -127,6 +128,14 @@ async function listAuthorizedStarterOrders({
       { field: "completedAt", op: "gte", value: completedWindow.from, scalar: true },
       { field: "completedAt", op: "lte", value: completedWindow.through, scalar: true },
     );
+  }
+  if (refundActivity) {
+    where.push({
+      or: [
+        { field: "refundedAmount", op: "gt", value: 0, scalar: true },
+        { field: "refundLedger", op: "exists", value: true, scalar: true },
+      ],
+    });
   }
   const terms = search?.trim().split(/\s+/).filter(Boolean);
   const searchFields =

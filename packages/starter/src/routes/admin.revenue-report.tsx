@@ -43,7 +43,7 @@ const reportSchema = z.object({
   endDate: z.iso.date(),
   timeZone: z.string().min(1),
   dateBasis: z.enum(["order_placement", "payment_recorded", "completion_recorded"]),
-  refundDateBasis: z.literal("original_order_placement"),
+  refundDateBasis: z.literal("refund_event_date"),
   complete: z.boolean(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]),
   totalsByCurrency: z.array(currencyTotalSchema),

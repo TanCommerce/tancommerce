@@ -22,6 +22,8 @@ const order = (
         completedAt?: string;
         paymentStatus?: "paid" | "unpaid" | "no_payment_required";
         salesChannel?: "online" | "pos";
+        refundedAmount?: number;
+        refundLedger?: unknown;
       },
 ) =>
   commitDocument(
@@ -163,6 +165,44 @@ it("filters report orders by their recorded completion time", async () => {
     limit: 10,
   });
   expect(result).toEqual({ orderIds: ["order-completed-in-range"], nextCursor: null });
+});
+
+it("discovers orders with saved refund activity regardless of placement date", async () => {
+  await order("order-refunded-by-amount", "TC-204", "fulfilled", {
+    placedAt: "2022-03-08T05:00:00.000Z",
+    refundedAmount: 100,
+  });
+  await commitDocument(
+    "order",
+    "order-refunded-by-ledger",
+    {
+      checkoutAttemptId: "checkout-order-refunded-by-ledger",
+      placedAt: "2022-03-08T05:00:00.000Z",
+      orderNumber: "TC-205",
+      amount: 4600,
+      currency: "USD",
+      items: [{ variantId: "mug-blue", quantity: 2, unitAmount: 2300 }],
+      status: "refunded",
+      paymentStatus: "refunded",
+      refundedAmount: 4600,
+      refundLedger: { orderId: "order-refunded-by-ledger", entries: [] },
+      fulfillmentStatus: "ready",
+      published: false,
+    },
+    { ctx: context },
+  );
+
+  await expect(
+    starterOrderAdministration.listAuthorizedOrders({
+      session: staff,
+      request: new Request(origin),
+      refundActivity: true,
+      limit: 10,
+    }),
+  ).resolves.toEqual({
+    orderIds: ["order-refunded-by-amount", "order-refunded-by-ledger"],
+    nextCursor: null,
+  });
 });
 
 it("filters and pages single-store orders using CMS storage queries", async () => {
