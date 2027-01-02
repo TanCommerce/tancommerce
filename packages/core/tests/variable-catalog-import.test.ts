@@ -1271,6 +1271,7 @@ it("rehearses mixed catalog links using actual staff exports and CMS observation
         customers: [],
         orders: [],
         refunds: [],
+        downloadPermissions: [],
         taxRates: [],
       },
       productOptions: { currency: "USD", priceBasis: "exclusive" },
