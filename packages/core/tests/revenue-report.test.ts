@@ -72,6 +72,42 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
   });
 });
 
+it("returns daily per-currency rows using store-local order placement dates", () => {
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-21",
+    timeZone: "America/Los_Angeles",
+    orders: [
+      { ...baseOrder, placedAt: "2026-12-20T07:30:00.000Z" },
+      {
+        ...baseOrder,
+        orderId: "order-2",
+        placedAt: "2026-12-20T20:30:00.000Z",
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 3000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+        },
+        refundLedger: { orderId: "order-2", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "order-3",
+        placedAt: "2026-12-21T07:30:00.000Z",
+        refundLedger: { orderId: "order-3", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.dailyTotalsByDate).toMatchObject([
+    { date: "2026-12-19", totalsByCurrency: [{ currency: "USD", orders: 1, grossSales: 10_000 }] },
+    { date: "2026-12-20", totalsByCurrency: [{ currency: "USD", orders: 2, grossSales: 13_000 }] },
+  ]);
+  expect(report.totalsByCurrency).toMatchObject([
+    { currency: "USD", orders: 3, grossSales: 23_000 },
+  ]);
+});
+
 it("subtracts recorded item, shipping, and tax refunds from their original order totals", () => {
   const refunded = {
     ...baseOrder,

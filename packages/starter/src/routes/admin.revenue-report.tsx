@@ -16,6 +16,21 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
 });
 const amount = z.int().safe().nullable();
+const currencyTotalSchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  orders: z.int().nonnegative(),
+  ordersMissingSnapshot: z.int().nonnegative(),
+  ordersMissingRefundAllocation: z.int().nonnegative(),
+  ordersWithUnsupportedFees: z.int().nonnegative(),
+  complete: z.boolean(),
+  grossSales: amount,
+  returns: amount,
+  coupons: amount,
+  netSales: amount,
+  taxes: amount,
+  shipping: amount,
+  totalSales: amount,
+});
 const reportSchema = z.object({
   startDate: z.iso.date(),
   endDate: z.iso.date(),
@@ -23,21 +38,12 @@ const reportSchema = z.object({
   dateBasis: z.literal("order_placement"),
   refundDateBasis: z.literal("original_order_placement"),
   complete: z.boolean(),
-  totalsByCurrency: z.array(
+  totalsByCurrency: z.array(currencyTotalSchema),
+  dailyTotalsByDate: z.array(
     z.object({
-      currency: z.string().regex(/^[A-Z]{3}$/),
-      orders: z.int().nonnegative(),
-      ordersMissingSnapshot: z.int().nonnegative(),
-      ordersMissingRefundAllocation: z.int().nonnegative(),
-      ordersWithUnsupportedFees: z.int().nonnegative(),
+      date: z.iso.date(),
       complete: z.boolean(),
-      grossSales: amount,
-      returns: amount,
-      coupons: amount,
-      netSales: amount,
-      taxes: amount,
-      shipping: amount,
-      totalSales: amount,
+      totalsByCurrency: z.array(currencyTotalSchema),
     }),
   ),
 });
@@ -180,6 +186,35 @@ function RevenueReportScreen() {
               },
             ]}
           />
+          {report.dailyTotalsByDate.length > 0 && (
+            <AdminDataTable
+              caption="Daily saved revenue by currency"
+              rows={report.dailyTotalsByDate.flatMap((day) =>
+                day.totalsByCurrency.map((total) => ({ date: day.date, ...total })),
+              )}
+              getRowId={(row) => `${row.date}:${row.currency}`}
+              columns={[
+                { id: "date", label: "Store date", render: (row) => row.date },
+                { id: "currency", label: "Currency", render: (row) => row.currency },
+                { id: "orders", label: "Orders", render: (row) => row.orders },
+                {
+                  id: "gross",
+                  label: "Gross sales",
+                  render: (row) => displayAmount(row.grossSales, row.currency),
+                },
+                {
+                  id: "net",
+                  label: "Net sales",
+                  render: (row) => displayAmount(row.netSales, row.currency),
+                },
+                {
+                  id: "total",
+                  label: "Total sales",
+                  render: (row) => displayAmount(row.totalSales, row.currency),
+                },
+              ]}
+            />
+          )}
           {!report.totalsByCurrency.length && <p role="status">No eligible orders were found.</p>}
         </>
       ) : (

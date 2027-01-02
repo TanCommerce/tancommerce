@@ -48,6 +48,37 @@ type CurrencyTotal = {
   shipping: bigint;
 };
 
+type RevenueCurrencyTotals = {
+  currency: string;
+  orders: number;
+  ordersMissingSnapshot: number;
+  ordersMissingRefundAllocation: number;
+  ordersWithUnsupportedFees: number;
+  complete: boolean;
+  grossSales: number | null;
+  returns: number | null;
+  coupons: number | null;
+  netSales: number | null;
+  taxes: number | null;
+  shipping: number | null;
+  totalSales: number | null;
+};
+
+type RevenueReportResult = {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  dateBasis: "order_placement";
+  refundDateBasis: "original_order_placement";
+  complete: boolean;
+  totalsByCurrency: Array<RevenueCurrencyTotals>;
+  dailyTotalsByDate: Array<{
+    date: string;
+    complete: boolean;
+    totalsByCurrency: Array<RevenueCurrencyTotals>;
+  }>;
+};
+
 function localDate(placedAt: string, timeZone: string) {
   const date = new Date(placedAt);
   if (!Number.isFinite(date.getTime())) {
@@ -92,12 +123,15 @@ function reportable(order: RevenueReportOrder) {
  * Build a conservative, order-placement-date revenue summary from saved order snapshots.
  * It leaves a currency total unavailable when a source order has incomplete money evidence.
  */
-export function buildRevenueReport(input: {
-  orders: ReadonlyArray<RevenueReportOrder>;
-  startDate: string;
-  endDate: string;
-  timeZone: string;
-}) {
+function buildRevenueReportInternal(
+  input: {
+    orders: ReadonlyArray<RevenueReportOrder>;
+    startDate: string;
+    endDate: string;
+    timeZone: string;
+  },
+  includeDailyTotals: boolean,
+): RevenueReportResult {
   if (input.startDate > input.endDate) {
     throw new CmsError("The revenue report date range is invalid.", "BAD_REQUEST");
   }
@@ -279,6 +313,37 @@ export function buildRevenueReport(input: {
       };
     });
 
+  const dailyOrders = new Map<string, Array<RevenueReportOrder>>();
+  if (includeDailyTotals) {
+    for (const order of input.orders) {
+      if (!reportable(order)) {
+        continue;
+      }
+      const date = localDate(order.placedAt, input.timeZone);
+      if (date < input.startDate || date > input.endDate) {
+        continue;
+      }
+      const dayOrders = dailyOrders.get(date) ?? [];
+      dayOrders.push(order);
+      dailyOrders.set(date, dayOrders);
+    }
+  }
+  const dailyTotalsByDate = includeDailyTotals
+    ? [...dailyOrders.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([date, dayOrders]) => {
+          const report = buildRevenueReportInternal(
+            { orders: dayOrders, startDate: date, endDate: date, timeZone: input.timeZone },
+            false,
+          );
+          return {
+            date,
+            complete: report.complete,
+            totalsByCurrency: report.totalsByCurrency,
+          };
+        })
+    : [];
+
   return {
     startDate: input.startDate,
     endDate: input.endDate,
@@ -287,5 +352,16 @@ export function buildRevenueReport(input: {
     refundDateBasis: "original_order_placement" as const,
     complete: totalsByCurrency.every(({ complete }) => complete),
     totalsByCurrency,
+    dailyTotalsByDate,
   };
+}
+
+/** Build a conservative saved-snapshot revenue summary with daily store-date rows. */
+export function buildRevenueReport(input: {
+  orders: ReadonlyArray<RevenueReportOrder>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}) {
+  return buildRevenueReportInternal(input, true);
 }

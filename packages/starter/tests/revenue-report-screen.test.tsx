@@ -58,6 +58,29 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
       dateBasis: "order_placement",
       refundDateBasis: "original_order_placement",
       complete: false,
+      dailyTotalsByDate: [
+        {
+          date: "2026-12-20",
+          complete: false,
+          totalsByCurrency: [
+            {
+              currency: "USD",
+              orders: 1,
+              ordersMissingSnapshot: 1,
+              ordersMissingRefundAllocation: 0,
+              ordersWithUnsupportedFees: 0,
+              complete: false,
+              grossSales: null,
+              returns: null,
+              coupons: null,
+              netSales: null,
+              taxes: null,
+              shipping: null,
+              totalSales: null,
+            },
+          ],
+        },
+      ],
       totalsByCurrency: [
         {
           currency: "USD",
@@ -80,6 +103,7 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
   expect(screen.getByRole("heading", { name: "Revenue report" })).toBeTruthy();
   expect(screen.getByRole("alert").textContent).toContain("report is incomplete");
   expect(screen.getByRole("table", { name: "Saved revenue by currency" })).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Daily saved revenue by currency" })).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
   expect(screen.getByRole("link", { name: "Download report CSV" })).toBeTruthy();
 });
