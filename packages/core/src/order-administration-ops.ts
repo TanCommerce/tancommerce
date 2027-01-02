@@ -41,6 +41,7 @@ import { buildOrderProfitReport } from "./order-profit-report.ts";
 import type { OrderTaxReportFact } from "./tax-report.ts";
 import { buildCouponSalesReport } from "./coupon-sales-report.ts";
 import { buildCustomerOrdersReport } from "./customer-orders-report.ts";
+import { buildCustomerAnalyticsReport } from "./customer-analytics-report.ts";
 import { createRefundActivityReportAccumulator } from "./refund-report.ts";
 import { buildDownloadReport, buildDownloadReportCsvExport } from "./download-report.ts";
 import {
@@ -3725,6 +3726,124 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
         }
 
         return buildCustomerOrdersReport({ orders, startDate, endDate, timeZone });
+      },
+    }),
+    defineOp({
+      name: "tancommerceGetCustomersReport",
+      method: "GET",
+      access: "public",
+      description:
+        "Return staff-authorized customer order counts and net spend grouped by normalized order email and currency.",
+      input: orderReportInputSchema,
+      async run(input, context) {
+        const staff = requireStaffOrderAccess(context);
+        const { startDate, endDate } = orderReportInputSchema.parse(input);
+        const timeZone = await loadStoreTimeZone();
+        const range = storeCalendarDateRange({ startDate, endDate, timeZone });
+        if (!range) {
+          throw new CmsError("The customer analytics date range is invalid.", "BAD_REQUEST");
+        }
+
+        let cursor: string | undefined;
+        const seenCursors = new Set<string>();
+        const seenOrderIds = new Set<string>();
+        const orders: Array<{
+          orderId: string;
+          placedAt: string;
+          status: string;
+          customerEmail?: string;
+          amount: number;
+          refundedAmount: number;
+          currency: string;
+        }> = [];
+
+        while (true) {
+          let page: { orderIds: Array<string>; nextCursor: string | null };
+          try {
+            page = z
+              .strictObject({
+                orderIds: z.array(idSchema).max(50),
+                nextCursor: z.string().min(1).max(1024).nullable(),
+              })
+              .parse(
+                await listAuthorizedAnalyticsOrders(config, {
+                  ...staff,
+                  cursor,
+                  limit: 50,
+                  placedAtFrom: range.startInclusive,
+                  placedAtBefore: range.endExclusive,
+                }),
+              );
+          } catch {
+            throw new CmsError(
+              "Authorized customer analytics discovery is unavailable.",
+              "INTERNAL",
+            );
+          }
+          if (
+            new Set(page.orderIds).size !== page.orderIds.length ||
+            (page.nextCursor !== null &&
+              (page.orderIds.length === 0 ||
+                page.nextCursor === cursor ||
+                seenCursors.has(page.nextCursor)))
+          ) {
+            throw new CmsError(
+              "Authorized customer analytics discovery is unavailable.",
+              "INTERNAL",
+            );
+          }
+
+          for (const orderId of page.orderIds) {
+            if (seenOrderIds.has(orderId)) {
+              throw new CmsError(
+                "Authorized customer analytics discovery is unavailable.",
+                "INTERNAL",
+              );
+            }
+            seenOrderIds.add(orderId);
+            let result: Awaited<ReturnType<typeof readAuthorizedStoreOrderCustomerReport>>;
+            try {
+              result = await readAuthorizedStoreOrderCustomerReport({
+                orderId,
+                authorize: ({ transaction, orderId: authorizedOrderId }) =>
+                  config.authorize({ ...staff, transaction, orderId: authorizedOrderId }),
+              });
+            } catch (error) {
+              if (error instanceof CmsError && error.code === "NOT_FOUND") {
+                continue;
+              }
+              throw error;
+            }
+            const placedAt = Date.parse(result.placedAt);
+            if (
+              !Number.isFinite(placedAt) ||
+              placedAt < Date.parse(range.startInclusive) ||
+              placedAt >= Date.parse(range.endExclusive)
+            ) {
+              throw new CmsError(
+                "Authorized customer analytics discovery is unavailable.",
+                "INTERNAL",
+              );
+            }
+            orders.push({
+              orderId: result.summary.orderId,
+              placedAt: result.placedAt,
+              status: result.summary.status,
+              ...(result.customerEmail ? { customerEmail: result.customerEmail } : null),
+              amount: result.summary.amount,
+              refundedAmount: result.summary.refundedAmount,
+              currency: result.summary.currency,
+            });
+          }
+
+          if (page.nextCursor === null) {
+            break;
+          }
+          seenCursors.add(page.nextCursor);
+          cursor = page.nextCursor;
+        }
+
+        return buildCustomerAnalyticsReport({ orders, startDate, endDate, timeZone });
       },
     }),
     defineOp({
