@@ -178,9 +178,14 @@ void test("combines source and target checks without exposing private data or au
   assert.ok(report.externalGates.includes("separate_cutover_approval"));
 });
 
-void test("blocks WooCommerce 11.4.2 until its migration input contract is reviewed", () => {
+void test("rehearses bounded WooCommerce 11.4.2 input and rejects unreviewed versions", () => {
   const input = fixture();
   input.source.woocommerceVersion = "11.4.2";
+  const report = rehearseWooMigration(input);
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.equal(report.canCutOver, false);
+  input.source.woocommerceVersion = "11.5.0";
   assert.throws(() => rehearseWooMigration(input), /Invalid rehearsal manifest/);
 });
 

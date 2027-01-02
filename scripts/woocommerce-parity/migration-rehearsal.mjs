@@ -15,6 +15,7 @@ import { reconcileTaxRates } from "./reconcile-tax-rates.mjs";
 import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
 
 const entities = ["products", "variations", "customers", "orders", "refunds", "taxRates"];
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const opaqueRef = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const validTimestamp = (value) =>
@@ -56,7 +57,7 @@ export function rehearseWooMigration(input) {
   if (
     !opaqueRef(input?.mappingVersion) ||
     !opaqueRef(input?.sourceSnapshotRef) ||
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     entities.some((key) => !Array.isArray(source[key]) || source[key].length > 5000) ||
     !mappings ||
     !targets ||
@@ -484,7 +485,7 @@ export function rehearseWooMigration(input) {
     return result(report.matches, { source: source.refunds.length, orders: report.rows.length });
   });
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     scope: "bounded-field-reconciliation",
     mappingVersion: input.mappingVersion,
     sourceSnapshotRef: input.sourceSnapshotRef,
