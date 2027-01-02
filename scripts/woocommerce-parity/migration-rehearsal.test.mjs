@@ -76,6 +76,7 @@ function fixture() {
       },
     ],
     refunds: [],
+    downloadPermissions: [],
     taxRates: [
       {
         id: 4,
@@ -193,28 +194,26 @@ void test("rehearses bounded WooCommerce 11.4.2 input and rejects unreviewed ver
 void test("composes download entitlement reconciliation with order ownership and target grants", () => {
   const input = fixture();
   input.source.woocommerceVersion = "11.4.2";
+  const permission = {
+    permissionId: 9,
+    sourceOrderId: 3,
+    sourceCustomerId: 2,
+    active: true,
+    ownerVerified: true,
+    filePresent: true,
+    productId: 1,
+    downloadId: "source-download-1",
+    fileName: "Guide.pdf",
+    downloadsRemaining: "2",
+    downloadCount: 1,
+    accessExpiresAt: "2027-04-01T00:00:00.000Z",
+  };
+  input.source.downloadPermissions = [permission];
   const orderId = `checkout-${"c".repeat(64)}`;
   input.mappings.orders[0].targetOrderId = orderId;
   input.targets.orders[0].orderId = orderId;
   input.targets.orderBindings[0].targetOrderId = orderId;
   const downloadEntitlements = {
-    woocommerceVersion: "11.4.2",
-    permissions: [
-      {
-        permissionId: 9,
-        sourceOrderId: 3,
-        sourceCustomerId: 2,
-        active: true,
-        ownerVerified: true,
-        filePresent: true,
-        productId: 1,
-        downloadId: "source-download-1",
-        fileName: "Guide.pdf",
-        downloadsRemaining: "2",
-        downloadCount: 1,
-        accessExpiresAt: "2027-04-01T00:00:00.000Z",
-      },
-    ],
     orders: [
       {
         sourceOrderId: 3,
@@ -239,7 +238,11 @@ void test("composes download entitlement reconciliation with order ownership and
       },
     ],
   };
-  const plan = planWooDownloadEntitlements(downloadEntitlements);
+  const plan = planWooDownloadEntitlements({
+    woocommerceVersion: input.source.woocommerceVersion,
+    permissions: input.source.downloadPermissions,
+    ...downloadEntitlements,
+  });
   input.targets.orders[0].downloadSnapshot = plan.orderSnapshots[0].downloadSnapshot;
   input.targets.downloadGrants = plan.grants.map(({ id, data }) => ({ id, doc: data }));
   input.downloadEntitlements = downloadEntitlements;
@@ -253,6 +256,8 @@ void test("composes download entitlement reconciliation with order ownership and
   assert.equal(report.canCutOver, false);
 
   input.targets.downloadGrants[0].doc.downloadCount = 0;
+  assert.equal(rehearseWooMigration(input).checks.downloadEntitlements.status, "blocked");
+  delete input.downloadEntitlements;
   assert.equal(rehearseWooMigration(input).checks.downloadEntitlements.status, "blocked");
 });
 
