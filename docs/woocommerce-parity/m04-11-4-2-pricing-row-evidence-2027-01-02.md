@@ -9,8 +9,9 @@ After vp run cms:prepare and vp install --frozen-lockfile, three focused Vite+ t
 - Pricing, coupon, tax, shipping, and display suites covered 22 files and 221 tests. They included coupon-checkout, tax-checkout, tax, store-checkout-tax-policy, tax-rates, tax-class-checkout, tax-class-configuration, tax-rate-loading, tax-rate-csv-ops, tax-rate-csv, tax-settings-ops, shipping-methods, shipping-free, shipping-class-cost, shipping-zones, shipping-cost-expression, shipping-weight, checkout-weight-shipping, checkout-fees, tax-price-display, tax-display-suffix, and shipping-tax-class-settings.
 - Settings, persistence, product-tax assignment, and virtual-shipping suites covered 12 files, with 29 passed and 1 skipped.
 - Money and currency-presentation suites covered 3 files and 12 tests.
+- Starter presentation and checkout integration suites covered 9 files and 43 tests. They exercised currency presentation, tax display and location, tax settings and rate screens, tax-class controls, coupon application, and checkout destination selection.
 
-Across these runs, 262 tests passed and 1 test was skipped. Type checking reported no errors. The skipped test remains skipped in the evidence count.
+Across these runs, 305 tests passed and 1 test was skipped. Core test type checking reported no errors. The skipped test remains skipped in the evidence count. Starter tests are local component and integration evidence, not a representative external host verification.
 
 ## Row evidence
 
