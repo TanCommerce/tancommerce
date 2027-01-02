@@ -1,0 +1,32 @@
+# WooCommerce 11.4.2 Revenue refund fixture
+
+## Reference environment
+
+The reference ran locally on 2027-01-02 with WordPress 7.1, WooCommerce 11.4.2, PHP 8.3.38, and MariaDB 11.8.10. WordPress and WooCommerce ran in an isolated Docker Compose project with a disposable database. No provider or external payment service was configured. The WooCommerce package came from the official WordPress plugin download for version 11.4.2.
+
+The fixture used WooCommerce's `WC_Order`, `WC_Coupon`, `WC_Tax`, `wc_create_refund`, Orders Stats data store, Coupons Stats data store, and Revenue query. After creating the order and refund, the fixture explicitly synchronized the two analytics lookup data stores before querying Revenue. That synchronization matches the reference application's lookup-table model. The order's coupon lookup did not populate in this local fixture, so coupon count, coupon amount, and pre-discount gross-sales output are retained as observations and excluded from the comparison conclusion.
+
+The relevant reference sources are the tagged [Orders Stats data store](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php), [Revenue query](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Revenue/Query.php), [Revenue stats controller](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Revenue/Stats/Controller.php), and the official [Revenue report guide](https://woocommerce.com/document/woocommerce-analytics/revenue-report/). The tagged Orders Stats data store calculates returns from the signed order/refund total columns for installations using the new full-refund data model. It reports net revenue from net totals and taxes and shipping from their own columns.
+
+## Fixture and output
+
+The order contained one taxable product priced at $30.00, a $3.00 fixed-product coupon, $4.05 tax, and no shipping. WooCommerce persisted the discounted line at $27.00 plus $4.05 tax, for a $31.05 order total. A partial refund recorded a $9.00 line return and $1.35 line tax, for a $10.35 refund total.
+
+The WooCommerce Revenue API totals for the synchronized order and refund were:
+
+| WooCommerce field             | Runtime value | Use in comparison                                                                                           |
+| ----------------------------- | ------------: | ----------------------------------------------------------------------------------------------------------- |
+| `refunds` / Returns           |        $10.35 | Accepted. Matches gross refunded item amount including tax.                                                 |
+| `taxes`                       |         $2.70 | Accepted. Original $4.05 tax less the $1.35 refunded tax.                                                   |
+| `net_revenue`                 |        $18.00 | Accepted. $27.00 discounted net item amount less the $9.00 net item refund.                                 |
+| `total_sales`                 |        $20.70 | Accepted. $31.05 order total less the $10.35 refund.                                                        |
+| `gross_sales`                 |        $27.00 | Observed only. The missing coupon lookup prevented the expected pre-discount gross and discount adjustment. |
+| `coupons` and `coupons_count` |   $0.00 and 0 | Unavailable for comparison because the coupon lookup row was absent.                                        |
+
+The complete API response also reported one order. Its interval date placement was not used to establish refund-date attribution because this local report query did not group the synchronized parent and refund rows on the expected separate dates. That behavior remains an open differential check.
+
+## TanCommerce consequence
+
+The executable result confirms that the Returns measure includes refunded tax while net revenue subtracts the net item return and Taxes separately reflects the refunded-tax deduction. TanCommerce now keeps two internal values for those purposes. Its public `returns` amount includes the gross refund components. Net sales uses the net item and fee return, and total sales reconciles through net item returns, tax, and shipping components. For the $10.35 refund-only example, expected values in minor units are Returns 1,035, Taxes -135, Net sales -900, and Total sales -1,035.
+
+This is bounded local reference evidence. It does not establish coupon analytics, refund-date interval equivalence, multi-item rounding, marketplace refund allocation, external-host behavior, or released-package behavior. The WooCommerce 11.4.2 guide also calls out special presentation for fully refunded orders, which still needs an executable full-refund comparison.
