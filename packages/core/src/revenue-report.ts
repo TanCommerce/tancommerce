@@ -6,9 +6,20 @@ import { defaultStoreWeekStartsOn, storeWeekStartsOnSchema } from "./store-calen
 
 const amountSchema = z.int().nonnegative().safe();
 const couponSchema = z.object({
+  couponId: z.string().trim().min(1).max(256).optional(),
   code: z.string().trim().min(1).max(64).optional(),
   discount: amountSchema,
 });
+function couponSegmentKey(coupon: z.infer<typeof couponSchema>) {
+  if (coupon.couponId) {
+    return `id:${coupon.couponId}`;
+  }
+  return coupon.code ? `code:${normalizeCouponCode(coupon.code)}` : null;
+}
+
+function couponSegmentIdentity(key: string) {
+  return key.startsWith("id:") ? key.slice(3) : key.slice(5);
+}
 const pricingSnapshotSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   subtotal: amountSchema,
@@ -61,7 +72,7 @@ type CurrencyTotal = {
   taxes: bigint;
   shipping: bigint;
   itemsSold: bigint;
-  couponCodes: Set<string>;
+  couponIdentities: Set<string>;
 };
 
 type RevenueCurrencyTotals = {
@@ -322,7 +333,7 @@ function emptyCurrencyTotal(): CurrencyTotal {
     taxes: 0n,
     shipping: 0n,
     itemsSold: 0n,
-    couponCodes: new Set<string>(),
+    couponIdentities: new Set<string>(),
   };
 }
 
@@ -337,7 +348,7 @@ function buildRevenueReportInternal(
     weekStartsOn: number;
     dateType: "created" | "paid" | "completed";
     eventHourKey?: string;
-    couponSegmentCode?: string;
+    couponSegmentKey?: string;
     allowRepeatedOrders?: boolean;
   },
   includeDailyTotals: boolean,
@@ -445,25 +456,24 @@ function buildRevenueReportInternal(
     const savedCouponRows = snapshot.success
       ? (snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []))
       : [];
-    const couponRows = input.couponSegmentCode
-      ? savedCouponRows.filter(
-          (coupon) =>
-            coupon.code !== undefined &&
-            normalizeCouponCode(coupon.code) === input.couponSegmentCode,
-        )
+    const couponRows = input.couponSegmentKey
+      ? savedCouponRows.filter((coupon) => couponSegmentKey(coupon) === input.couponSegmentKey)
       : savedCouponRows;
-    const couponIdentityRows = input.couponSegmentCode ? savedCouponRows : couponRows;
+    const couponIdentityRows = input.couponSegmentKey ? savedCouponRows : couponRows;
     let couponAmount = 0n;
     let appliedCouponAmount = 0n;
     let configuredTax = 0;
     let salesSnapshotComplete = snapshot.success;
     if (snapshot.success && saleInRange) {
       couponAmount = couponRows.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
-      if (couponIdentityRows.some((coupon) => !coupon.code)) {
+      if (couponIdentityRows.some((coupon) => !couponSegmentKey(coupon))) {
         total.ordersMissingCouponIdentity += 1;
       } else {
         for (const coupon of couponIdentityRows) {
-          total.couponCodes.add(normalizeCouponCode(coupon.code!));
+          const identity = couponSegmentKey(coupon);
+          if (identity) {
+            total.couponIdentities.add(identity);
+          }
         }
       }
       const allCouponAmount = savedCouponRows.reduce(
@@ -609,7 +619,7 @@ function buildRevenueReportInternal(
         itemsSold: total.ordersMissingItemQuantity === 0 ? safeSignedAmount(total.itemsSold) : null,
         couponCount:
           total.ordersMissingSnapshot === 0 && total.ordersMissingCouponIdentity === 0
-            ? total.couponCodes.size
+            ? total.couponIdentities.size
             : null,
         grossSales: complete ? grossSales : null,
         returns: complete ? returns : null,
@@ -850,7 +860,7 @@ export function buildRevenueReport(input: {
     );
   }
 
-  const labels = new Map<string, string>();
+  const segmentLabels = new Map<string, { id: string; label: string }>();
   for (const order of input.orders) {
     const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
     if (!snapshot.success) {
@@ -859,18 +869,23 @@ export function buildRevenueReport(input: {
     const couponRows =
       snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
     for (const coupon of couponRows) {
-      if (coupon.code) {
-        const code = normalizeCouponCode(coupon.code);
-        if (!labels.has(code)) {
-          labels.set(code, coupon.code);
-        }
+      const key = couponSegmentKey(coupon);
+      if (!key || segmentLabels.has(key)) {
+        continue;
       }
+      const id = couponSegmentIdentity(key);
+      segmentLabels.set(key, { id, label: coupon.code?.trim() || `Coupon ${id}` });
     }
   }
 
-  const segmentCodes = [...labels.keys()].sort((left, right) => left.localeCompare(right));
+  const segmentKeys = [...segmentLabels.keys()].sort((left, right) => {
+    const labelComparison = segmentLabels
+      .get(left)!
+      .label.localeCompare(segmentLabels.get(right)!.label);
+    return labelComparison || left.localeCompare(right);
+  });
   const segmentReport = (
-    segmentCode: string,
+    segmentKey: string,
     startDate: string,
     endDate: string,
   ): RevenueReportSegment | null => {
@@ -880,9 +895,7 @@ export function buildRevenueReport(input: {
         return [];
       }
       const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
-      const applies = coupons.some(
-        (coupon) => coupon.code && normalizeCouponCode(coupon.code) === segmentCode,
-      );
+      const applies = coupons.some((coupon) => couponSegmentKey(coupon) === segmentKey);
       return applies ? Array.from({ length: coupons.length }, () => order) : [];
     });
     const segmented = buildRevenueReportInternal(
@@ -891,7 +904,7 @@ export function buildRevenueReport(input: {
         orders,
         startDate,
         endDate,
-        couponSegmentCode: segmentCode,
+        couponSegmentKey: segmentKey,
         allowRepeatedOrders: true,
       },
       false,
@@ -900,14 +913,14 @@ export function buildRevenueReport(input: {
       return null;
     }
     return {
-      segmentId: segmentCode,
-      segmentLabel: labels.get(segmentCode) ?? segmentCode,
+      segmentId: segmentLabels.get(segmentKey)?.id ?? couponSegmentIdentity(segmentKey),
+      segmentLabel: segmentLabels.get(segmentKey)?.label ?? couponSegmentIdentity(segmentKey),
       totalsByCurrency: segmented.totalsByCurrency,
     };
   };
 
-  const segments = segmentCodes.flatMap((segmentCode) => {
-    const segment = segmentReport(segmentCode, input.startDate, input.endDate);
+  const segments = segmentKeys.flatMap((segmentKey) => {
+    const segment = segmentReport(segmentKey, input.startDate, input.endDate);
     return segment ? [segment] : [];
   });
   const totalsByInterval = report.totalsByInterval.map((period) => {
@@ -918,8 +931,8 @@ export function buildRevenueReport(input: {
     nextDate.setUTCDate(nextDate.getUTCDate() - 1);
     const endDate = nextDate.toISOString().slice(0, 10);
     const clippedEndDate = endDate > input.endDate ? input.endDate : endDate;
-    const periodSegments = segmentCodes.flatMap((segmentCode) => {
-      const segment = segmentReport(segmentCode, startDate, clippedEndDate);
+    const periodSegments = segmentKeys.flatMap((segmentKey) => {
+      const segment = segmentReport(segmentKey, startDate, clippedEndDate);
       return segment ? [segment] : [];
     });
     return { ...period, segments: periodSegments };

@@ -2426,7 +2426,7 @@ it("revalidates changed coupon rules and carries the accepted discount into a pa
     pricingSnapshot: {
       adjustments: { discount: 920 },
       payableAmount: 3680,
-      coupon: { code: "CHANGING", discount: 920 },
+      coupon: { couponId: "update-me", code: "CHANGING", discount: 920 },
     },
   });
 }, 30_000);

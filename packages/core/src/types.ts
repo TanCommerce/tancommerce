@@ -304,6 +304,8 @@ export type Cart = {
 };
 
 export type CheckoutCoupon = {
+  /** Stable coupon document identity for historical reporting. */
+  couponId?: string;
   code: string;
   discountType: "percent" | "fixed_product" | "fixed_cart";
   discount: number;

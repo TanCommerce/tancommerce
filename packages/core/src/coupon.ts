@@ -744,6 +744,7 @@ async function calculateCouponRule(
     throw genericCouponError();
   }
   return {
+    couponId: coupon.id,
     code,
     discountType: coupon.discountType,
     discount,

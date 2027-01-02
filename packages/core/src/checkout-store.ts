@@ -111,6 +111,7 @@ const reservationSchema = z.object({
     payableAmount: z.int().nonnegative().optional(),
     coupon: z
       .object({
+        couponId: z.string().min(1).max(256).optional(),
         code: z.string().min(1).max(64),
         discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
         discount: z.int().nonnegative(),
@@ -128,6 +129,7 @@ const reservationSchema = z.object({
     coupons: z
       .array(
         z.object({
+          couponId: z.string().min(1).max(256).optional(),
           code: z.string().min(1).max(64),
           discountType: z.enum(["percent", "fixed_product", "fixed_cart"]),
           discount: z.int().nonnegative(),

@@ -227,6 +227,43 @@ it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two c
   ]);
 });
 
+it("keeps recreated coupon records with the same code in separate historical segments", () => {
+  const report = buildRevenueReport({
+    ...range,
+    segmentBy: "coupon",
+    orders: [
+      {
+        ...baseOrder,
+        orderId: "order-old-coupon",
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 10_000,
+          adjustments: { discount: 1000, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          coupons: [{ couponId: "coupon-old", code: "SAME-CODE", discount: 1000 }],
+        },
+        refundLedger: { orderId: "order-old-coupon", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "order-new-coupon",
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 20_000,
+          adjustments: { discount: 2000, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          coupons: [{ couponId: "coupon-new", code: "SAME-CODE", discount: 2000 }],
+        },
+        refundLedger: { orderId: "order-new-coupon", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([{ currency: "USD", couponCount: 2 }]);
+  expect(report.segments).toMatchObject([
+    { segmentId: "coupon-new", segmentLabel: "SAME-CODE" },
+    { segmentId: "coupon-old", segmentLabel: "SAME-CODE" },
+  ]);
+});
+
 it("fails coupon segmentation closed when an applied coupon has no saved identity", () => {
   expect(() =>
     buildRevenueReport({
