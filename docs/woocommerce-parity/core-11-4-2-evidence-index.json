@@ -104,10 +104,10 @@
       "id": "CAT-001",
       "reference": "Simple product",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-simple.php",
-        "https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-simple.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -126,7 +126,11 @@
         ],
         "remainingGaps": "Featured flags, short descriptions, purchase notes and customs fields have bounded local evidence. Independent host and released-artifact checks remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local published listing and server-derived checkout amount scenarios pass. Full product editor, physical shipping, CSV import/export, hosted shopper flow, and released-consumer behavior remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -134,9 +138,9 @@
       "id": "CAT-002",
       "reference": "Grouped products",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-grouped.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-grouped.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -153,17 +157,21 @@
         ],
         "remainingGaps": "Grouped cart selection and bounded stable-SKU CSV import and export are locally covered. Host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local grouped relationship, CSV, and selected cart scenarios pass. Merchant-facing editing, full host storefront behavior, all WooCommerce grouping and stock combinations, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-003",
       "reference": "External/affiliate product",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-external.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-external.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -181,17 +189,22 @@
         ],
         "remainingGaps": "External destination and bounded stable-SKU CSV import and export are locally covered. Host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local authoring, destination validation, privacy, optional price, and CSV scenarios pass. Browser click-through, external merchant fulfillment and redirects, cross-origin policy, and released-consumer evidence remain open."
     },
     {
       "id": "CAT-004",
       "reference": "Variable product",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-product-variable.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-variable.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-variation.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -209,7 +222,11 @@
         "evidenceFiles": ["m02-wildcard-variation-selection.md", "m02-variation-media.md"],
         "remainingGaps": "Variation galleries and server-resolved preview are locally covered. Remaining variation conflicts, host configurations and released-artifact verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local tests cover exact published variation matching, fail-closed invalid selections, cart and quote binding, and selected wildcard cases. Full matching precedence, complete variation field behavior, representative-host admin and storefront checks, and released-consumer evidence remain open.",
       "deltaReviewGroups": ["D1142-03"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
@@ -283,7 +300,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local public visibility and unpublished direct-lookup scenarios pass. Password-protected behavior, authenticated host routes, and released-consumer behavior remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -544,7 +565,11 @@
         ],
         "remainingGaps": "Only the documented catalog query and filter paths are covered. Verify remaining storefront and localization cases. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local search, filtering, sorting, invalid-query rejection, and pagination scenarios pass. Browser storefront, host cache, concurrent catalog mutation, WooCommerce Blocks, REST, localization, and released-consumer behavior remain open.",
       "deltaReviewGroups": ["D1142-04"],
       "deltaSourcePaths": [
         "plugins/woocommerce/client/admin/client/lib/async-requests/index.js",
@@ -562,9 +587,9 @@
       "id": "CAT-017",
       "reference": "Stock management, backorders and stock reservation",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/wc-stock-functions.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/wc-stock-functions.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -577,7 +602,11 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Current local tests cover selected last-unit, held-payment, failure-release and one-time settlement paths. Zero-minute holds, full managed-backorder behavior, scheduler/host verification, merchant and customer notifications, and released-consumer evidence remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -980,7 +1009,11 @@
         "evidenceFiles": ["m02-catalog-page-size.md"],
         "remainingGaps": "Verify independent host and released consumer. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local staff setting, default application, explicit override, denial and validation cases pass. Hosted admin/storefront and released installation behavior remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
