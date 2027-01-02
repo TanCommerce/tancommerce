@@ -1,0 +1,42 @@
+{
+  "observedAt": "2027-01-02T01:28:58Z",
+  "provider": "Stripe",
+  "mode": "sandbox",
+  "accountLabel": "Strapta",
+  "observer": "Stripe CLI 1.57.0",
+  "operation": "accounts list --limit 100",
+  "hasMore": false,
+  "connectedAccountCount": 3,
+  "accounts": [
+    {
+      "country": "US",
+      "defaultCurrency": "usd",
+      "detailsSubmitted": false,
+      "chargesEnabled": false,
+      "payoutsEnabled": false,
+      "currentlyDueCount": 5
+    },
+    {
+      "country": "US",
+      "defaultCurrency": "usd",
+      "detailsSubmitted": true,
+      "chargesEnabled": true,
+      "payoutsEnabled": true,
+      "currentlyDueCount": 0
+    },
+    {
+      "country": "US",
+      "defaultCurrency": "usd",
+      "detailsSubmitted": true,
+      "chargesEnabled": true,
+      "payoutsEnabled": true,
+      "currentlyDueCount": 0
+    }
+  ],
+  "writesPerformed": false,
+  "limitations": [
+    "Connected account records were not bound to TanCommerce seller identities.",
+    "No checkout, transfer, payout, refund, or recovery operation was performed.",
+    "The observation does not replace the recorded TanCommerce-hosted checkout evidence."
+  ]
+}

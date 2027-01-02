@@ -55,6 +55,22 @@ new authorized full-refund sandbox run records both reversals.
 Package installability, source tests, and build results do not close these
 provider-backed acceptance gates.
 
+## 2027-01-02 Stripe sandbox account refresh
+
+At 2027-01-02 01:28:58 UTC, authenticated Stripe CLI 1.57.0 access identified
+the active `Strapta` sandbox. A read-only `stripe accounts list --limit 100`
+returned three connected US/USD accounts. Two had details submitted, charges
+and payouts enabled, and no currently due requirements. One had details
+incomplete, charges and payouts disabled, and five currently due requirements.
+The sanitized observation is in
+[`m09-stripe-sandbox-account-observation-2027-01-02.json`](./m09-stripe-sandbox-account-observation-2027-01-02.json).
+
+No provider objects were created or changed. The list does not bind those
+accounts to TanCommerce seller records and does not verify TanCommerce checkout,
+transfers, payout observations, refunds, seller recovery, or the released
+artifact. The Stripe SDK acceptance runner still requires a sandbox API key in
+the local starter environment.
+
 ## Candidate provider recheck
 
 On 2027-01-01, the `codex/m13-stock-report-tiebreak-20270101` candidate was
@@ -82,3 +98,29 @@ was produced. The complete request and status evidence is in
 
 Current Flutterwave documentation explicitly says card refunds do not work in
 Test Mode. Do not close the refund gate based on a test-mode request response.
+
+## 2027-01-02 provider credential and eligibility recheck
+
+At 2027-01-02 01:37 UTC, read-only provider calls used the locally configured
+sandbox credentials without copying or recording their values. Paystack returned
+HTTP 200 for the test subaccount list and both detailed records. Both records
+are NGN and neither is verified. The provider eligibility predicate therefore
+has zero qualifying test sellers. No seller, transaction, transfer, payout, or
+refund object was created or changed. The result keeps Paystack marketplace
+checkout explicitly unsupported for the currently configured seller records.
+
+Flutterwave's configured v3 test credential returned HTTP 200 and provider
+status `success` for the NGN balance read. No Flutterwave v4 OAuth client pair is
+configured, so no v4 marketplace request was made. A valid v3 read does not
+establish v4 authentication, same-account sender and recipient eligibility,
+marketplace checkout, transfers, notifications, or refunds. No provider object
+was created or changed.
+
+The Stripe full-refund two-seller acceptance attempt created a TanCommerce
+hosted test Checkout Session and displayed it for manual test-card completion.
+No payment was submitted before the runner's ten-minute wait expired. A
+read-only provider check found the session open and unpaid with no PaymentIntent.
+The runner did not reach its signed webhook, transfers, refund, or seller
+recovery steps. Its cleanup restored the temporary seller-binding metadata.
+The unpaid session was then expired through the Stripe test API and read back as
+expired. This is an incomplete checkout attempt, not provider-backed acceptance.
