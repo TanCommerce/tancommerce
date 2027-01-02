@@ -84,6 +84,15 @@ void test("compares exclusive discounts, shipping, fees and allocated tax", () =
   assert.equal(report.canCutOver, false);
 });
 
+void test("reconciles reviewed adjusted order fields from WooCommerce 11.4.2", () => {
+  const input = fixture();
+  input.source.woocommerceVersion = "11.4.2";
+  const report = reconcileOrderFinancials(input);
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.matches, true, JSON.stringify(report));
+  assert.equal(report.canCutOver, false);
+});
+
 void test("blocks inconsistent source and target financial evidence", () => {
   for (const change of [
     (f) => (f.source.orders[0].total = "27.51"),

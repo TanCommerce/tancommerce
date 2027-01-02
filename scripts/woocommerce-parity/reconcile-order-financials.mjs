@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const sourceStatuses = new Set([
   "pending",
   "processing",
@@ -42,7 +43,7 @@ const sorted = (rows) => rows.map((row) => JSON.stringify(row)).sort();
  */
 export function reconcileOrderFinancials({ source, mappings, targets }) {
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     !Array.isArray(source.orders) ||
     !Array.isArray(mappings?.orders) ||
     !Array.isArray(mappings?.variants) ||
@@ -289,7 +290,7 @@ export function reconcileOrderFinancials({ source, mappings, targets }) {
   const extraTargetIds = [...actual.keys()].filter((key) => !targetIds.has(key));
   const extraMappings = [...orders.keys()].filter((key) => !sourceIds.has(key));
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     scope: "exclusive-order-financial-fields",
     canCutOver: false,
     matches:

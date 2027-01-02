@@ -66,11 +66,6 @@ export function planWooOrders(snapshot, mapping, options = {}) {
   }
   const { variants, customers } = mappings(mapping);
   const hasFinancialEvidence = options.financialEvidence !== undefined;
-  if (hasFinancialEvidence && snapshot.woocommerceVersion !== "11.4.1") {
-    throw new Error(
-      "Expected WooCommerce 11.4.1 financial evidence until that contract is reviewed.",
-    );
-  }
   if (hasFinancialEvidence) {
     const financials = reconcileOrderFinancials({
       source: snapshot,

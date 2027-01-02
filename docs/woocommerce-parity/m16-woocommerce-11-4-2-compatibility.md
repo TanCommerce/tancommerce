@@ -3,7 +3,7 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, adjusted unpaid history for discounts, line/shipping/fee tax and shipping, historical refunds across reviewed adjustment shapes, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, guest/paid history, adjusted history and order financial reconciliation for discounts, line/shipping/fee tax, shipping and refunds, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
@@ -22,7 +22,8 @@ discounts, line and shipping tax, shipping, and fees accept 11.4.2 and report
 the source version. Historical refund planning accepts the same reviewed
 adjustment shapes with independently observed amount-only refunds. These paths
 do not verify payment or refund observations with the provider. Adjusted paid
-order financial evidence and the combined M16 rehearsal remain 11.4.1-only.
+financial fields are reconciled against supplied target observations, without
+authenticating payment capture. The combined M16 rehearsal remains 11.4.1-only.
 Product-download settings accept 11.4.2 and preserve the source version in the
 plan. Their 11.4.2
 coverage is limited to fields each tool consumes. The combined
@@ -33,7 +34,8 @@ whole therefore does not establish support for the 11.4.2 core parity target.
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
 customer reconciliation, simple product CSV, variable catalog, variable CSV,
 tax-rate, tax-class, bounded order, guest-history, paid-history, unpaid
-adjustment planning, historical refund planning, refund reconciliation, and
+adjustment planning, adjusted order financial reconciliation, historical
+refund planning, refund reconciliation, and
 product-download tools have 11.4.2 fixtures. Tools that emit
 `referenceVersion` report the input snapshot's version. Their plans still
 mark cutover unavailable where that field exists. The identity preview

@@ -22,8 +22,11 @@ function fixture() {
           currency: "USD",
           total: "12.00",
           discount_total: "0",
+          discount_tax: "0",
           shipping_total: "0",
+          shipping_tax: "0",
           total_tax: "0",
+          prices_include_tax: false,
           refunds: [],
           fee_lines: [],
           shipping_lines: [],
@@ -67,17 +70,105 @@ void test("plans exact unadjusted amounts without copying customer or payment da
   assert.doesNotMatch(JSON.stringify(plan), /private@example|billing/);
 });
 
-void test("plans bounded 11.4.2 orders while keeping financial evidence gated", () => {
+void test("plans bounded 11.4.2 orders with independent matching financial evidence", () => {
   const { snapshot, mapping } = fixture();
   snapshot.woocommerceVersion = "11.4.2";
   const plan = planWooOrders(snapshot, mapping);
   assert.equal(plan.referenceVersion, "11.4.2");
   assert.equal(plan.canCutOver, false);
   assert.equal(plan.orders.length, 1);
-  assert.throws(
-    () => planWooOrders(snapshot, mapping, { financialEvidence: [] }),
-    /11\.4\.1 financial evidence/,
-  );
+  mapping.orders = [
+    {
+      sourceOrderId: 10,
+      sourceStatus: "completed",
+      targetOrderId: "target-order",
+      expectedStatus: "fulfilled",
+    },
+  ];
+  const financialEvidence = [
+    {
+      orderId: "target-order",
+      status: "fulfilled",
+      currency: "USD",
+      amount: 1200,
+      items: [{ variantId: "target-variant", quantity: 2, unitAmount: 600 }],
+      pricing: {
+        currency: "USD",
+        subtotal: 1200,
+        payableAmount: 1200,
+        adjustments: { shipping: 0, discount: 0, tax: 0, fees: [] },
+      },
+    },
+  ];
+  const verified = planWooOrders(snapshot, mapping, { financialEvidence });
+  assert.equal(verified.referenceVersion, "11.4.2");
+  assert.equal(verified.orders[0].financials.subtotal, 1200);
+  assert.equal(verified.canCutOver, false);
+  assert.equal(planWooOrders(snapshot, mapping, { financialEvidence: [] }).orders, null);
+});
+
+void test("plans a bounded 11.4.2 adjusted order after exact target reconciliation", () => {
+  const { snapshot, mapping } = fixture();
+  snapshot.woocommerceVersion = "11.4.2";
+  const order = snapshot.orders[0];
+  Object.assign(order, {
+    total: "27.50",
+    discount_total: "2.00",
+    discount_tax: "0.20",
+    shipping_total: "5.00",
+    shipping_tax: "0.50",
+    total_tax: "2.50",
+    refunds: [],
+    fee_lines: [{ name: "Handling", total: "2.00", total_tax: "0.20" }],
+    shipping_lines: [{ total: "5.00", total_tax: "0.50" }],
+    coupon_lines: [{ discount: "2.00", discount_tax: "0.20" }],
+  });
+  Object.assign(order.line_items[0], {
+    subtotal: "20.00",
+    total: "18.00",
+    subtotal_tax: "2.00",
+    total_tax: "1.80",
+  });
+  mapping.orders = [
+    {
+      sourceOrderId: 10,
+      sourceStatus: "completed",
+      targetOrderId: "target-order",
+      expectedStatus: "fulfilled",
+    },
+  ];
+  const target = {
+    orderId: "target-order",
+    status: "fulfilled",
+    currency: "USD",
+    amount: 2750,
+    items: [{ variantId: "target-variant", quantity: 2, unitAmount: 1000 }],
+    pricing: {
+      currency: "USD",
+      subtotal: 2000,
+      payableAmount: 2750,
+      adjustments: {
+        shipping: 500,
+        discount: 200,
+        tax: 250,
+        fees: [{ name: "Handling", amount: 200, taxAmount: 20 }],
+        taxBreakdown: {
+          priceBasis: "exclusive",
+          lines: [{ variantId: "target-variant", taxAmount: 180 }],
+          shipping: { taxAmount: 50 },
+          taxAmount: 250,
+        },
+      },
+      coupon: { discount: 200, lineDiscounts: [{ variantId: "target-variant", amount: 200 }] },
+    },
+  };
+  const plan = planWooOrders(snapshot, mapping, { financialEvidence: [target] });
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.orders[0].financials.shipping, 500);
+  assert.equal(plan.orders[0].financials.discount, 200);
+  assert.equal(plan.orders[0].financials.tax, 250);
+  assert.equal(plan.orders[0].financials.fees, 200);
 });
 
 void test("blocks the entire plan for adjustments, missing mappings and inconsistent amounts", () => {
