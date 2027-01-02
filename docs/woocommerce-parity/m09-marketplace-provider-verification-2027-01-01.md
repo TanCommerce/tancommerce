@@ -55,6 +55,22 @@ new authorized full-refund sandbox run records both reversals.
 Package installability, source tests, and build results do not close these
 provider-backed acceptance gates.
 
+## 2027-01-02 Stripe sandbox account refresh
+
+At 2027-01-02 01:28:58 UTC, authenticated Stripe CLI 1.57.0 access identified
+the active `Strapta` sandbox. A read-only `stripe accounts list --limit 100`
+returned three connected US/USD accounts. Two had details submitted, charges
+and payouts enabled, and no currently due requirements. One had details
+incomplete, charges and payouts disabled, and five currently due requirements.
+The sanitized observation is in
+[`m09-stripe-sandbox-account-observation-2027-01-02.json`](./m09-stripe-sandbox-account-observation-2027-01-02.json).
+
+No provider objects were created or changed. The list does not bind those
+accounts to TanCommerce seller records and does not verify TanCommerce checkout,
+transfers, payout observations, refunds, seller recovery, or the released
+artifact. The Stripe SDK acceptance runner still requires a sandbox API key in
+the local starter environment.
+
 ## Candidate provider recheck
 
 On 2027-01-01, the `codex/m13-stock-report-tiebreak-20270101` candidate was
