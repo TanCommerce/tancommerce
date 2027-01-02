@@ -53,6 +53,8 @@ payment and order fixtures.
 - [WooCommerce 11.4.2 external product source](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-external.php)
 - [WooCommerce 11.4.2 product CSV exporter](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/export/class-wc-product-csv-exporter.php)
 - [WooCommerce 11.4.2 stock functions](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/wc-stock-functions.php)
+- [WooCommerce 11.4.2 product query](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-query.php)
+- [WooCommerce 11.4.2 product data store](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/data-stores/class-wc-product-data-store-cpt.php)
 - [WooCommerce product visibility documentation](https://woocommerce.com/document/managing-products/product-editor-settings/)
 - [WooCommerce catalog customization documentation](https://woocommerce.com/document/woocommerce-store-editors/customizing-shop-page-catalog/)
 - [WooCommerce 11.4 release notes](https://developer.woocommerce.com/2026/12/17/woocommerce-11-4-release-notes/)

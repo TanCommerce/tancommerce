@@ -300,11 +300,7 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "bounded_local_evidence",
-      "targetEvidenceFiles11_4_2": [
-        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
-      ],
-      "remainingGaps11_4_2": "Local public visibility and unpublished direct-lookup scenarios pass. Password-protected behavior, authenticated host routes, and released-consumer behavior remain open.",
+      "targetAssessment11_4_2": "not_assessed",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -478,8 +474,12 @@
     {
       "id": "CAT-014",
       "reference": "Catalog visibility and password visibility",
-      "sourceUrls": ["https://woocommerce.com/document/managing-products/product-editor-settings/"],
-      "sourceVersion": "11.3.2",
+      "sourceUrls": [
+        "https://woocommerce.com/document/managing-products/product-editor-settings/",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-product-query.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/data-stores/class-wc-product-data-store-cpt.php"
+      ],
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -492,9 +492,13 @@
         "evidenceFiles": ["m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local public listing and direct-lookup behavior distinguish published, direct-link-only, and unpublished products. Password-protected shopper access, authenticated host routes, and released-consumer behavior remain open."
     },
     {
       "id": "CAT-015",
