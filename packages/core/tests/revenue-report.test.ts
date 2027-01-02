@@ -1,0 +1,186 @@
+import { expect, it } from "vite-plus/test";
+import { buildRevenueReport } from "../src/revenue-report.ts";
+
+const baseOrder = {
+  orderId: "order-1",
+  placedAt: "2026-12-20T10:00:00.000Z",
+  status: "paid",
+  paymentStatus: "paid",
+  currency: "USD",
+  refundedAmount: 0,
+  pricingSnapshot: {
+    currency: "USD",
+    subtotal: 10_000,
+    adjustments: {
+      discount: 1000,
+      tax: 900,
+      taxBreakdown: { taxAmount: 900 },
+      shipping: 2000,
+    },
+    coupon: { discount: 1000 },
+  },
+  refundLedger: { orderId: "order-1", entries: [] },
+};
+const range = { startDate: "2026-12-20", endDate: "2026-12-20", timeZone: "UTC" };
+
+it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales by currency", () => {
+  const report = buildRevenueReport({
+    ...range,
+    orders: [
+      baseOrder,
+      {
+        ...baseOrder,
+        orderId: "order-2",
+        currency: "EUR",
+        pricingSnapshot: {
+          currency: "EUR",
+          subtotal: 2500,
+          adjustments: { discount: 0, tax: 200, taxBreakdown: { taxAmount: 200 }, shipping: 500 },
+        },
+        refundLedger: { orderId: "order-2", entries: [] },
+      },
+    ],
+  });
+  expect(report).toMatchObject({
+    dateBasis: "order_placement",
+    refundDateBasis: "original_order_placement",
+    complete: true,
+    totalsByCurrency: [
+      {
+        currency: "EUR",
+        orders: 1,
+        grossSales: 2500,
+        returns: 0,
+        coupons: 0,
+        netSales: 2500,
+        taxes: 200,
+        shipping: 500,
+        totalSales: 3200,
+      },
+      {
+        currency: "USD",
+        orders: 1,
+        grossSales: 10_000,
+        returns: 0,
+        coupons: 1000,
+        netSales: 9000,
+        taxes: 900,
+        shipping: 2000,
+        totalSales: 11_900,
+      },
+    ],
+  });
+});
+
+it("subtracts recorded item, shipping, and tax refunds from their original order totals", () => {
+  const refunded = {
+    ...baseOrder,
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 1320,
+    refundLedger: {
+      orderId: "order-1",
+      entries: [
+        {
+          requestId: "f01cbf0a-418b-42e2-99f2-e20432cfd403",
+          digest: "a".repeat(64),
+          actor: "staff",
+          amount: 1320,
+          currency: "USD",
+          status: "recorded",
+          externalReference: "refund-1",
+          createdAt: 1_797_769_200_000,
+          components: {
+            items: [
+              {
+                variantId: "blue",
+                quantity: 1,
+                amount: 1000,
+                taxAmount: 90,
+                taxes: [{ rateId: "standard", amount: 90 }],
+              },
+            ],
+            shipping: {
+              amount: 200,
+              taxAmount: 30,
+              taxes: [{ rateId: "standard", amount: 30 }],
+            },
+            fees: [],
+          },
+        },
+      ],
+    },
+  };
+  expect(buildRevenueReport({ ...range, orders: [refunded] }).totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      returns: 1000,
+      taxes: 780,
+      shipping: 1800,
+      netSales: 8000,
+      totalSales: 10_580,
+    },
+  ]);
+});
+
+it("leaves totals unavailable for missing snapshots, unsupported fees, and unallocated refunds", () => {
+  const report = buildRevenueReport({
+    ...range,
+    orders: [
+      {
+        ...baseOrder,
+        orderId: "missing",
+        pricingSnapshot: undefined,
+        refundLedger: { orderId: "missing", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "fees",
+        refundLedger: { orderId: "fees", entries: [] },
+        pricingSnapshot: {
+          ...baseOrder.pricingSnapshot,
+          adjustments: {
+            ...baseOrder.pricingSnapshot.adjustments,
+            fees: [{ amount: 500, taxAmount: 50 }],
+          },
+        },
+      },
+      {
+        ...baseOrder,
+        orderId: "unallocated",
+        refundedAmount: 100,
+        refundLedger: { orderId: "unallocated", entries: [] },
+      },
+    ],
+  });
+  expect(report.complete).toBe(false);
+  expect(report.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      complete: false,
+      orders: 3,
+      ordersMissingSnapshot: 1,
+      ordersMissingRefundAllocation: 1,
+      ordersWithUnsupportedFees: 1,
+      grossSales: null,
+      totalSales: null,
+    },
+  ]);
+});
+
+it("rejects duplicate orders, mismatched currencies, and invalid ranges", () => {
+  expect(() => buildRevenueReport({ ...range, orders: [baseOrder, baseOrder] })).toThrow(
+    "duplicate order",
+  );
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      orders: [
+        { ...baseOrder, pricingSnapshot: { ...baseOrder.pricingSnapshot, currency: "EUR" } },
+      ],
+    }),
+  ).toThrow("currency does not match");
+  expect(() =>
+    buildRevenueReport({ ...range, startDate: "2026-12-21", endDate: "2026-12-20", orders: [] }),
+  ).toThrow("date range is invalid");
+});

@@ -1,0 +1,291 @@
+import { CmsError } from "@tanstack/cms-core";
+import { z } from "zod";
+import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+
+const amountSchema = z.int().nonnegative().safe();
+const couponSchema = z.object({ discount: amountSchema });
+const pricingSnapshotSchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  subtotal: amountSchema,
+  adjustments: z
+    .object({
+      discount: amountSchema.optional(),
+      tax: amountSchema.optional(),
+      shipping: amountSchema.optional(),
+      taxBreakdown: z.object({ taxAmount: amountSchema }).optional(),
+      fees: z
+        .array(z.object({ amount: amountSchema, taxAmount: amountSchema }))
+        .max(100)
+        .optional(),
+    })
+    .optional(),
+  coupon: couponSchema.optional(),
+  coupons: z.array(couponSchema).max(100).optional(),
+});
+const emptyLedgerSchema = z.strictObject({});
+
+export type RevenueReportOrder = {
+  orderId: string;
+  placedAt: string;
+  status: string;
+  paymentStatus: string;
+  currency: string;
+  refundedAmount: number;
+  pricingSnapshot: unknown;
+  refundLedger: unknown;
+  marketplaceRefundedAmount?: unknown;
+};
+
+type CurrencyTotal = {
+  orders: number;
+  ordersMissingSnapshot: number;
+  ordersMissingRefundAllocation: number;
+  ordersWithUnsupportedFees: number;
+  grossSales: bigint;
+  returns: bigint;
+  coupons: bigint;
+  taxes: bigint;
+  shipping: bigint;
+};
+
+function localDate(placedAt: string, timeZone: string) {
+  const date = new Date(placedAt);
+  if (!Number.isFinite(date.getTime())) {
+    throw new CmsError("Revenue report order date is unavailable.", "CONFLICT");
+  }
+  let parts: Array<Intl.DateTimeFormatPart>;
+  try {
+    parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(date);
+  } catch {
+    throw new CmsError("Revenue report store time zone is unavailable.", "CONFLICT");
+  }
+  const values = new Map(parts.map(({ type, value }) => [type, value]));
+  const year = values.get("year");
+  const month = values.get("month");
+  const day = values.get("day");
+  if (!year || !month || !day) {
+    throw new CmsError("Revenue report order date is unavailable.", "CONFLICT");
+  }
+  return `${year}-${month}-${day}`;
+}
+
+function safeAmount(value: bigint) {
+  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
+  }
+  return Number(value);
+}
+
+function reportable(order: RevenueReportOrder) {
+  return (
+    ["processing", "paid", "fulfilled", "partially_refunded", "refunded"].includes(order.status) &&
+    ["paid", "no_payment_required", "partially_refunded", "refunded"].includes(order.paymentStatus)
+  );
+}
+
+/**
+ * Build a conservative, order-placement-date revenue summary from saved order snapshots.
+ * It leaves a currency total unavailable when a source order has incomplete money evidence.
+ */
+export function buildRevenueReport(input: {
+  orders: ReadonlyArray<RevenueReportOrder>;
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+}) {
+  if (input.startDate > input.endDate) {
+    throw new CmsError("The revenue report date range is invalid.", "BAD_REQUEST");
+  }
+  const totals = new Map<string, CurrencyTotal>();
+  const seenOrderIds = new Set<string>();
+
+  for (const order of input.orders) {
+    if (seenOrderIds.has(order.orderId)) {
+      throw new CmsError("Revenue report discovery returned a duplicate order.", "CONFLICT");
+    }
+    seenOrderIds.add(order.orderId);
+    if (!reportable(order)) {
+      continue;
+    }
+    const date = localDate(order.placedAt, input.timeZone);
+    if (date < input.startDate || date > input.endDate) {
+      throw new CmsError(
+        "Revenue report discovery returned an order outside the date range.",
+        "CONFLICT",
+      );
+    }
+    if (!/^[A-Z]{3}$/.test(order.currency)) {
+      throw new CmsError("Revenue report currency is unavailable.", "CONFLICT");
+    }
+
+    const total = totals.get(order.currency) ?? {
+      orders: 0,
+      ordersMissingSnapshot: 0,
+      ordersMissingRefundAllocation: 0,
+      ordersWithUnsupportedFees: 0,
+      grossSales: 0n,
+      returns: 0n,
+      coupons: 0n,
+      taxes: 0n,
+      shipping: 0n,
+    };
+    total.orders += 1;
+    const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+    if (!snapshot.success) {
+      total.ordersMissingSnapshot += 1;
+      totals.set(order.currency, total);
+      continue;
+    }
+    if (snapshot.data.currency !== order.currency) {
+      throw new CmsError("Revenue report currency does not match the saved order.", "CONFLICT");
+    }
+
+    const adjustments = snapshot.data.adjustments;
+    const couponRows =
+      snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+    const couponAmount = couponRows.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
+    const configuredDiscount = BigInt(adjustments?.discount ?? 0);
+    if (couponAmount !== configuredDiscount) {
+      if (couponAmount > 0n || configuredDiscount > 0n) {
+        total.ordersMissingSnapshot += 1;
+        totals.set(order.currency, total);
+        continue;
+      }
+    }
+
+    const feeRows = adjustments?.fees ?? [];
+    if (feeRows.length > 0) {
+      total.ordersWithUnsupportedFees += 1;
+    }
+    const configuredTax = adjustments?.tax ?? 0;
+    const allocatedTax = adjustments?.taxBreakdown?.taxAmount ?? 0;
+    if (configuredTax !== allocatedTax) {
+      total.ordersMissingSnapshot += 1;
+      totals.set(order.currency, total);
+      continue;
+    }
+
+    let returns = 0n;
+    let refundedTax = 0n;
+    let refundedShipping = 0n;
+    const marketplaceRefund = order.marketplaceRefundedAmount ?? 0;
+    const emptyLedger =
+      order.refundLedger === undefined ||
+      order.refundLedger === null ||
+      emptyLedgerSchema.safeParse(order.refundLedger).success;
+    const ledger = orderRefundLedgerSchema.safeParse(
+      emptyLedger ? { orderId: order.orderId, entries: [] } : order.refundLedger,
+    );
+    if (
+      !ledger.success ||
+      ledger.data.orderId !== order.orderId ||
+      !Number.isSafeInteger(order.refundedAmount) ||
+      order.refundedAmount < 0 ||
+      typeof marketplaceRefund !== "number" ||
+      !Number.isSafeInteger(marketplaceRefund) ||
+      marketplaceRefund < 0
+    ) {
+      throw new CmsError("Revenue report refund evidence is inconsistent.", "CONFLICT");
+    }
+    const recorded = ledger.data.entries.filter((entry) => entry.status === "recorded");
+    const unresolved = ledger.data.entries.some(
+      (entry) => entry.status === "provider_pending" || entry.status === "provider_unknown",
+    );
+    const recordedAmount = recorded.reduce((sum, entry) => sum + BigInt(entry.amount), 0n);
+    if (recordedAmount + BigInt(marketplaceRefund) !== BigInt(order.refundedAmount)) {
+      total.ordersMissingRefundAllocation += 1;
+      totals.set(order.currency, total);
+      continue;
+    }
+    if (unresolved || marketplaceRefund > 0 || recorded.some((entry) => !entry.components)) {
+      total.ordersMissingRefundAllocation += 1;
+      totals.set(order.currency, total);
+      continue;
+    }
+    if (recorded.some((entry) => entry.currency !== order.currency)) {
+      throw new CmsError("Revenue report refund currency does not match the order.", "CONFLICT");
+    }
+    for (const entry of recorded) {
+      const components = entry.components!;
+      const componentAmount =
+        components.items.reduce(
+          (sum, item) => sum + BigInt(item.amount) + BigInt(item.taxAmount),
+          0n,
+        ) +
+        (components.shipping
+          ? BigInt(components.shipping.amount) + BigInt(components.shipping.taxAmount)
+          : 0n) +
+        components.fees.reduce((sum, fee) => sum + BigInt(fee.amount) + BigInt(fee.taxAmount), 0n);
+      if (componentAmount !== BigInt(entry.amount)) {
+        throw new CmsError(
+          "Revenue report refund components do not match the recorded amount.",
+          "CONFLICT",
+        );
+      }
+      returns += components.items.reduce((sum, item) => sum + BigInt(item.amount), 0n);
+      refundedTax += components.items.reduce((sum, item) => sum + BigInt(item.taxAmount), 0n);
+      if (components.shipping) {
+        refundedShipping += BigInt(components.shipping.amount);
+        refundedTax += BigInt(components.shipping.taxAmount);
+      }
+      for (const fee of components.fees) {
+        refundedTax += BigInt(fee.taxAmount);
+      }
+    }
+
+    total.grossSales += BigInt(snapshot.data.subtotal);
+    total.returns += returns;
+    total.coupons += couponAmount;
+    total.taxes += BigInt(configuredTax) - refundedTax;
+    total.shipping += BigInt(adjustments?.shipping ?? 0) - refundedShipping;
+    totals.set(order.currency, total);
+  }
+
+  const totalsByCurrency = [...totals.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([currency, total]) => {
+      const complete =
+        total.ordersMissingSnapshot === 0 &&
+        total.ordersMissingRefundAllocation === 0 &&
+        total.ordersWithUnsupportedFees === 0;
+      const grossSales = safeAmount(total.grossSales);
+      const returns = safeAmount(total.returns);
+      const coupons = safeAmount(total.coupons);
+      const taxes = safeAmount(total.taxes);
+      const shipping = safeAmount(total.shipping);
+      const netSales = safeAmount(total.grossSales - total.returns - total.coupons);
+      const totalSales = safeAmount(
+        total.grossSales - total.returns - total.coupons + total.taxes + total.shipping,
+      );
+      return {
+        currency,
+        orders: total.orders,
+        ordersMissingSnapshot: total.ordersMissingSnapshot,
+        ordersMissingRefundAllocation: total.ordersMissingRefundAllocation,
+        ordersWithUnsupportedFees: total.ordersWithUnsupportedFees,
+        complete,
+        grossSales: complete ? grossSales : null,
+        returns: complete ? returns : null,
+        coupons: complete ? coupons : null,
+        netSales: complete ? netSales : null,
+        taxes: complete ? taxes : null,
+        shipping: complete ? shipping : null,
+        totalSales: complete ? totalSales : null,
+      };
+    });
+
+  return {
+    startDate: input.startDate,
+    endDate: input.endDate,
+    timeZone: input.timeZone,
+    dateBasis: "order_placement" as const,
+    refundDateBasis: "original_order_placement" as const,
+    complete: totalsByCurrency.every(({ complete }) => complete),
+    totalsByCurrency,
+  };
+}

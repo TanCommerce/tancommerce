@@ -6152,6 +6152,68 @@ it("restricts profit reporting to authorized staff and rechecks order access", a
   await expect(operation.run(input, { ...staffContext(), actor: "agent" })).rejects.toThrow();
 });
 
+it("restricts revenue reporting to authorized staff and rechecks every discovered order", async () => {
+  await order("revenue-visible", {
+    placedAt: "2026-12-20T12:00:00.000Z",
+    amount: 11_900,
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 10_000,
+      adjustments: {
+        discount: 1000,
+        tax: 900,
+        taxBreakdown: { taxAmount: 900 },
+        shipping: 2000,
+      },
+      coupon: { discount: 1000, lineDiscounts: [{ variantId: "blue", amount: 1000 }] },
+    },
+  });
+  await order("revenue-hidden", { placedAt: "2026-12-20T12:00:00.000Z" });
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId === "revenue-visible",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["revenue-visible", "revenue-hidden"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    ({ name }) => name === "tancommerceGetRevenueReport",
+  );
+  if (!operation || operation.name !== "tancommerceGetRevenueReport") {
+    throw new Error("Revenue report operation is unavailable.");
+  }
+  await expect(
+    operation.run({ startDate: "2026-12-20", endDate: "2026-12-20" }, staffContext()),
+  ).resolves.toMatchObject({
+    complete: true,
+    totalsByCurrency: [
+      {
+        currency: "USD",
+        orders: 1,
+        grossSales: 10_000,
+        coupons: 1000,
+        netSales: 9000,
+        taxes: 900,
+        shipping: 2000,
+        totalSales: 11_900,
+      },
+    ],
+  });
+  expect(authorize).toHaveBeenCalledTimes(2);
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      placedAtFrom: "2026-12-20T00:00:00.000Z",
+      placedAtBefore: "2026-12-21T00:00:00.000Z",
+    }),
+  );
+  await expect(
+    operation.run(
+      { startDate: "2026-12-20", endDate: "2026-12-20" },
+      { ...staffContext(), actor: "agent" },
+    ),
+  ).rejects.toThrow();
+});
+
 it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {
   const now = Date.now();
   const daysAgo = (days: number) => new Date(now - days * 86_400_000).toISOString();
