@@ -54,6 +54,7 @@ type CurrencyTotal = {
   ordersMissingItemQuantity: number;
   ordersMissingCouponIdentity: number;
   grossSales: bigint;
+  appliedCouponDiscounts: bigint;
   returns: bigint;
   netReturns: bigint;
   coupons: bigint;
@@ -314,6 +315,7 @@ function emptyCurrencyTotal(): CurrencyTotal {
     ordersMissingItemQuantity: 0,
     ordersMissingCouponIdentity: 0,
     grossSales: 0n,
+    appliedCouponDiscounts: 0n,
     returns: 0n,
     netReturns: 0n,
     coupons: 0n,
@@ -336,6 +338,7 @@ function buildRevenueReportInternal(
     dateType: "created" | "paid" | "completed";
     eventHourKey?: string;
     couponSegmentCode?: string;
+    allowRepeatedOrders?: boolean;
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -346,7 +349,7 @@ function buildRevenueReportInternal(
   const seenOrderIds = new Set<string>();
 
   for (const order of input.orders) {
-    if (seenOrderIds.has(order.orderId)) {
+    if (seenOrderIds.has(order.orderId) && !input.allowRepeatedOrders) {
       throw new CmsError("Revenue report discovery returned a duplicate order.", "CONFLICT");
     }
     seenOrderIds.add(order.orderId);
@@ -449,15 +452,17 @@ function buildRevenueReportInternal(
             normalizeCouponCode(coupon.code) === input.couponSegmentCode,
         )
       : savedCouponRows;
+    const couponIdentityRows = input.couponSegmentCode ? savedCouponRows : couponRows;
     let couponAmount = 0n;
+    let appliedCouponAmount = 0n;
     let configuredTax = 0;
     let salesSnapshotComplete = snapshot.success;
     if (snapshot.success && saleInRange) {
       couponAmount = couponRows.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
-      if (couponRows.some((coupon) => !coupon.code)) {
+      if (couponIdentityRows.some((coupon) => !coupon.code)) {
         total.ordersMissingCouponIdentity += 1;
       } else {
-        for (const coupon of couponRows) {
+        for (const coupon of couponIdentityRows) {
           total.couponCodes.add(normalizeCouponCode(coupon.code!));
         }
       }
@@ -465,6 +470,7 @@ function buildRevenueReportInternal(
         (sum, coupon) => sum + BigInt(coupon.discount),
         0n,
       );
+      appliedCouponAmount = allCouponAmount;
       const configuredDiscount = BigInt(adjustments?.discount ?? 0);
       if (
         allCouponAmount !== configuredDiscount &&
@@ -555,6 +561,7 @@ function buildRevenueReportInternal(
         0n,
       );
       total.grossSales += BigInt(snapshot.data.subtotal) + feeAmount;
+      total.appliedCouponDiscounts += appliedCouponAmount;
       total.coupons += couponAmount;
       total.taxes += BigInt(configuredTax);
       total.shipping += BigInt(adjustments?.shipping ?? 0);
@@ -580,9 +587,15 @@ function buildRevenueReportInternal(
       const coupons = safeAmount(total.coupons);
       const taxes = safeSignedAmount(total.taxes);
       const shipping = safeSignedAmount(total.shipping);
-      const netSales = safeSignedAmount(total.grossSales - total.netReturns - total.coupons);
+      const netSales = safeSignedAmount(
+        total.grossSales - total.netReturns - total.appliedCouponDiscounts,
+      );
       const totalSales = safeSignedAmount(
-        total.grossSales - total.netReturns - total.coupons + total.taxes + total.shipping,
+        total.grossSales -
+          total.netReturns -
+          total.appliedCouponDiscounts +
+          total.taxes +
+          total.shipping,
       );
       return {
         currency,
@@ -861,18 +874,26 @@ export function buildRevenueReport(input: {
     startDate: string,
     endDate: string,
   ): RevenueReportSegment | null => {
-    const orders = input.orders.filter((order) => {
+    const orders = input.orders.flatMap((order) => {
       const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
       if (!snapshot.success) {
-        return false;
+        return [];
       }
       const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
-      return coupons.some(
+      const applies = coupons.some(
         (coupon) => coupon.code && normalizeCouponCode(coupon.code) === segmentCode,
       );
+      return applies ? Array.from({ length: coupons.length }, () => order) : [];
     });
     const segmented = buildRevenueReportInternal(
-      { ...reportInput, orders, startDate, endDate, couponSegmentCode: segmentCode },
+      {
+        ...reportInput,
+        orders,
+        startDate,
+        endDate,
+        couponSegmentCode: segmentCode,
+        allowRepeatedOrders: true,
+      },
       false,
     );
     if (!segmented.totalsByCurrency.some((total) => total.orders > 0 || (total.returns ?? 0) > 0)) {

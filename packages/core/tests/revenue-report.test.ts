@@ -145,12 +145,12 @@ it("returns coupon-segment totals and selected-period rows", () => {
       totalsByCurrency: [
         {
           currency: "USD",
-          orders: 2,
-          itemsSold: 5,
-          couponCount: 1,
-          grossSales: 18_000,
-          coupons: 1500,
-          netSales: 16_500,
+          orders: 3,
+          itemsSold: 8,
+          couponCount: 2,
+          grossSales: 26_000,
+          coupons: 2000,
+          netSales: 23_000,
         },
       ],
     },
@@ -160,19 +160,70 @@ it("returns coupon-segment totals and selected-period rows", () => {
       totalsByCurrency: [
         {
           currency: "USD",
-          orders: 1,
-          itemsSold: 3,
-          couponCount: 1,
-          grossSales: 8000,
-          coupons: 500,
-          netSales: 7500,
+          orders: 2,
+          itemsSold: 6,
+          couponCount: 2,
+          grossSales: 16_000,
+          coupons: 1000,
+          netSales: 14_000,
         },
       ],
     },
   ]);
   expect(report.totalsByInterval[0]?.segments).toHaveLength(2);
   expect(report.totalsByInterval[0]?.segments?.[0]?.totalsByCurrency).toMatchObject([
-    { currency: "USD", orders: 2, coupons: 1500 },
+    { currency: "USD", orders: 3, coupons: 2000 },
+  ]);
+});
+
+it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two coupons", () => {
+  const report = buildRevenueReport({
+    ...range,
+    segmentBy: "coupon",
+    orders: [
+      {
+        ...baseOrder,
+        items: [{ quantity: 1 }],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 10_000,
+          adjustments: { discount: 1500, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          coupons: [
+            { code: "SAVE10", discount: 1000 },
+            { code: "SAVE5", discount: 500 },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "SAVE10",
+      totalsByCurrency: [
+        {
+          orders: 2,
+          itemsSold: 2,
+          couponCount: 2,
+          coupons: 2000,
+          netSales: 17_000,
+          totalSales: 17_000,
+        },
+      ],
+    },
+    {
+      segmentId: "SAVE5",
+      totalsByCurrency: [
+        {
+          orders: 2,
+          itemsSold: 2,
+          couponCount: 2,
+          coupons: 1000,
+          netSales: 17_000,
+          totalSales: 17_000,
+        },
+      ],
+    },
   ]);
 });
 
