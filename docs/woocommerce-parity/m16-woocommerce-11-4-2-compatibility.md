@@ -3,7 +3,7 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, simple order identity/lines, product CSV, variable catalog/CSV, tax rates and tax classes
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, simple order identity/lines, refund reconciliation, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
@@ -14,6 +14,7 @@ they emit a reference version. Tax-rate and tax-class planners also accept
 both versions and produce their existing schemas for equivalent inputs. The
 bounded order planner and order reconciler accept 11.4.2 for orders with no
 coupon, shipping, fee, tax or refund adjustment and report the input source
+version. Read-only refund reconciliation accepts 11.4.2 and reports the source
 version. Financial-evidence plans remain explicitly 11.4.1-only. Their 11.4.2
 coverage is limited to fields each tool consumes. The combined
 migration rehearsal and remaining M16 planners/reconcilers still require
@@ -22,7 +23,7 @@ whole therefore does not establish support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
 customer reconciliation, simple product CSV, variable catalog, variable CSV,
-tax-rate, tax-class, and bounded order tools have 11.4.2 fixtures. Tools that emit
+tax-rate, tax-class, bounded order, and refund tools have 11.4.2 fixtures. Tools that emit
 `referenceVersion` report the input snapshot's version. Their plans still
 mark cutover unavailable where that field exists. The identity preview
 redacts private source values from its output.
@@ -46,7 +47,9 @@ applies when WooCommerce creates variations from defaults. The WooCommerce
 tax-rate and tax-class source files are also absent from the 11.4.2 diff. The
 reviewed TanCommerce variable CSV path consumes exported variation fields and
 maps defaults explicitly. The tax planners consume the unchanged tax source
-fields. Although the 11.4.2 checkout diff changes payment eligibility and
+fields. Refund reconciliation compares source refund IDs and amounts with
+target observations and does not issue refunds. No refund REST controller or
+refund data-store source changed in the tag diff. Although the 11.4.2 checkout diff changes payment eligibility and
 overlapping-attempt safeguards, the source order fields consumed by the basic
 identity/line planner are unchanged. That planner excludes adjusted orders
 without independent evidence and never authorizes cutover. These bounded
