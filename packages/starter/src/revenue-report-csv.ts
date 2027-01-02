@@ -17,6 +17,10 @@ type RevenueReport = {
     shipping: number | null;
     totalSales: number | null;
   }>;
+  dailyTotalsByDate: ReadonlyArray<{
+    date: string;
+    totalsByCurrency: ReadonlyArray<RevenueReport["totalsByCurrency"][number]>;
+  }>;
 };
 
 const cell = (value: string | number | null) => {
@@ -25,12 +29,14 @@ const cell = (value: string | number | null) => {
   return '"' + safe.replaceAll('"', '""') + '"';
 };
 
-/** Export only already authorized summary totals. Monetary values remain in minor units. */
+/** Export only already authorized totals. Monetary values remain in minor units. */
 export function revenueReportCsv(report: RevenueReport) {
   const rows: Array<Array<string | number | null>> = [
     [
       "Start date",
       "End date",
+      "Row type",
+      "Interval date",
       "Time zone",
       "Currency",
       "Orders",
@@ -51,6 +57,8 @@ export function revenueReportCsv(report: RevenueReport) {
     rows.push([
       report.startDate,
       report.endDate,
+      "summary",
+      null,
       report.timeZone,
       total.currency,
       total.orders,
@@ -66,6 +74,30 @@ export function revenueReportCsv(report: RevenueReport) {
       total.shipping,
       total.totalSales,
     ]);
+  }
+  for (const day of report.dailyTotalsByDate) {
+    for (const total of day.totalsByCurrency) {
+      rows.push([
+        report.startDate,
+        report.endDate,
+        "daily",
+        day.date,
+        report.timeZone,
+        total.currency,
+        total.orders,
+        String(total.complete),
+        total.ordersMissingSnapshot,
+        total.ordersMissingRefundAllocation,
+        total.ordersWithUnsupportedFees,
+        total.grossSales,
+        total.returns,
+        total.coupons,
+        total.netSales,
+        total.taxes,
+        total.shipping,
+        total.totalSales,
+      ]);
+    }
   }
   return rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

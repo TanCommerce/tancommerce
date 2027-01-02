@@ -15,7 +15,7 @@ This increment adds a staff-only `tancommerceGetRevenueReport` operation. It com
 | A saved order has a confirmed product and shipping refund with separately recorded tax                                                                      | Product refund decreases Returns, while refunded shipping and tax decrease their own totals. The refund is tied to the original order placement range. |
 | An order has an absent pricing snapshot, a fee, an unresolved refund, an amount-only refund, or marketplace refund allocation                               | The currency's monetary totals are unavailable and the corresponding incompleteness count is returned. The report does not display guessed zeroes.     |
 | A staff identity is unauthorized, host discovery repeats an order or cursor, refund totals do not match components, or values exceed safe integer bounds    | The operation denies access or fails closed.                                                                                                           |
-| Authorized staff download a report containing formula-like time-zone text or incomplete totals                                                              | The CSV escapes formula-like text, keeps each currency on its own row, and leaves unavailable minor-unit amounts empty.                                |
+| Authorized staff download a report containing formula-like time-zone text or incomplete totals                                                              | The CSV escapes formula-like text, labels summary and daily rows, keeps currencies separate, and leaves unavailable minor-unit amounts empty.          |
 
 ## Evidence state
 
@@ -31,7 +31,7 @@ This increment adds a staff-only `tancommerceGetRevenueReport` operation. It com
 ## Remaining gaps that prevent a parity claim
 
 - Report dates currently use order placement. WooCommerce's Analytics settings can select paid-date behavior, and WooCommerce dates confirmed refunds on the refund date. This implementation attributes confirmed refunds to the order's original placement range and cannot include refunds from older orders outside the selected placement range.
-- Daily rows are emitted only for observed order-placement dates. Empty-date intervals, weekly grouping, charts, metric selection, comparison periods, AOV, order drill-through, and report sorting and filters remain unsupported. The CSV remains a local currency-summary download, not WooCommerce's full query result or queued multi-page export behavior.
+- Daily rows are emitted only for observed order-placement dates. Empty-date intervals, weekly grouping, charts, metric selection, comparison periods, AOV, order drill-through, and report sorting and filters remain unsupported. The CSV exports local summary and observed daily rows, not WooCommerce's full query result or queued multi-page export behavior.
 - Fee-bearing orders are explicitly incomplete. Only saved coupon discounts are supported, and an unallocated custom discount makes the snapshot incomplete.
 - Marketplace refunds without a complete single-order component allocation make the currency total incomplete. This report is not a seller ledger, payout report, processor reconciliation, or proof that refunded funds moved.
 - No WooCommerce executable reference fixture has yet been run against this scenario. The arithmetic shown above is a documented source-based example and a TanCommerce test fixture, not runtime output equivalence.
