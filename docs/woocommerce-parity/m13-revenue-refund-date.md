@@ -36,7 +36,7 @@ The core validates immutable refund ledger evidence. Authorized host discovery p
 
 - Specified: the scenarios and boundaries above are recorded against WooCommerce 11.4.2.
 - Implemented: core aggregation, authorized discovery, and starter behavior are committed and pushed to `origin/codex/m13-revenue-report-20270102`. They are not merged or released.
-- Locally verified: 134 focused core, starter, operation, host, screen, and CSV tests passed. `vp check` passed across 1,260 files. Repository hygiene, docs links, declaration checks, publint, and sequential core and starter builds passed. Local WooCommerce 11.4.2 runtimes verified partial and full tax-refund aggregates. One UTC `date_paid` query verified separate sale and refund intervals for a fully refunded order. Coupon lookup and broader date-basis and timezone coverage remain open.
+- Locally verified: 134 focused core, starter, operation, host, screen, and CSV tests passed. `vp check` passed across 1,260 files. Repository hygiene, docs links, declaration checks, publint, and sequential core and starter builds passed. Local WooCommerce 11.4.2 runtimes verified partial and full tax-refund aggregates and separate sale/refund intervals for both on the UTC `date_paid` basis. Coupon lookup and broader date-basis and timezone coverage remain open.
 - Provider/host verified: not established.
 - Merged: not established for this revenue-report increment.
 - Released: not established.
