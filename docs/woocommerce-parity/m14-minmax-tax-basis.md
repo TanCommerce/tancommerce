@@ -51,3 +51,17 @@ manifest does not establish a published release or registry-only installation.
 Run `node scripts/woocommerce-parity/verify-minmax-published-consumer.mjs --candidate`
 after building the workspace. The script uses the prepared CMS revision
 recorded in its source.
+
+## 2027-01-02 isolated candidate recheck
+
+From the clean main-based worktree at `2ec35b89e267401a42d54b61e65f57e692a3177d`,
+`vp run cms:prepare`, `vp install --frozen-lockfile`, the core and Min/Max
+package builds, and the four focused Min/Max/starter test files passed. The tests
+reported 29 passed and 7 skipped. The isolated candidate consumer then installed
+locally packed packages and passed its 12 checkout and public-guidance scenarios.
+It checked TanCommerce `0.18.0`, Min/Max `0.4.0`, and the prepared CMS `0.1.0`
+against CMS revision `41e86d5baadbfb75f15354a5ce45a790b9bb54e6`.
+
+This is local candidate evidence only. It does not establish a registry-only
+consumer, a released artifact, licensed WooCommerce Min/Max execution, approval
+of the complete extension inventory, or full M14 parity.
