@@ -4283,7 +4283,7 @@
       "id": "REP-01",
       "reference": "Analytics reports, date filters and export",
       "sourceUrls": ["https://woocommerce.com/document/woocommerce-analytics/"],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
@@ -4301,7 +4301,7 @@
         ],
         "remainingGaps": "Only the documented report families and filters are covered. Verify the complete analytics inventory. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
       "deltaSourcePaths": [
         "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
@@ -4313,7 +4313,40 @@
         "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
         "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
         "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m13-11-4-2-rep-01-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
+        "packages/core/tests/report-reconciliation.test.ts",
+        "packages/core/tests/product-sales-report.test.ts",
+        "packages/core/tests/coupon-sales-report.test.ts",
+        "packages/core/tests/customer-orders-report.test.ts",
+        "packages/core/tests/download-report.test.ts",
+        "packages/core/tests/download-report-csv.test.ts",
+        "packages/core/tests/refund-report.test.ts",
+        "packages/core/tests/shipping-revenue-report.test.ts",
+        "packages/core/tests/stock-report.test.ts",
+        "packages/core/tests/tax-report.test.ts",
+        "packages/core/tests/product-sales-csv.test.ts",
+        "packages/core/tests/category-sales-csv.test.ts",
+        "packages/core/tests/order-summary-csv.test.ts",
+        "packages/starter/tests/admin-category-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-coupon-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
+        "packages/starter/tests/admin-download-report-screen.test.tsx",
+        "packages/starter/tests/admin-product-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
+        "packages/starter/tests/admin-stock-report-screen.test.tsx",
+        "packages/starter/tests/category-sales-report-chart.test.ts",
+        "packages/starter/tests/category-sales-report-date-comparison.test.ts",
+        "packages/starter/tests/category-sales-report-loader.test.ts",
+        "packages/starter/tests/category-sales-report-metrics.test.ts",
+        "packages/starter/tests/category-sales-report-period-comparison.test.ts",
+        "packages/starter/tests/download-report-chart-view.test.tsx",
+        "packages/starter/tests/download-report-chart.test.ts",
+        "packages/starter/tests/tax-report-screen.test.tsx"
+      ],
+      "remainingGaps11_4_2": "Local report operations, date/status handling for named report families, selected admin screens, CSV serialization, the 11.4.2 formula-escaping regression, and one product-sales loader request guard have evidence. Exact WooCommerce report inventory and output equivalence, representative-host authorization and imported-order/refund policy, all route/filter combinations, browser spreadsheet behavior, and released-consumer behavior remain open."
     },
     {
       "id": "REP-02",
@@ -4323,7 +4356,7 @@
         "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/packages/js/date/src/index.ts",
         "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
@@ -4348,7 +4381,7 @@
         ],
         "remainingGaps": "The 11.4.1 date-only leap-year delta is locally tested under America/Los_Angeles. A shared saved-order fixture locally reconciles product, coupon, shipping, and tax outputs. All core report discovery paths pass a shared analytics-report purpose. Local tests verify that report output follows the host-returned eligible order IDs and a host discovery failure fails closed. Representative host imported-order/refund exclusion, unknown eligibility, and re-inclusion behavior remain unverified. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
       "deltaSourcePaths": [
         "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
@@ -4360,7 +4393,32 @@
         "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
         "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
         "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m13-11-4-2-rep-02-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
+        "packages/core/tests/report-reconciliation.test.ts",
+        "packages/core/tests/product-sales-report.test.ts",
+        "packages/core/tests/coupon-sales-report.test.ts",
+        "packages/core/tests/customer-orders-report.test.ts",
+        "packages/core/tests/download-report.test.ts",
+        "packages/core/tests/refund-report.test.ts",
+        "packages/core/tests/shipping-revenue-report.test.ts",
+        "packages/core/tests/stock-report.test.ts",
+        "packages/core/tests/tax-report.test.ts",
+        "packages/starter/tests/admin-category-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-coupon-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
+        "packages/starter/tests/admin-download-report-screen.test.tsx",
+        "packages/starter/tests/admin-product-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
+        "packages/starter/tests/admin-stock-report-screen.test.tsx",
+        "packages/starter/tests/category-sales-report-date-comparison.test.ts",
+        "packages/starter/tests/category-sales-report-loader.test.ts",
+        "packages/starter/tests/category-sales-report-period-comparison.test.ts",
+        "packages/starter/tests/tax-report-screen.test.tsx"
+      ],
+      "remainingGaps11_4_2": "Named local report families and filters have test evidence. Exact WooCommerce report inventory and response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
     },
     {
       "id": "REP-03",
@@ -4368,10 +4426,10 @@
       "sourceUrls": [
         "https://woocommerce.com/document/woocommerce-analytics/",
         "https://woocommerce.com/document/woocommerce-analytics/customers-report/",
-        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/Controller.php",
-        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Customers/DataStore.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Customers/Controller.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Customers/DataStore.php"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce customer/report contracts; host customer identity; CMS authorization; starter presentation",
@@ -4391,7 +4449,7 @@
         ],
         "remainingGaps": "Aggregate distinct valid checkout email counts are locally implemented and verified without returning raw addresses. The existing report still has no canonical order-to-customer relation, registered-user linkage, profile/location/activity/lifetime-spend fields, full customer filters or customer CSV. CMS identity versus TanCommerce customer identity ownership and retention/privacy policy remain unresolved. The unified analytics dashboard, export authorization paths, representative host verification and released-artifact evidence also remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
       "deltaSourcePaths": [
         "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
@@ -4403,7 +4461,17 @@
         "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
         "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
         "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m13-11-4-2-rep-03-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-customer-analytics-11-4-1.md",
+        "docs/woocommerce-parity/m13-customer-email-aggregate.md",
+        "docs/woocommerce-parity/m13-customer-orders-report.md",
+        "packages/core/tests/customer-orders-report.test.ts",
+        "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
+        "packages/starter/tests/staff-customers.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local aggregate order classification and normalized valid-email counts have evidence without raw addresses. Full registered/guest customer identity, profile/location/activity fields, search/filter/sort, customer CSV/background export, representative-host tenant authorization, imported-order policy, and released-consumer behavior remain unimplemented or unverified."
     },
     {
       "id": "REP-04",
@@ -4411,7 +4479,7 @@
       "sourceUrls": [
         "https://github.com/woocommerce/woocommerce/tree/11.3.2/plugins/woocommerce/src/Internal/CostOfGoodsSold"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
@@ -4424,9 +4492,19 @@
         "evidenceFiles": ["m13-cogs-order-cost.md", "m13-order-profit-report.md"],
         "remainingGaps": "Saved-cost profit reporting and the starter screen have bounded local evidence. Verify independent hosts and released artifacts. Marketplace profit and unsaved costs remain unavailable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m13-11-4-2-rep-04-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-cogs-order-cost.md",
+        "docs/woocommerce-parity/m13-order-profit-report.md",
+        "packages/core/tests/order-profit-report.test.ts",
+        "packages/core/tests/order-administration.test.ts",
+        "packages/starter/tests/order-profit-report-screen.test.tsx",
+        "packages/starter/tests/order-profit-report-csv.test.ts"
+      ],
+      "remainingGaps11_4_2": "Saved product and variation costs, checkout snapshots, and the bounded single-store profit summary have local evidence. WooCommerce Analytics equivalence is not established. Representative production-host identity and storage, variable-product COGS CSV, marketplace seller accounting, broader report compatibility, and released-consumer behavior remain open."
     },
     {
       "id": "REV-01",
