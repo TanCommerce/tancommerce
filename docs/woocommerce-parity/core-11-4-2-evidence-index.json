@@ -4369,14 +4369,14 @@
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Revenue/Query.php",
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Revenue/Stats/Controller.php",
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/TimeInterval.php",
-        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/packages/js/date/src/index.ts",
-        "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/packages/js/date/src/index.ts",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
       ],
       "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
-      "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Revenue totals include orders, items sold and distinct coupon counts where source identity is known, and group selected day/week/month/quarter/year intervals, including periods with no orders, and allow sorting the Revenue table by displayed values. Empty periods use zero totals for currencies observed elsewhere in range, and weekly rows use the configured store week start. Date-only leap-year ranges remain calendar-stable west of UTC. Every report discovery identifies analytics purpose. Hosts consistently exclude imported orders and associated refunds, and reject unknown eligibility without returning partial totals. Verify the exact report set at tag before freeze.",
+      "acceptance": "M13: orders, revenue, products, categories, coupons, taxes, shipping, customers and stock reports apply stated date/status filters and reconcile to fixture ledgers. Revenue totals include orders, items sold and distinct coupon counts where source identity is known, and group selected day/week/month/quarter/year intervals, including periods with no orders, and allow sorting the Revenue table by displayed values. Empty periods use zero totals for currencies observed elsewhere in range, and weekly rows use the configured store week start. Recorded refunds are attributed to refund event dates, including refunds on older orders discovered through the authorized refund-activity scan. Item net returns exclude their separately reported refunded tax and shipping. Date-only leap-year ranges remain calendar-stable west of UTC. Every report discovery identifies analytics purpose. Hosts consistently exclude imported orders and associated refunds, and reject unknown eligibility without returning partial totals. Verify the exact report set at tag before freeze.",
       "historicalEvidenceLinks": [],
       "countingRole": "capability",
       "coveredBy": [],
@@ -4414,6 +4414,7 @@
         "docs/woocommerce-parity/m13-11-4-2-rep-02-row-evidence-2027-01-02.md",
         "docs/woocommerce-parity/m13-11-4-2-report-inventory-crosswalk-2027-01-02.md",
         "docs/woocommerce-parity/m13-revenue-report-2027-01-02.md",
+        "docs/woocommerce-parity/m13-revenue-refund-date.md",
         "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
         "packages/core/tests/report-reconciliation.test.ts",
         "packages/core/tests/product-sales-report.test.ts",
@@ -4422,6 +4423,7 @@
         "packages/core/tests/download-report.test.ts",
         "packages/core/tests/refund-report.test.ts",
         "packages/core/tests/revenue-report.test.ts",
+        "packages/core/tests/order-administration.test.ts",
         "packages/core/tests/shipping-revenue-report.test.ts",
         "packages/core/tests/stock-report.test.ts",
         "packages/core/tests/tax-report.test.ts",
@@ -4433,13 +4435,14 @@
         "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
         "packages/starter/tests/revenue-report-csv.test.ts",
         "packages/starter/tests/revenue-report-screen.test.tsx",
+        "packages/starter/tests/order-administration.test.ts",
         "packages/starter/tests/admin-stock-report-screen.test.tsx",
         "packages/starter/tests/category-sales-report-date-comparison.test.ts",
         "packages/starter/tests/category-sales-report-loader.test.ts",
         "packages/starter/tests/category-sales-report-period-comparison.test.ts",
         "packages/starter/tests/tax-report-screen.test.tsx"
       ],
-      "remainingGaps11_4_2": "The current official WooCommerce Analytics report inventory is mapped in the 2027-01-02 crosswalk. A bounded saved-snapshot revenue operation and starter screen report order/item/unique-coupon counts, range totals, and observed day/week/month/quarter/year rows, with formula-safe summary and selected-interval CSV rows and incomplete snapshots, item counts, coupon identities, refund allocations, and fee-bearing orders kept explicit. Empty-period rows, hourly grouping, refunds from orders placed before the selected date range, WooCommerce paid-date behavior, chart/filter behavior, full export parity, report response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
+      "remainingGaps11_4_2": "The current official WooCommerce Analytics report inventory is mapped in the 2027-01-02 crosswalk. A bounded saved-snapshot revenue operation and starter screen report order/item/unique-coupon counts, range totals, and observed day/week/month/quarter/year rows, with formula-safe summary and selected-interval CSV rows. Recorded item refunds from older orders are discovered by authorized refund-activity scan and attributed to event date. Local fixtures separate discounted item net, refunded tax, and shipping. Empty-period rows, hourly grouping, WooCommerce paid-date and configurable status behavior, chart/filter behavior, full export parity, report response equivalence, complete per-family filter coverage, host-defined imported-order/refund policy, marketplace refund allocations, missing provider refund timestamps, representative-host behavior, and released-consumer evidence remain open."
     },
     {
       "id": "REP-03",
