@@ -76,6 +76,9 @@ The executable fixture covers one WooCommerce 11.4.2 fall-back day and exposes
 the repeated-hour grouping difference described above. It does not establish
 hourly chart bucket boundaries for every supported time zone, spring-forward
 output equivalence, browser-rendered chart equivalence, comparison output
-equivalence, report filters, broader Revenue API parity, representative-host
-authorization, or released behavior. It does not close REP-02, M13, M08, or a
-WooCommerce core parity claim gate.
+equivalence, Revenue API segmentation by product/category/variation/coupon/
+customer type, broader response equivalence, representative-host authorization,
+or released behavior. Arbitrary order-status filters and transaction-level order
+drill-through are not documented as Revenue API or report requirements. This
+increment does not close REP-02, M13, M08, or a WooCommerce core parity claim
+gate.
