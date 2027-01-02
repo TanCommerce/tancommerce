@@ -3,7 +3,7 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, amount-only unadjusted historical refund planning, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
@@ -17,7 +17,11 @@ coupon, shipping, fee, tax or refund adjustment and report the input source
 version. Guest-order and paid-order history planners accept 11.4.2 for
 unadjusted records. Paid history requires a supplied, matching captured-payment
 observation, and does not verify it with the provider. Read-only refund reconciliation accepts 11.4.2 and
-reports the source version. Product-download settings accept 11.4.2 and
+reports the source version. Historical refund planning accepts 11.4.2 only for
+unadjusted orders with independently observed amount-only refunds. Coupon, tax,
+shipping and fee refund plans remain 11.4.1-only because they delegate to
+adjustment planners whose reviewed source-version gate remains 11.4.1.
+Product-download settings accept 11.4.2 and
 preserve the source version in the plan. Adjusted-order financial evidence
 remains explicitly 11.4.1-only. Their 11.4.2
 coverage is limited to fields each tool consumes. The combined
@@ -27,7 +31,8 @@ whole therefore does not establish support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
 customer reconciliation, simple product CSV, variable catalog, variable CSV,
-tax-rate, tax-class, bounded order, guest-history, paid-history, refund, and
+tax-rate, tax-class, bounded order, guest-history, paid-history, amount-only
+unadjusted historical refund planning, refund reconciliation, and
 product-download tools have 11.4.2 fixtures. Tools that emit
 `referenceVersion` report the input snapshot's version. Their plans still
 mark cutover unavailable where that field exists. The identity preview

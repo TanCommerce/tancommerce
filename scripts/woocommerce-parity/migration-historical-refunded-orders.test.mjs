@@ -51,6 +51,12 @@ void test("plans full and partial amount-only refunds with independent evidence"
     assert.equal(plan.request.apply, false);
     assert.equal(plan.request.orders[0].refund.amount, full ? 2400 : 600);
   }
+  const current = fixture();
+  current.source.woocommerceVersion = "11.4.2";
+  const plan = planHistoricalRefundedOrders(current);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.request.orders[0].refund.amount, 600);
 });
 
 function adjustedFixture(kind) {
@@ -107,6 +113,9 @@ void test("plans exclusive tax and coupon refunds with complete independent evid
   const invalid = adjustedFixture("discountTax");
   invalid.taxRates = [];
   assert.throws(() => planHistoricalAdjustedRefundedOrders(invalid));
+  const current = adjustedFixture("discountTax");
+  current.source.woocommerceVersion = "11.4.2";
+  assert.throws(() => planHistoricalAdjustedRefundedOrders(current));
 });
 
 void test("rejects missing, changed, unsupported or unverified refund evidence", () => {
@@ -155,6 +164,9 @@ void test("plans shipping refunds only with matching shipping and capture eviden
   assert.equal(plan.request.orders[0].payment.capturedAmount, 2900);
   assert.throws(() => planHistoricalRefundedOrders(manifest));
   assert.throws(() => planHistoricalShippingRefundedOrders(fixture()));
+  const current = shippingFixture();
+  current.source.woocommerceVersion = "11.4.2";
+  assert.throws(() => planHistoricalShippingRefundedOrders(current));
   for (const change of [
     (m) => (m.payments[0].capturedAmount = 2400),
     (m) => (m.source.orders[0].shipping_lines[0].total_tax = "1.00"),
