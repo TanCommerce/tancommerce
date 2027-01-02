@@ -23,6 +23,7 @@ const currencyTotalSchema = z.object({
   ordersMissingRefundAllocation: z.int().nonnegative(),
   ordersWithUnsupportedFees: z.int().nonnegative(),
   ordersMissingItemQuantity: z.int().nonnegative(),
+  ordersMissingCouponIdentity: z.int().nonnegative(),
   complete: z.boolean(),
   itemsSold: z.int().nonnegative().nullable(),
   couponCount: z.int().nonnegative().nullable(),

@@ -6165,7 +6165,11 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
         taxBreakdown: { taxAmount: 900 },
         shipping: 2000,
       },
-      coupon: { discount: 1000, lineDiscounts: [{ variantId: "blue", amount: 1000 }] },
+      coupon: {
+        code: "SAVE10",
+        discount: 1000,
+        lineDiscounts: [{ variantId: "blue", amount: 1000 }],
+      },
     },
   });
   await order("revenue-hidden", { placedAt: "2026-12-20T12:00:00.000Z" });

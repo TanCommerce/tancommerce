@@ -18,7 +18,7 @@ const baseOrder = {
       taxBreakdown: { taxAmount: 900 },
       shipping: 2000,
     },
-    coupon: { discount: 1000 },
+    coupon: { code: "SAVE10", discount: 1000 },
   },
   refundLedger: { orderId: "order-1", entries: [] },
 };
@@ -109,7 +109,7 @@ it("returns daily per-currency rows using store-local order placement dates", ()
     { date: "2026-12-20", totalsByCurrency: [{ currency: "USD", orders: 2, grossSales: 13_000 }] },
   ]);
   expect(report.totalsByCurrency).toMatchObject([
-    { currency: "USD", orders: 3, itemsSold: 6, couponCount: 2, grossSales: 23_000 },
+    { currency: "USD", orders: 3, itemsSold: 6, couponCount: 1, grossSales: 23_000 },
   ]);
 });
 
@@ -236,6 +236,57 @@ it("keeps unavailable item and coupon counts explicit when source facts are miss
       couponCount: null,
     },
   ]);
+});
+
+it("counts unique coupon codes across orders and leaves legacy identity unknown", () => {
+  const report = buildRevenueReport({
+    ...range,
+    orders: [
+      baseOrder,
+      {
+        ...baseOrder,
+        orderId: "same-coupon-other-case",
+        pricingSnapshot: {
+          ...baseOrder.pricingSnapshot,
+          coupon: { code: "save10", discount: 1000 },
+        },
+        refundLedger: { orderId: "same-coupon-other-case", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "legacy-coupon",
+        pricingSnapshot: {
+          ...baseOrder.pricingSnapshot,
+          coupon: { discount: 1000 },
+        },
+        refundLedger: { orderId: "legacy-coupon", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      couponCount: null,
+      ordersMissingCouponIdentity: 1,
+    },
+  ]);
+  const knownIdentityReport = buildRevenueReport({
+    ...range,
+    orders: [
+      baseOrder,
+      {
+        ...baseOrder,
+        orderId: "same-coupon-other-case",
+        pricingSnapshot: {
+          ...baseOrder.pricingSnapshot,
+          coupon: { code: "save10", discount: 1000 },
+        },
+        refundLedger: { orderId: "same-coupon-other-case", entries: [] },
+      },
+    ],
+  });
+  expect(knownIdentityReport.totalsByCurrency).toMatchObject([{ couponCount: 1 }]);
 });
 
 it("rejects duplicate orders, mismatched currencies, and invalid ranges", () => {

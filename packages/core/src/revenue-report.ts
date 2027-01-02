@@ -1,9 +1,13 @@
 import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
+import { normalizeCouponCode } from "./coupon-code.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
 
 const amountSchema = z.int().nonnegative().safe();
-const couponSchema = z.object({ discount: amountSchema });
+const couponSchema = z.object({
+  code: z.string().trim().min(1).max(64).optional(),
+  discount: amountSchema,
+});
 const pricingSnapshotSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   subtotal: amountSchema,
@@ -43,13 +47,14 @@ type CurrencyTotal = {
   ordersMissingRefundAllocation: number;
   ordersWithUnsupportedFees: number;
   ordersMissingItemQuantity: number;
+  ordersMissingCouponIdentity: number;
   grossSales: bigint;
   returns: bigint;
   coupons: bigint;
   taxes: bigint;
   shipping: bigint;
   itemsSold: bigint;
-  couponCount: bigint;
+  couponCodes: Set<string>;
 };
 
 type RevenueCurrencyTotals = {
@@ -59,6 +64,7 @@ type RevenueCurrencyTotals = {
   ordersMissingRefundAllocation: number;
   ordersWithUnsupportedFees: number;
   ordersMissingItemQuantity: number;
+  ordersMissingCouponIdentity: number;
   complete: boolean;
   itemsSold: number | null;
   couponCount: number | null;
@@ -170,13 +176,14 @@ function buildRevenueReportInternal(
       ordersMissingRefundAllocation: 0,
       ordersWithUnsupportedFees: 0,
       ordersMissingItemQuantity: 0,
+      ordersMissingCouponIdentity: 0,
       grossSales: 0n,
       returns: 0n,
       coupons: 0n,
       taxes: 0n,
       shipping: 0n,
       itemsSold: 0n,
-      couponCount: 0n,
+      couponCodes: new Set<string>(),
     };
     total.orders += 1;
     if (
@@ -200,7 +207,13 @@ function buildRevenueReportInternal(
     const adjustments = snapshot.data.adjustments;
     const couponRows =
       snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
-    total.couponCount += BigInt(couponRows.length);
+    if (couponRows.some((coupon) => !coupon.code)) {
+      total.ordersMissingCouponIdentity += 1;
+    } else {
+      for (const coupon of couponRows) {
+        total.couponCodes.add(normalizeCouponCode(coupon.code!));
+      }
+    }
     const couponAmount = couponRows.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
     const configuredDiscount = BigInt(adjustments?.discount ?? 0);
     if (couponAmount !== configuredDiscount) {
@@ -322,9 +335,13 @@ function buildRevenueReportInternal(
         ordersMissingRefundAllocation: total.ordersMissingRefundAllocation,
         ordersWithUnsupportedFees: total.ordersWithUnsupportedFees,
         ordersMissingItemQuantity: total.ordersMissingItemQuantity,
+        ordersMissingCouponIdentity: total.ordersMissingCouponIdentity,
         complete,
         itemsSold: total.ordersMissingItemQuantity === 0 ? safeAmount(total.itemsSold) : null,
-        couponCount: total.ordersMissingSnapshot === 0 ? safeAmount(total.couponCount) : null,
+        couponCount:
+          total.ordersMissingSnapshot === 0 && total.ordersMissingCouponIdentity === 0
+            ? total.couponCodes.size
+            : null,
         grossSales: complete ? grossSales : null,
         returns: complete ? returns : null,
         coupons: complete ? coupons : null,
