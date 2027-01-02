@@ -450,9 +450,6 @@ function buildRevenueReportInternal(
         total.ordersMissingSnapshot += 1;
         salesSnapshotComplete = false;
       }
-      if ((adjustments?.fees ?? []).length > 0) {
-        total.ordersWithUnsupportedFees += 1;
-      }
       configuredTax = adjustments?.tax ?? 0;
       if (configuredTax !== (adjustments?.taxBreakdown?.taxAmount ?? 0)) {
         total.ordersMissingSnapshot += 1;
@@ -530,7 +527,11 @@ function buildRevenueReportInternal(
     }
 
     if (saleInRange && snapshot.success && salesSnapshotComplete) {
-      total.grossSales += BigInt(snapshot.data.subtotal);
+      const feeAmount = (adjustments?.fees ?? []).reduce(
+        (sum, fee) => sum + BigInt(fee.amount),
+        0n,
+      );
+      total.grossSales += BigInt(snapshot.data.subtotal) + feeAmount;
       total.coupons += couponAmount;
       total.taxes += BigInt(configuredTax);
       total.shipping += BigInt(adjustments?.shipping ?? 0);

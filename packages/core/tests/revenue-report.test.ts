@@ -77,6 +77,40 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
   });
 });
 
+it("includes fee amounts in revenue while keeping fee tax in the tax total", () => {
+  const report = buildRevenueReport({
+    ...range,
+    orders: [
+      {
+        ...baseOrder,
+        pricingSnapshot: {
+          ...baseOrder.pricingSnapshot,
+          adjustments: {
+            ...baseOrder.pricingSnapshot.adjustments,
+            tax: 950,
+            taxBreakdown: { taxAmount: 950 },
+            fees: [{ amount: 500, taxAmount: 50 }],
+          },
+        },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      complete: true,
+      grossSales: 10_500,
+      coupons: 1000,
+      netSales: 9500,
+      taxes: 950,
+      shipping: 2000,
+      totalSales: 12_450,
+      ordersWithUnsupportedFees: 0,
+    },
+  ]);
+});
+
 it("returns daily per-currency rows using store-local order placement dates", () => {
   const report = buildRevenueReport({
     startDate: "2026-12-19",
@@ -667,7 +701,7 @@ it("keeps gross Returns and net sales reconciled for a fully refunded taxable or
   ]);
 });
 
-it("leaves totals unavailable for missing snapshots, unsupported fees, and unallocated refunds", () => {
+it("leaves totals unavailable for missing snapshots and unallocated refunds", () => {
   const report = buildRevenueReport({
     ...range,
     orders: [
@@ -705,7 +739,7 @@ it("leaves totals unavailable for missing snapshots, unsupported fees, and unall
       orders: 3,
       ordersMissingSnapshot: 1,
       ordersMissingRefundAllocation: 1,
-      ordersWithUnsupportedFees: 1,
+      ordersWithUnsupportedFees: 0,
       grossSales: null,
       totalSales: null,
     },
