@@ -48,6 +48,7 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
       },
     ],
     totalsByInterval: [
+      { intervalStart: "2026-12-19", totalsByCurrency: [] },
       {
         intervalStart: "2026-12-20",
         totalsByCurrency: [
@@ -83,6 +84,9 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
   );
   expect(csv).toContain(
     '"2026-12-20","2026-12-21","interval","day","2026-12-20","\'=HYPERLINK(""unsafe"")","EUR","1","true","0","0","0","0","0","1","0","5000","0","0","5000","0","0","5000"',
+  );
+  expect(csv).toContain(
+    '"2026-12-20","2026-12-21","interval","day","2026-12-19","\'=HYPERLINK(""unsafe"")","","0","true","0","0","0","0","0","","","","","","","","",""',
   );
   expect(csv.endsWith("\r\n")).toBe(true);
 });

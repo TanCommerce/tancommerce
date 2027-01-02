@@ -91,6 +91,34 @@ export function revenueReportCsv(report: RevenueReport) {
     ]);
   }
   for (const period of report.totalsByInterval) {
+    if (period.totalsByCurrency.length === 0) {
+      rows.push([
+        report.startDate,
+        report.endDate,
+        "interval",
+        report.interval,
+        period.intervalStart,
+        report.timeZone,
+        null,
+        0,
+        "true",
+        0,
+        0,
+        0,
+        0,
+        0,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+      ]);
+      continue;
+    }
     for (const total of period.totalsByCurrency) {
       rows.push([
         report.startDate,

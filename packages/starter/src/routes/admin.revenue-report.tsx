@@ -257,6 +257,13 @@ function RevenueReportScreen() {
               ]}
             />
           )}
+          {report.totalsByInterval
+            .filter((period) => period.totalsByCurrency.length === 0)
+            .map((period) => (
+              <p key={period.intervalStart} role="status">
+                {period.intervalStart}: No orders for this period.
+              </p>
+            ))}
           {!report.totalsByCurrency.length && <p role="status">No eligible orders were found.</p>}
         </>
       ) : (

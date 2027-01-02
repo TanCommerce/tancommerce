@@ -118,6 +118,31 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
   expect(screen.getByRole("link", { name: "Download report CSV" })).toBeTruthy();
 });
 
+it("shows and preserves report periods when the selected range has no orders", () => {
+  renderReport({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-18",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "order_placement",
+      refundDateBasis: "original_order_placement",
+      complete: true,
+      interval: "day",
+      totalsByCurrency: [],
+      totalsByInterval: [
+        { intervalStart: "2026-12-18", complete: true, totalsByCurrency: [] },
+        { intervalStart: "2026-12-19", complete: true, totalsByCurrency: [] },
+        { intervalStart: "2026-12-20", complete: true, totalsByCurrency: [] },
+      ],
+    },
+  });
+
+  expect(screen.getByText("2026-12-18: No orders for this period.")).toBeTruthy();
+  expect(screen.getByText("2026-12-19: No orders for this period.")).toBeTruthy();
+  expect(screen.getByText("2026-12-20: No orders for this period.")).toBeTruthy();
+});
+
 it("shows an unavailable state when the staff report cannot be loaded", () => {
   renderReport({ report: null, reportUnavailable: true });
   expect(screen.getByRole("alert").textContent).toContain("Revenue report is unavailable");

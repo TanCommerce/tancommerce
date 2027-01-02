@@ -202,6 +202,57 @@ it("groups revenue intervals with the configured store week start and calendar b
   ]);
 });
 
+it("returns every selected interval and zero totals for periods without orders", () => {
+  const report = buildRevenueReport({
+    startDate: "2026-12-18",
+    endDate: "2026-12-22",
+    timeZone: "UTC",
+    interval: "day",
+    orders: [
+      { ...baseOrder, placedAt: "2026-12-18T12:00:00.000Z" },
+      {
+        ...baseOrder,
+        orderId: "last-day",
+        placedAt: "2026-12-22T12:00:00.000Z",
+        refundLedger: { orderId: "last-day", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.totalsByInterval).toMatchObject([
+    { intervalStart: "2026-12-18", totalsByCurrency: [{ currency: "USD", orders: 1 }] },
+    {
+      intervalStart: "2026-12-19",
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", orders: 0, grossSales: 0, totalSales: 0 }],
+    },
+    {
+      intervalStart: "2026-12-20",
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", orders: 0, grossSales: 0, totalSales: 0 }],
+    },
+    {
+      intervalStart: "2026-12-21",
+      complete: true,
+      totalsByCurrency: [{ currency: "USD", orders: 0, grossSales: 0, totalSales: 0 }],
+    },
+    { intervalStart: "2026-12-22", totalsByCurrency: [{ currency: "USD", orders: 1 }] },
+  ]);
+
+  const emptyRange = buildRevenueReport({
+    startDate: "2026-12-18",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    interval: "day",
+    orders: [],
+  });
+  expect(emptyRange.totalsByInterval).toEqual([
+    { intervalStart: "2026-12-18", complete: true, totalsByCurrency: [] },
+    { intervalStart: "2026-12-19", complete: true, totalsByCurrency: [] },
+    { intervalStart: "2026-12-20", complete: true, totalsByCurrency: [] },
+  ]);
+});
+
 it("subtracts recorded item, shipping, and tax refunds from their original order totals", () => {
   const refunded = {
     ...baseOrder,

@@ -161,6 +161,50 @@ function intervalStart(date: string, interval: RevenueReportInterval, weekStarts
   }
 }
 
+function nextIntervalStart(date: string, interval: RevenueReportInterval) {
+  const next = new Date(`${date}T00:00:00.000Z`);
+  switch (interval) {
+    case "day":
+      next.setUTCDate(next.getUTCDate() + 1);
+      break;
+    case "week":
+      next.setUTCDate(next.getUTCDate() + 7);
+      break;
+    case "month":
+      next.setUTCMonth(next.getUTCMonth() + 1);
+      break;
+    case "quarter":
+      next.setUTCMonth(next.getUTCMonth() + 3);
+      break;
+    case "year":
+      next.setUTCFullYear(next.getUTCFullYear() + 1);
+      break;
+  }
+  return next.toISOString().slice(0, 10);
+}
+
+function emptyCurrencyTotals(currency: string): RevenueCurrencyTotals {
+  return {
+    currency,
+    orders: 0,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 0,
+    couponCount: 0,
+    grossSales: 0,
+    returns: 0,
+    coupons: 0,
+    netSales: 0,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 0,
+  };
+}
+
 function reportable(order: RevenueReportOrder) {
   return (
     ["processing", "paid", "fulfilled", "partially_refunded", "refunded"].includes(order.status) &&
@@ -423,16 +467,39 @@ function buildRevenueReportInternal(
         })
     : [];
   const totalsByInterval = includeDailyTotals
-    ? [...intervalOrders.entries()]
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([period, periodOrders]) => {
-          const report = buildRevenueReportInternal({ ...input, orders: periodOrders }, false);
-          return {
+    ? (() => {
+        const firstPeriod = intervalStart(input.startDate, input.interval, input.weekStartsOn);
+        const lastPeriod = intervalStart(input.endDate, input.interval, input.weekStartsOn);
+        const currencies = totalsByCurrency.map(({ currency }) => currency);
+        const periods: Array<RevenueReportResult["totalsByInterval"][number]> = [];
+        for (
+          let period = firstPeriod;
+          period <= lastPeriod;
+          period = nextIntervalStart(period, input.interval)
+        ) {
+          const report = buildRevenueReportInternal(
+            { ...input, orders: intervalOrders.get(period) ?? [] },
+            false,
+          );
+          const periodCurrencies = new Map(
+            report.totalsByCurrency.map((total) => [total.currency, total]),
+          );
+          for (const currency of currencies) {
+            if (!periodCurrencies.has(currency)) {
+              periodCurrencies.set(currency, emptyCurrencyTotals(currency));
+            }
+          }
+          const periodTotals = [...periodCurrencies.values()].sort((left, right) =>
+            left.currency.localeCompare(right.currency),
+          );
+          periods.push({
             intervalStart: period,
-            complete: report.complete,
-            totalsByCurrency: report.totalsByCurrency,
-          };
-        })
+            complete: periodTotals.every(({ complete }) => complete),
+            totalsByCurrency: periodTotals,
+          });
+        }
+        return periods;
+      })()
     : [];
 
   return {
