@@ -1,9 +1,9 @@
 # M16 WooCommerce 11.4.2 migration compatibility gate
 
-**Observed:** 2027-01-02  
-**Current core parity target:** WooCommerce 11.4.2  
+**Observed:** 2027-01-02
+**Current core parity target:** WooCommerce 11.4.2
 **Combined M16 rehearsal reference:** WooCommerce 11.4.2 for bounded local fixtures
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, guest/paid history, adjusted history and order financial reconciliation for discounts, line/shipping/fee tax, shipping and refunds, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes, and the combined local rehearsal
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, guest/paid history, adjusted history and order financial reconciliation for discounts, line/shipping/fee tax, shipping and refunds, product download settings and historical entitlement planning, product CSV, variable catalog/CSV, tax rates and tax classes, and the combined local rehearsal
 
 ## Current behavior
 
@@ -32,16 +32,28 @@ plan. Every 11.4.2 path is limited to fields each tool consumes. Passing the
 combined local rehearsal does not establish complete migration behavior or a
 core parity claim.
 
+## Evidence state
+
+| State                  | Evidence                                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified              | WooCommerce 11.4.2 core target, its reviewed source delta, and bounded migration contracts with 11.4.1 comparison history.                                  |
+| Implemented            | Version-gated planners and reconcilers, including a separate plan-only historical download entitlement planner.                                             |
+| Locally verified       | `node --test scripts/woocommerce-parity/*.test.mjs` passed 169 tests. `vp check --fix`, `vp run test:hygiene`, and `git diff --check` passed on 2027-01-02. |
+| Host/provider verified | No representative WooCommerce export or target-host entitlement import was verified. The local rehearsal does not authenticate payment or refund evidence.  |
+| Merged/released        | This evidence is on open PR #783. Hosted checks and review are still pending. No release claim is made.                                                     |
+
 The combined rehearsal accepts the bounded 11.4.2 fixture and rejects
-unreviewed source versions. The preview,
-customer reconciliation, simple product CSV, variable catalog, variable CSV,
-tax-rate, tax-class, bounded order, guest-history, paid-history, unpaid
-adjustment planning, adjusted order financial reconciliation, historical
-refund planning, refund reconciliation, product-download, and combined
-rehearsal tools have 11.4.2 fixtures. Tools that emit
-`referenceVersion` report the input snapshot's version. Their plans still
-mark cutover unavailable where that field exists. The identity preview
-redacts private source values from its output.
+unreviewed source versions. The preview, customer reconciliation, simple
+product CSV, variable catalog, variable CSV, tax-rate, tax-class, bounded
+order, guest-history, paid-history, unpaid adjustment planning, adjusted order
+financial reconciliation, historical refund planning, refund reconciliation,
+product-download settings, historical entitlement planning, and combined
+rehearsal tools have 11.4.2 fixtures. Tools that emit `referenceVersion`
+report the input snapshot's version. Plans still mark cutover unavailable
+where that field exists. The identity preview redacts private source values.
+The combined rehearsal does not yet compose the historical entitlement plan
+with its order checks, and it cannot authenticate a source export or target
+host.
 
 ## Why the version gate remains closed
 
@@ -69,15 +81,20 @@ inventory. Their 11.4.2 fixtures verify the consumed fields and emitted source
 version without asserting broader WooCommerce behavior. Refund reconciliation
 compares source refund IDs and amounts with
 target observations and does not issue refunds. No refund REST controller or
-refund data-store source changed in the tag diff. The product download planner
-maps product-file metadata only. It does not migrate historical entitlements,
-so it does not establish 11.4.2 anonymized-order download behavior. Although
-the 11.4.2 checkout diff changes payment eligibility and
+refund data-store source changed in the tag diff. The product download
+settings planner maps product-file metadata. A separate historical entitlement
+planner previews active grants only when ownership,
+order, quantity and private asset mappings are supplied. It preserves the
+reviewed download count and expiry, rejects guest or unverified ownership, and
+never writes grants or enables cutover. Neither planner authenticates a Woo
+export or establishes anonymized-order behavior on a representative host.
+Although the 11.4.2 checkout diff changes payment eligibility and
 overlapping-attempt safeguards, the source order fields consumed by the basic
 identity/line planner are unchanged. That planner excludes adjusted orders
-without independent evidence and never authorizes cutover. These bounded
-reviews support the covered fields. They do not review every planner's input
-and output contract, so the combined rehearsal remains 11.4.1-only.
+without independent evidence and never authorizes cutover. The bounded
+combined rehearsal accepts 11.4.2 fixtures for its enumerated fields. These
+reviews do not cover every WooCommerce behavior or every planner contract, so
+11.4.2 migration support remains bounded and the parity gate remains closed.
 
 The TanCommerce coordinator does not run WooCommerce or WordPress database
 updates. WooCommerce's database migration procedure remains outside the
@@ -95,9 +112,9 @@ rehearsal.
 - Make each output report the actual source version and verify mixed or
   unsupported versions fail closed before expanding the coordinator beyond
   its tested bounded inputs.
-- Run the complete M16 planner/reconciliation suite against those fixtures,
-  then separately rehearse host authorization, backup, restore, rollback and
-  released artifacts.
+- Keep the complete M16 planner/reconciliation suite as a local release check
+  after contract changes, then separately rehearse host authorization, backup,
+  restore, rollback and released artifacts.
 
 Until that evidence exists, M16 has bounded 11.4.2 local compatibility only.
 It cannot support a complete WooCommerce migration or parity claim.
