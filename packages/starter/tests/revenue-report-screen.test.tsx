@@ -145,6 +145,7 @@ it("offers created and paid order date types and labels a paid-date report", () 
   expect(within(dateType).getByRole("option", { name: "Date paid" })).toBeTruthy();
   expect(within(dateType).getByRole("option", { name: "Date completed" })).toBeTruthy();
   expect(screen.getByText(/Orders paid from 2026-12-21 through 2026-12-21/)).toBeTruthy();
+  expect(screen.getByText(/Refunds use their recorded event date/)).toBeTruthy();
 });
 
 it("shows and preserves report periods when the selected range has no orders", () => {

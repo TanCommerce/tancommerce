@@ -115,8 +115,8 @@ function RevenueReportScreen() {
       <h1>Revenue report</h1>
       <p>
         Saved product sales, coupons, tax, shipping and confirmed refunds, grouped by currency.
-        Refunds use the original order placement date. Orders with incomplete money evidence or
-        unsupported fees have unavailable totals.
+        Refunds use their recorded event date. Orders with incomplete money evidence or unsupported
+        fees have unavailable totals.
       </p>
       <form method="get" action="/admin/revenue-report" role="search">
         <label htmlFor="revenue-start">From date</label>
