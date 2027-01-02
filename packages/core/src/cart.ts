@@ -598,12 +598,13 @@ export function createCartOps(
           ...(options.marketplacePrivateNotes
             ? marketplacePrivateNoteOps(options.marketplacePrivateNotes)
             : []),
-          ...(options.providerCheckout
+          ...(options.providerCheckout || stripeCheckout
             ? providerCheckoutOps(
                 name,
                 resolveOwner,
                 options.providerCheckout,
                 options.resolveShopperKind,
+                stripeCheckout,
               )
             : []),
           ...(options.providerConnectionChecks
