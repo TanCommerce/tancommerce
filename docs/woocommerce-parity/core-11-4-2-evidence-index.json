@@ -4370,7 +4370,8 @@
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Revenue/Stats/Controller.php",
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/TimeInterval.php",
         "https://github.com/woocommerce/woocommerce/blob/11.4.2/packages/js/date/src/index.ts",
-        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/Admin/API/Reports/Coupons/DataStore.php"
       ],
       "sourceVersion": "11.4.2",
       "milestones": ["M13"],
@@ -4415,6 +4416,7 @@
         "docs/woocommerce-parity/m13-11-4-2-report-inventory-crosswalk-2027-01-02.md",
         "docs/woocommerce-parity/m13-revenue-report-2027-01-02.md",
         "docs/woocommerce-parity/m13-revenue-refund-date.md",
+        "docs/woocommerce-parity/m13-coupon-lookup-runtime-2027-01-02.md",
         "docs/woocommerce-parity/woo-11-4-2-revenue-refund-fixture-2027-01-02.md",
         "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
         "packages/core/tests/report-reconciliation.test.ts",
