@@ -23,10 +23,12 @@ The WooCommerce Revenue API totals for the synchronized order and refund were:
 | `gross_sales`                 |        $27.00 | Observed only. The missing coupon lookup prevented the expected pre-discount gross and discount adjustment. |
 | `coupons` and `coupons_count` |   $0.00 and 0 | Unavailable for comparison because the coupon lookup row was absent.                                        |
 
+A second fixture used a $30.00 taxable line with $4.50 tax and no coupon or shipping. WooCommerce recorded a full $34.50 refund, consisting of $30.00 net and $4.50 tax. The Revenue API returned $34.50 Returns, $0 Taxes, $0 net revenue, and $0 total sales for the fully refunded order. This verifies the aggregate special case documented by the Revenue guide. TanCommerce's corresponding two-day fixture reports $34.50 gross Returns and zero aggregate taxes, net sales, and total sales, with the refund-day interval carrying -$4.50 tax, -$30.00 net sales, and -$34.50 total sales.
+
 The complete API response also reported one order. Its interval date placement was not used to establish refund-date attribution because this local report query did not group the synchronized parent and refund rows on the expected separate dates. That behavior remains an open differential check.
 
 ## TanCommerce consequence
 
 The executable result confirms that the Returns measure includes refunded tax while net revenue subtracts the net item return and Taxes separately reflects the refunded-tax deduction. TanCommerce now keeps two internal values for those purposes. Its public `returns` amount includes the gross refund components. Net sales uses the net item and fee return, and total sales reconciles through net item returns, tax, and shipping components. For the $10.35 refund-only example, expected values in minor units are Returns 1,035, Taxes -135, Net sales -900, and Total sales -1,035.
 
-This is bounded local reference evidence. It does not establish coupon analytics, refund-date interval equivalence, multi-item rounding, marketplace refund allocation, external-host behavior, or released-package behavior. The WooCommerce 11.4.2 guide also calls out special presentation for fully refunded orders, which still needs an executable full-refund comparison.
+This is bounded local reference evidence. It does not establish coupon analytics, refund-date interval equivalence, multi-item rounding, marketplace refund allocation, external-host behavior, or released-package behavior.

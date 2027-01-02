@@ -36,9 +36,9 @@ The core validates immutable refund ledger evidence. Authorized host discovery p
 
 - Specified: the scenarios and boundaries above are recorded against WooCommerce 11.4.2.
 - Implemented: core aggregation, authorized discovery, and starter behavior are committed and pushed to `origin/codex/m13-revenue-report-20270102`. They are not merged or released.
-- Locally verified: 133 focused core, starter, operation, host, screen, and CSV tests passed. `vp check` passed across 1,260 files. Repository hygiene, docs links, declaration checks, publint, and sequential core and starter builds passed. A local WooCommerce 11.4.2 runtime confirmed the discounted line and partial-refund tax split. Its Revenue API verified Returns, net tax, net revenue, and total sales for the synchronized order/refund pair. Coupon lookup and refund-date interval attribution remain unverified.
+- Locally verified: 134 focused core, starter, operation, host, screen, and CSV tests passed. `vp check` passed across 1,260 files. Repository hygiene, docs links, declaration checks, publint, and sequential core and starter builds passed. Local WooCommerce 11.4.2 runtimes verified partial and full tax-refund aggregates. Coupon lookup and refund-date interval attribution remain unverified.
 - Provider/host verified: not established.
 - Merged: not established for this revenue-report increment.
 - Released: not established.
 
-This increment does not close REP-02, M13, M08, or WooCommerce core parity. The executable reference comparison is recorded in [WooCommerce 11.4.2 Revenue refund fixture](./woo-11-4-2-revenue-refund-fixture-2027-01-02.md). Marketplace seller refund allocation and recovery, unsupported or missing provider timestamps, and broader formula/status/date coverage remain gaps. No production-readiness or volume claim is made.
+This increment does not close REP-02, M13, M08, or WooCommerce core parity. The executable reference comparison is recorded in [WooCommerce 11.4.2 Revenue refund fixture](./woo-11-4-2-revenue-refund-fixture-2027-01-02.md). Marketplace seller refund allocation and recovery, unsupported or missing provider timestamps, refund-date interval attribution, and broader formula/status/date coverage remain gaps. No production-readiness or volume claim is made.
