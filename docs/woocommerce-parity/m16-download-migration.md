@@ -56,9 +56,14 @@ The planner rejects inactive or missing-file permissions, guest identity,
 unverified or refunded orders, orphaned mappings, duplicate permission IDs,
 conflicting per-file settings and malformed counts. Its output separates CMS
 grant fields from source permission and ownership evidence. Grants remain
-unpublished, and `canCutOver` stays false. The tool does not write CMS records,
-authenticate the source export, prove customer identity, import private assets,
-or grant production access. Before any future apply path, reviewers must verify
+unpublished, and `canCutOver` stays false. The combined migration rehearsal can
+compare this manifest with mapped source orders and customers, target order
+payment and amount observations, ownership evidence, private target grant
+records and order snapshots. Its `downloadEntitlements` check is opt-in and
+fails closed when evidence differs. Neither tool writes CMS records,
+authenticates the source export, proves ownership beyond supplied review
+references, imports private assets, or grants production access. Before any
+future apply path, reviewers must verify
 the source export provenance, owner evidence, order/variant identity, file
 presence, privacy policy and source timezone. WooCommerce notes that an
 anonymized order can invalidate its download links, so an anonymized or
@@ -69,7 +74,8 @@ The [product-settings tests](../../scripts/woocommerce-parity/migration-download
 cover physical and virtual downloads, variation mapping, redaction and rejected
 inputs. The [historical permission tests](../../scripts/woocommerce-parity/migration-download-entitlements.test.mjs)
 cover count arithmetic, unlimited grants, expiry, deterministic IDs, owner and
-refund failures, private asset mapping and rejection of access-bearing fields.
+refund failures, private asset mapping, target grant and snapshot reconciliation,
+and rejection of access-bearing fields.
 A representative deployed host, licensed source export and provider/host
 verification remain open.
 

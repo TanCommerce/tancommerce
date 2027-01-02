@@ -38,7 +38,7 @@ core parity claim.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Specified              | WooCommerce 11.4.2 core target, its reviewed source delta, and bounded migration contracts with 11.4.1 comparison history.                                  |
 | Implemented            | Version-gated planners and reconcilers, including a separate plan-only historical download entitlement planner.                                             |
-| Locally verified       | `node --test scripts/woocommerce-parity/*.test.mjs` passed 169 tests. `vp check --fix`, `vp run test:hygiene`, and `git diff --check` passed on 2027-01-02. |
+| Locally verified       | `node --test scripts/woocommerce-parity/*.test.mjs` passed 174 tests. `vp check --fix`, `vp run test:hygiene`, and `git diff --check` passed on 2027-01-02. |
 | Host/provider verified | No representative WooCommerce export or target-host entitlement import was verified. The local rehearsal does not authenticate payment or refund evidence.  |
 | Merged/released        | This evidence is on open PR #783. Hosted checks and review are still pending. No release claim is made.                                                     |
 
@@ -51,9 +51,10 @@ product-download settings, historical entitlement planning, and combined
 rehearsal tools have 11.4.2 fixtures. Tools that emit `referenceVersion`
 report the input snapshot's version. Plans still mark cutover unavailable
 where that field exists. The identity preview redacts private source values.
-The combined rehearsal does not yet compose the historical entitlement plan
-with its order checks, and it cannot authenticate a source export or target
-host.
+When supplied, the combined rehearsal checks the entitlement plan against
+source order and customer mappings, target order payment and financial
+observations, ownership evidence, target grant records and order snapshots.
+It cannot authenticate a source export or target host.
 
 ## Why the version gate remains closed
 

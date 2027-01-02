@@ -13,6 +13,7 @@ import { reconcileProductCsv } from "./reconcile-product-csv.mjs";
 import { reconcileRefunds } from "./reconcile-refunds.mjs";
 import { reconcileTaxRates } from "./reconcile-tax-rates.mjs";
 import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
+import { reconcileWooDownloadEntitlements } from "./reconcile-download-entitlements.mjs";
 
 const entities = ["products", "variations", "customers", "orders", "refunds", "taxRates"];
 const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
@@ -449,6 +450,22 @@ export function rehearseWooMigration(input) {
       source: expected.size,
       observed: observed.size,
     });
+  });
+  run("downloadEntitlements", () => {
+    if (input.downloadEntitlements === undefined) {
+      return { status: "not_requested" };
+    }
+    const report = reconcileWooDownloadEntitlements({
+      manifest: input.downloadEntitlements,
+      orderMappings: mappings.orders,
+      customerMappings: mappings.customers,
+      sourceOrders: source.orders,
+      targetOrders: targets.orders,
+      targetOrderBindings: targets.orderBindings,
+      targetGrants: targets.downloadGrants ?? [],
+      currencyDecimals: source.currencyDecimals,
+    });
+    return result(report.matches, report.counts);
   });
   run("refunds", () => {
     if (input.historicalRefunds !== undefined) {
