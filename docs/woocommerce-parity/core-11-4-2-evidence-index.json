@@ -2964,7 +2964,16 @@
         ],
         "remainingGaps": "Only documented single-store refund paths are covered. Verify marketplace and other providers. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-stripe-refund.test.ts",
+        "packages/core/tests/order-refund-components.test.ts",
+        "packages/core/tests/order-administration.test.ts",
+        "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
+        "packages/starter/tests/admin-orders-screen.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local Stripe and manual-offline ledger behavior is covered. Provider-confirmed settlement, broader provider coverage, representative-host authorization and release behavior remain separate gates.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3176,7 +3185,14 @@
         "evidenceFiles": ["m05-checkout-payment-selection.md"],
         "remainingGaps": "Verify all supported provider and host selection configurations. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/provider-checkout-start.test.ts",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/checkout-payment-selection.test.ts"
+      ],
+      "remainingGaps11_4_2": "Selection and server eligibility have local evidence. A client acknowledgment does not prove human interaction. Representative-host behavior remains open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3199,7 +3215,14 @@
         "evidenceFiles": ["m05-offline-payment-methods.md"],
         "remainingGaps": "Offline gateway validation is bounded. Verify all configured providers and host settings. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/provider-checkout-start.test.ts",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/provider-checkout.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local available/unavailable method handling is covered. External provider approval and successful transaction settlement are not established by these tests.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3222,7 +3245,14 @@
         "evidenceFiles": ["m05-offline-payment-methods.md", "m05-checkout-payment-selection.md"],
         "remainingGaps": "Only documented gateway settings and selection are covered. Verify other gateway administration. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/admin-store-setup-screen.test.tsx",
+        "packages/starter/tests/offline-payment-screen.test.ts"
+      ],
+      "remainingGaps11_4_2": "The local configuration surface is covered. Representative CMS-host behavior, deployed secret handling and released-artifact behavior remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3245,7 +3275,14 @@
         "evidenceFiles": ["m05-offline-payment-methods.md"],
         "remainingGaps": "Bank transfer records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/offline-payment-checkout.test.ts",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/offline-payment-screen.test.ts"
+      ],
+      "remainingGaps11_4_2": "Bank-transfer instructions and local unpaid/recorded states are covered. No actual bank transfer or external reconciliation was observed.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3268,7 +3305,14 @@
         "evidenceFiles": ["m05-offline-payment-methods.md"],
         "remainingGaps": "Cheque records a manual payment workflow. Verify host configuration and reconciliation. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/offline-payment-checkout.test.ts",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/offline-payment-screen.test.ts"
+      ],
+      "remainingGaps11_4_2": "Cheque instructions and local payment-state separation are covered. No external cheque receipt was observed.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3291,7 +3335,15 @@
         "evidenceFiles": ["m05-offline-payment-methods.md"],
         "remainingGaps": "Cash on delivery is bounded to the documented offline workflow. Verify host configuration. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/offline-payment-cod.test.ts",
+        "packages/core/tests/offline-payment-receipt.test.ts",
+        "packages/core/tests/offline-payment-settings.test.ts",
+        "packages/starter/tests/offline-payment-screen.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local cash-on-delivery eligibility and receipt-state cases are covered. Delivery-agent collection and representative delivery integration remain unverified.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3316,6 +3368,7 @@
         "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open."
       },
       "targetAssessment11_4_2": "not_assessed",
+      "remainingGaps11_4_2": "The evidence identifies the bundled PayPal capability as requiring source and ownership clarification. Existing migration notes do not establish equivalent TanCommerce gateway behavior or complete reference outcomes.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3340,6 +3393,7 @@
         "remainingGaps": "The local assessment covers the legacy loading policy and identifies historical orders. Unconfigured routes fail without fallback. A supported provider integration, historical provider verification, merchant setup and released-host acceptance remain open."
       },
       "targetAssessment11_4_2": "not_assessed",
+      "remainingGaps11_4_2": "Existing migration notes concern historical-order preservation. The 11.4.2 loading policy and an equivalent supported TanCommerce provider path remain unverified.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -3419,6 +3473,7 @@
         "remainingGaps": "Only the documented single-store Stripe customer binding is covered. Verify other providers and host identity. Independent host and released-artifact evidence remain open."
       },
       "targetAssessment11_4_2": "not_assessed",
+      "remainingGaps11_4_2": "The current local evidence does not prove customer-scoped eligible saved-method filtering across host identity and provider boundaries.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -4038,7 +4093,14 @@
         ],
         "remainingGaps": "Single-store refund recording is bounded. Verify remaining gateway and host cases. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-stripe-refund.test.ts",
+        "packages/core/tests/order-refund-components.test.ts",
+        "packages/core/tests/order-administration.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local amount bounds, replay handling and ledger behavior are covered for implemented paths. Broader provider and host coverage remains open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -4061,7 +4123,16 @@
         "evidenceFiles": ["m05-single-store-stripe-refunds.md"],
         "remainingGaps": "Only the documented Stripe Checkout refund path is covered. Verify other gateway behavior. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-stripe-refund.test.ts",
+        "packages/core/tests/marketplace-refund-status.test.ts",
+        "packages/paystack/tests/refunds.test.ts",
+        "packages/flutterwave/tests/refunds.test.ts",
+        "docs/woocommerce-parity/m09-paystack-flutterwave-checkout-initiation-2027-01-01.md"
+      ],
+      "remainingGaps11_4_2": "Local Stripe operation and provider-adapter tests do not prove a completed provider-account refund. The observed Paystack sandbox refund remained pending. Flutterwave card refunds in Test Mode are explicitly unsupported. No funds-returned claim is made.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -4087,7 +4158,14 @@
         ],
         "remainingGaps": "Manual recording and integer line quantities are bounded. Verify remaining restock configurations. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-administration.test.ts",
+        "packages/starter/tests/admin-orders-screen.test.ts",
+        "docs/woocommerce-parity/m05-manual-offline-refund-recording.md"
+      ],
+      "remainingGaps11_4_2": "Local manual records remain distinct from provider-confirmed refunds. External refund references and optional restock are covered locally. No external refund was performed or confirmed here.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -4110,7 +4188,16 @@
         "evidenceFiles": ["m05-refund-admin.md", "m05-single-store-stripe-refunds.md"],
         "remainingGaps": "Single-store authorization and refund bounds are covered in the documented cases. Verify host authorization. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-stripe-refund.test.ts",
+        "packages/core/tests/order-administration.test.ts",
+        "packages/core/tests/marketplace-refund-reservation.test.ts",
+        "packages/core/tests/marketplace-refund-status.test.ts",
+        "packages/starter/tests/admin-refund-activity-report-screen.test.tsx"
+      ],
+      "remainingGaps11_4_2": "Local authorization, stale amount, concurrency and idempotent restock behavior have bounded evidence. Representative-host staff grants and provider recovery remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -4136,7 +4223,14 @@
         ],
         "remainingGaps": "Integer item quantities and server-allocated partial shipping and fee refunds have local CMS checkout and manual recording evidence. Manual tax overrides, fractional quantities, marketplace allocation, independent host and provider verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/order-refund-components.test.ts",
+        "packages/core/tests/marketplace-refund-allocation.test.ts",
+        "docs/woocommerce-parity/m05-partial-line-quantity-refunds.md"
+      ],
+      "remainingGaps11_4_2": "Local component and tax allocation is covered for implemented refund paths. Marketplace provider settlement and broader host/provider behavior remain open.",
       "deltaReviewGroups": [],
       "deltaSourcePaths": []
     },
@@ -5122,8 +5216,13 @@
         "docs/woocommerce-parity/m14-woo-11-4-2-checkout-evidence-audit-2027-01-01.md",
         "docs/woocommerce-parity/m05-existing-order-payment.md"
       ],
-      "targetEvidenceFiles11_4_2": ["docs/woocommerce-parity/m05-existing-order-payment.md"],
-      "remainingGaps11_4_2": "Existing on-hold bank-transfer or cheque orders can use configured hosted provider routes or the first-party Stripe Checkout route. Marketplace orders, cash on delivery, other order shapes, a time-based order-expiry policy, deliberate new attempts after definitive provider failure, external host verification, provider sandbox verification of settlement, and released-consumer verification remain open."
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m05-11-4-2-payment-refund-row-evidence-2027-01-02.md",
+        "packages/core/tests/existing-order-payment.test.ts",
+        "packages/core/tests/provider-checkout-ops.test.ts",
+        "docs/woocommerce-parity/m05-existing-order-payment.md"
+      ],
+      "remainingGaps11_4_2": "Local owned-order payment, persisted amount, retry idempotency, cross-shopper denial and changed-amount rejection are covered. provider sandbox verification, representative-host redirect/webhook behavior and released-consumer behavior remain open."
     }
   ]
 }
