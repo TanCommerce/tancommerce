@@ -6187,7 +6187,10 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
     throw new Error("Revenue report operation is unavailable.");
   }
   await expect(
-    operation.run({ startDate: "2026-12-20", endDate: "2026-12-20" }, staffContext()),
+    operation.run(
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day" },
+      staffContext(),
+    ),
   ).resolves.toMatchObject({
     complete: true,
     totalsByCurrency: [
@@ -6214,10 +6217,21 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
   );
   await expect(
     operation.run(
-      { startDate: "2026-12-20", endDate: "2026-12-20" },
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day" },
       { ...staffContext(), actor: "agent" },
     ),
   ).rejects.toThrow();
+  await expect(
+    operation.run(
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "week" },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({
+    interval: "week",
+    totalsByInterval: [
+      { intervalStart: "2026-12-14", totalsByCurrency: [{ currency: "USD", orders: 1 }] },
+    ],
+  });
 });
 
 it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {

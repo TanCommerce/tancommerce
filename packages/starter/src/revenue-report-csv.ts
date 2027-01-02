@@ -2,6 +2,7 @@ type RevenueReport = {
   startDate: string;
   endDate: string;
   timeZone: string;
+  interval: "day" | "week" | "month" | "quarter" | "year";
   totalsByCurrency: ReadonlyArray<{
     currency: string;
     orders: number;
@@ -21,8 +22,8 @@ type RevenueReport = {
     shipping: number | null;
     totalSales: number | null;
   }>;
-  dailyTotalsByDate: ReadonlyArray<{
-    date: string;
+  totalsByInterval: ReadonlyArray<{
+    intervalStart: string;
     totalsByCurrency: ReadonlyArray<RevenueReport["totalsByCurrency"][number]>;
   }>;
 };
@@ -40,6 +41,7 @@ export function revenueReportCsv(report: RevenueReport) {
       "Start date",
       "End date",
       "Row type",
+      "Interval",
       "Interval date",
       "Time zone",
       "Currency",
@@ -66,6 +68,7 @@ export function revenueReportCsv(report: RevenueReport) {
       report.startDate,
       report.endDate,
       "summary",
+      report.interval,
       null,
       report.timeZone,
       total.currency,
@@ -87,13 +90,14 @@ export function revenueReportCsv(report: RevenueReport) {
       total.totalSales,
     ]);
   }
-  for (const day of report.dailyTotalsByDate) {
-    for (const total of day.totalsByCurrency) {
+  for (const period of report.totalsByInterval) {
+    for (const total of period.totalsByCurrency) {
       rows.push([
         report.startDate,
         report.endDate,
-        "daily",
-        day.date,
+        "interval",
+        report.interval,
+        period.intervalStart,
         report.timeZone,
         total.currency,
         total.orders,

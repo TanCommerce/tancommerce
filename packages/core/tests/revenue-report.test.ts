@@ -113,6 +113,95 @@ it("returns daily per-currency rows using store-local order placement dates", ()
   ]);
 });
 
+it("groups revenue intervals with the configured store week start and calendar boundaries", () => {
+  const orders = [
+    { ...baseOrder, placedAt: "2026-12-19T12:00:00.000Z" },
+    {
+      ...baseOrder,
+      orderId: "sunday",
+      placedAt: "2026-12-20T12:00:00.000Z",
+      refundLedger: { orderId: "sunday", entries: [] },
+    },
+    {
+      ...baseOrder,
+      orderId: "monday",
+      placedAt: "2026-12-21T12:00:00.000Z",
+      refundLedger: { orderId: "monday", entries: [] },
+    },
+  ];
+  const mondayWeek = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-21",
+    timeZone: "UTC",
+    interval: "week",
+    weekStartsOn: 1,
+    orders,
+  });
+  expect(mondayWeek.totalsByInterval).toMatchObject([
+    { intervalStart: "2026-12-14", totalsByCurrency: [{ orders: 2 }] },
+    { intervalStart: "2026-12-21", totalsByCurrency: [{ orders: 1 }] },
+  ]);
+
+  const sundayWeek = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-21",
+    timeZone: "UTC",
+    interval: "week",
+    weekStartsOn: 0,
+    orders,
+  });
+  expect(sundayWeek.totalsByInterval).toMatchObject([
+    { intervalStart: "2026-12-13", totalsByCurrency: [{ orders: 1 }] },
+    { intervalStart: "2026-12-20", totalsByCurrency: [{ orders: 2 }] },
+  ]);
+
+  const periodOrders = [
+    { ...baseOrder, placedAt: "2026-12-31T12:00:00.000Z" },
+    {
+      ...baseOrder,
+      orderId: "next-year",
+      placedAt: "2027-01-01T12:00:00.000Z",
+      refundLedger: { orderId: "next-year", entries: [] },
+    },
+  ];
+  expect(
+    buildRevenueReport({
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      timeZone: "UTC",
+      interval: "month",
+      orders: periodOrders,
+    }).totalsByInterval,
+  ).toMatchObject([
+    { intervalStart: "2026-12-01", totalsByCurrency: [{ orders: 1 }] },
+    { intervalStart: "2027-01-01", totalsByCurrency: [{ orders: 1 }] },
+  ]);
+  expect(
+    buildRevenueReport({
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      timeZone: "UTC",
+      interval: "quarter",
+      orders: periodOrders,
+    }).totalsByInterval,
+  ).toMatchObject([
+    { intervalStart: "2026-10-01", totalsByCurrency: [{ orders: 1 }] },
+    { intervalStart: "2027-01-01", totalsByCurrency: [{ orders: 1 }] },
+  ]);
+  expect(
+    buildRevenueReport({
+      startDate: "2026-12-31",
+      endDate: "2027-01-01",
+      timeZone: "UTC",
+      interval: "year",
+      orders: periodOrders,
+    }).totalsByInterval,
+  ).toMatchObject([
+    { intervalStart: "2026-01-01", totalsByCurrency: [{ orders: 1 }] },
+    { intervalStart: "2027-01-01", totalsByCurrency: [{ orders: 1 }] },
+  ]);
+});
+
 it("subtracts recorded item, shipping, and tax refunds from their original order totals", () => {
   const refunded = {
     ...baseOrder,

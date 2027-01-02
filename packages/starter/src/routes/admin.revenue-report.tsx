@@ -9,11 +9,13 @@ import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { revenueReportCsv } from "../revenue-report-csv.ts";
+import { getSalesReportChartIntervals } from "../category-sales-report-chart.ts";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
   startDate: z.iso.date().optional(),
   endDate: z.iso.date().optional(),
+  interval: z.enum(["day", "week", "month", "quarter", "year"]).default("day"),
 });
 const amount = z.int().safe().nullable();
 const currencyTotalSchema = z.object({
@@ -42,10 +44,11 @@ const reportSchema = z.object({
   dateBasis: z.literal("order_placement"),
   refundDateBasis: z.literal("original_order_placement"),
   complete: z.boolean(),
+  interval: z.enum(["day", "week", "month", "quarter", "year"]),
   totalsByCurrency: z.array(currencyTotalSchema),
-  dailyTotalsByDate: z.array(
+  totalsByInterval: z.array(
     z.object({
-      date: z.iso.date(),
+      intervalStart: z.iso.date(),
       complete: z.boolean(),
       totalsByCurrency: z.array(currencyTotalSchema),
     }),
@@ -100,6 +103,12 @@ function RevenueReportScreen() {
     !session.scope?.apiKeyId &&
     !session.scope?.collections &&
     hasPermission(session, "content.read");
+  const intervalOptions =
+    search.startDate && search.endDate && search.startDate <= search.endDate
+      ? getSalesReportChartIntervals(search.startDate, search.endDate).filter(
+          (interval) => interval !== "hour",
+        )
+      : (["day", "week", "month", "quarter", "year"] as const);
   const content = (
     <main className="cms-commerce-admin">
       <h1>Revenue report</h1>
@@ -119,6 +128,15 @@ function RevenueReportScreen() {
         />
         <label htmlFor="revenue-end">Through date</label>
         <input id="revenue-end" type="date" name="endDate" required defaultValue={search.endDate} />
+        <label htmlFor="revenue-interval">Group by</label>
+        <select id="revenue-interval" name="interval" defaultValue={search.interval}>
+          {intervalOptions.map((interval) => (
+            <option key={interval} value={interval}>
+              {interval[0]?.toUpperCase()}
+              {interval.slice(1)}
+            </option>
+          ))}
+        </select>
         <button type="submit">Run revenue report</button>
       </form>
       {reportUnavailable ? (
@@ -200,15 +218,15 @@ function RevenueReportScreen() {
               },
             ]}
           />
-          {report.dailyTotalsByDate.length > 0 && (
+          {report.totalsByInterval.length > 0 && (
             <AdminDataTable
-              caption="Daily saved revenue by currency"
-              rows={report.dailyTotalsByDate.flatMap((day) =>
-                day.totalsByCurrency.map((total) => ({ date: day.date, ...total })),
+              caption={`Revenue by ${report.interval}`}
+              rows={report.totalsByInterval.flatMap((period) =>
+                period.totalsByCurrency.map((total) => ({ date: period.intervalStart, ...total })),
               )}
               getRowId={(row) => `${row.date}:${row.currency}`}
               columns={[
-                { id: "date", label: "Store date", render: (row) => row.date },
+                { id: "date", label: "Period start", render: (row) => row.date },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "orders", label: "Orders", render: (row) => row.orders },
                 {

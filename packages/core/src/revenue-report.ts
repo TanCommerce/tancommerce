@@ -2,6 +2,7 @@ import { CmsError } from "@tanstack/cms-core";
 import { z } from "zod";
 import { normalizeCouponCode } from "./coupon-code.ts";
 import { orderRefundLedgerSchema } from "./order-refund-ops.ts";
+import { defaultStoreWeekStartsOn, storeWeekStartsOnSchema } from "./store-calendar-schema.ts";
 
 const amountSchema = z.int().nonnegative().safe();
 const couponSchema = z.object({
@@ -27,6 +28,8 @@ const pricingSnapshotSchema = z.object({
   coupons: z.array(couponSchema).max(100).optional(),
 });
 const emptyLedgerSchema = z.strictObject({});
+const intervalSchema = z.enum(["day", "week", "month", "quarter", "year"]);
+type RevenueReportInterval = z.infer<typeof intervalSchema>;
 
 export type RevenueReportOrder = {
   orderId: string;
@@ -85,6 +88,12 @@ type RevenueReportResult = {
   refundDateBasis: "original_order_placement";
   complete: boolean;
   totalsByCurrency: Array<RevenueCurrencyTotals>;
+  interval: RevenueReportInterval;
+  totalsByInterval: Array<{
+    intervalStart: string;
+    complete: boolean;
+    totalsByCurrency: Array<RevenueCurrencyTotals>;
+  }>;
   dailyTotalsByDate: Array<{
     date: string;
     complete: boolean;
@@ -125,6 +134,33 @@ function safeAmount(value: bigint) {
   return Number(value);
 }
 
+function intervalStart(date: string, interval: RevenueReportInterval, weekStartsOn: number) {
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new CmsError("Revenue report order date is unavailable.", "CONFLICT");
+  }
+  switch (interval) {
+    case "day":
+      return date;
+    case "week": {
+      if (!storeWeekStartsOnSchema.safeParse(weekStartsOn).success) {
+        throw new CmsError("Revenue report store calendar is unavailable.", "CONFLICT");
+      }
+      const daysSinceStart = (parsed.getUTCDay() - weekStartsOn + 7) % 7;
+      parsed.setUTCDate(parsed.getUTCDate() - daysSinceStart);
+      return parsed.toISOString().slice(0, 10);
+    }
+    case "month":
+      return `${date.slice(0, 7)}-01`;
+    case "quarter": {
+      const quarterStartMonth = Math.floor((parsed.getUTCMonth() + 1 - 1) / 3) * 3 + 1;
+      return `${parsed.getUTCFullYear()}-${String(quarterStartMonth).padStart(2, "0")}-01`;
+    }
+    case "year":
+      return `${parsed.getUTCFullYear()}-01-01`;
+  }
+}
+
 function reportable(order: RevenueReportOrder) {
   return (
     ["processing", "paid", "fulfilled", "partially_refunded", "refunded"].includes(order.status) &&
@@ -142,6 +178,8 @@ function buildRevenueReportInternal(
     startDate: string;
     endDate: string;
     timeZone: string;
+    interval: RevenueReportInterval;
+    weekStartsOn: number;
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -353,6 +391,7 @@ function buildRevenueReportInternal(
     });
 
   const dailyOrders = new Map<string, Array<RevenueReportOrder>>();
+  const intervalOrders = new Map<string, Array<RevenueReportOrder>>();
   if (includeDailyTotals) {
     for (const order of input.orders) {
       if (!reportable(order)) {
@@ -365,18 +404,31 @@ function buildRevenueReportInternal(
       const dayOrders = dailyOrders.get(date) ?? [];
       dayOrders.push(order);
       dailyOrders.set(date, dayOrders);
+      const period = intervalStart(date, input.interval, input.weekStartsOn);
+      const periodOrders = intervalOrders.get(period) ?? [];
+      periodOrders.push(order);
+      intervalOrders.set(period, periodOrders);
     }
   }
   const dailyTotalsByDate = includeDailyTotals
     ? [...dailyOrders.entries()]
         .sort(([left], [right]) => left.localeCompare(right))
         .map(([date, dayOrders]) => {
-          const report = buildRevenueReportInternal(
-            { orders: dayOrders, startDate: date, endDate: date, timeZone: input.timeZone },
-            false,
-          );
+          const report = buildRevenueReportInternal({ ...input, orders: dayOrders }, false);
           return {
             date,
+            complete: report.complete,
+            totalsByCurrency: report.totalsByCurrency,
+          };
+        })
+    : [];
+  const totalsByInterval = includeDailyTotals
+    ? [...intervalOrders.entries()]
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([period, periodOrders]) => {
+          const report = buildRevenueReportInternal({ ...input, orders: periodOrders }, false);
+          return {
+            intervalStart: period,
             complete: report.complete,
             totalsByCurrency: report.totalsByCurrency,
           };
@@ -391,6 +443,8 @@ function buildRevenueReportInternal(
     refundDateBasis: "original_order_placement" as const,
     complete: totalsByCurrency.every(({ complete }) => complete),
     totalsByCurrency,
+    interval: input.interval,
+    totalsByInterval,
     dailyTotalsByDate,
   };
 }
@@ -401,6 +455,15 @@ export function buildRevenueReport(input: {
   startDate: string;
   endDate: string;
   timeZone: string;
+  interval?: RevenueReportInterval;
+  weekStartsOn?: number;
 }) {
-  return buildRevenueReportInternal(input, true);
+  return buildRevenueReportInternal(
+    {
+      ...input,
+      interval: input.interval ?? "week",
+      weekStartsOn: input.weekStartsOn ?? defaultStoreWeekStartsOn,
+    },
+    true,
+  );
 }

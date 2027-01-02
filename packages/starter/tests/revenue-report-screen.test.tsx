@@ -58,9 +58,10 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
       dateBasis: "order_placement",
       refundDateBasis: "original_order_placement",
       complete: false,
-      dailyTotalsByDate: [
+      interval: "day",
+      totalsByInterval: [
         {
-          date: "2026-12-20",
+          intervalStart: "2026-12-20",
           complete: false,
           totalsByCurrency: [
             {
@@ -109,9 +110,10 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
     },
   });
   expect(screen.getByRole("heading", { name: "Revenue report" })).toBeTruthy();
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Group by" }).value).toBe("day");
   expect(screen.getByRole("alert").textContent).toContain("report is incomplete");
   expect(screen.getByRole("table", { name: "Saved revenue by currency" })).toBeTruthy();
-  expect(screen.getByRole("table", { name: "Daily saved revenue by currency" })).toBeTruthy();
+  expect(screen.getByRole("table", { name: "Revenue by day" })).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
   expect(screen.getByRole("link", { name: "Download report CSV" })).toBeTruthy();
 });

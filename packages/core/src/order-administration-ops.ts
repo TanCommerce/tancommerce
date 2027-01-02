@@ -170,6 +170,16 @@ const orderReportInputSchema = z
     message: "The report start date must be on or before its end date.",
     path: ["endDate"],
   });
+const revenueReportInputSchema = z
+  .strictObject({
+    startDate: z.iso.date(),
+    endDate: z.iso.date(),
+    interval: z.enum(["day", "week", "month", "quarter", "year"]).default("week"),
+  })
+  .refine(({ startDate, endDate }) => startDate <= endDate, {
+    message: "The report start date must be on or before its end date.",
+    path: ["endDate"],
+  });
 const customerAnalyticsReportInputSchema = z
   .strictObject({
     startDate: z.iso.date(),
@@ -4563,11 +4573,12 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       access: "public",
       description:
         "Summarize saved sales, coupon, tax, shipping, and refund snapshots by currency.",
-      input: orderReportInputSchema,
+      input: revenueReportInputSchema,
       async run(input, context) {
         const staff = requireStaffOrderAccess(context);
-        const { startDate, endDate } = orderReportInputSchema.parse(input);
+        const { startDate, endDate, interval } = revenueReportInputSchema.parse(input);
         const timeZone = await loadStoreTimeZone();
+        const weekStartsOn = interval === "week" ? await loadStoreWeekStartsOn() : 1;
         const range = storeCalendarDateRange({ startDate, endDate, timeZone });
         if (!range) {
           throw new CmsError("The revenue report date range is invalid.", "BAD_REQUEST");
@@ -4653,7 +4664,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           seenCursors.add(page.nextCursor);
           cursor = page.nextCursor;
         }
-        return buildRevenueReport({ orders, startDate, endDate, timeZone });
+        return buildRevenueReport({ orders, startDate, endDate, timeZone, interval, weekStartsOn });
       },
     }),
     defineOp({
