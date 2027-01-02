@@ -44,7 +44,7 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
   });
   expect(report).toMatchObject({
     dateBasis: "payment_recorded",
-    refundDateBasis: "original_order_placement",
+    refundDateBasis: "refund_event_date",
     complete: true,
     totalsByCurrency: [
       {
@@ -317,7 +317,7 @@ it("returns every selected interval and zero totals for periods without orders",
   ]);
 });
 
-it("subtracts recorded item, shipping, and tax refunds from their original order totals", () => {
+it("subtracts recorded item, shipping, and tax refunds on the refund event date", () => {
   const refunded = {
     ...baseOrder,
     status: "partially_refunded",
@@ -335,6 +335,7 @@ it("subtracts recorded item, shipping, and tax refunds from their original order
           status: "recorded",
           externalReference: "refund-1",
           createdAt: 1_797_769_200_000,
+          refundedAt: Date.parse("2026-12-20T15:00:00.000Z"),
           components: {
             items: [
               {
@@ -364,6 +365,79 @@ it("subtracts recorded item, shipping, and tax refunds from their original order
       shipping: 1800,
       netSales: 8000,
       totalSales: 10_580,
+    },
+  ]);
+});
+
+it("includes a prior order's refund in its own date interval without recounting the sale", () => {
+  const priorRefund = {
+    ...baseOrder,
+    orderId: "prior-refund-order",
+    placedAt: "2026-12-19T10:00:00.000Z",
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 1320,
+    refundLedger: {
+      orderId: "prior-refund-order",
+      entries: [
+        {
+          requestId: "f01cbf0a-418b-42e2-99f2-e20432cfd403",
+          digest: "a".repeat(64),
+          actor: "staff",
+          amount: 1320,
+          currency: "USD",
+          status: "recorded",
+          externalReference: "refund-1",
+          createdAt: 1_797_769_200_000,
+          refundedAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          components: {
+            items: [
+              {
+                variantId: "blue",
+                quantity: 1,
+                amount: 1000,
+                taxAmount: 90,
+                taxes: [{ rateId: "standard", amount: 90 }],
+              },
+            ],
+            shipping: {
+              amount: 200,
+              taxAmount: 30,
+              taxes: [{ rateId: "standard", amount: 30 }],
+            },
+            fees: [],
+          },
+        },
+      ],
+    },
+  };
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    interval: "day",
+    orders: [priorRefund],
+  });
+  expect(report.totalsByInterval).toMatchObject([
+    {
+      intervalStart: "2026-12-19",
+      totalsByCurrency: [{ currency: "USD", orders: 1, grossSales: 10_000, returns: 0 }],
+    },
+    {
+      intervalStart: "2026-12-20",
+      totalsByCurrency: [
+        {
+          currency: "USD",
+          orders: 0,
+          grossSales: 0,
+          returns: 1000,
+          coupons: 0,
+          netSales: -1000,
+          taxes: -120,
+          shipping: -200,
+          totalSales: -1320,
+        },
+      ],
     },
   ]);
 });
