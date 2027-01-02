@@ -1,0 +1,180 @@
+import { hasPermission } from "@tanstack/cms-core";
+import { AdminShell } from "@tanstack/cms-ui-react/primitives";
+import { createFileRoute } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
+import { formatMoney } from "tancommerce/money";
+import { z } from "zod";
+import { AdminDataTable } from "../admin-data-table.tsx";
+import { cmsCheckoutRequest } from "../checkout-host.ts";
+import { privateHeaders } from "../checkout-client.ts";
+import "../admin-commerce.css";
+
+const searchSchema = z.object({
+  startDate: z.iso.date().optional(),
+  endDate: z.iso.date().optional(),
+});
+const amount = z.int().safe().nullable();
+const reportSchema = z.object({
+  startDate: z.iso.date(),
+  endDate: z.iso.date(),
+  timeZone: z.string().min(1),
+  dateBasis: z.literal("order_placement"),
+  refundDateBasis: z.literal("original_order_placement"),
+  complete: z.boolean(),
+  totalsByCurrency: z.array(
+    z.object({
+      currency: z.string().regex(/^[A-Z]{3}$/),
+      orders: z.int().nonnegative(),
+      ordersMissingSnapshot: z.int().nonnegative(),
+      ordersMissingRefundAllocation: z.int().nonnegative(),
+      ordersWithUnsupportedFees: z.int().nonnegative(),
+      complete: z.boolean(),
+      grossSales: amount,
+      returns: amount,
+      coupons: amount,
+      netSales: amount,
+      taxes: amount,
+      shipping: amount,
+      totalSales: amount,
+    }),
+  ),
+});
+
+async function loadReport(request: Request, input: z.infer<typeof searchSchema>) {
+  if (!input.startDate && !input.endDate) {
+    return { report: null, reportUnavailable: false };
+  }
+  if (!input.startDate || !input.endDate || input.startDate > input.endDate) {
+    return { report: null, reportUnavailable: true };
+  }
+  try {
+    const response = await cmsCheckoutRequest(request, "tancommerceGetRevenueReport", input);
+    if (!response.ok) {
+      return { report: null, reportUnavailable: true };
+    }
+    const parsed = z.object({ result: reportSchema }).safeParse(await response.json());
+    return parsed.success
+      ? { report: parsed.data.result, reportUnavailable: false }
+      : { report: null, reportUnavailable: true };
+  } catch {
+    return { report: null, reportUnavailable: true };
+  }
+}
+
+const load = createServerFn({ method: "GET" })
+  .validator(searchSchema)
+  .handler(async ({ data }) => loadReport(getRequest(), data));
+
+export const Route = createFileRoute("/admin/revenue-report")({
+  validateSearch: searchSchema,
+  loaderDeps: ({ search }) => search,
+  loader: ({ deps }) => load({ data: deps }),
+  headers: () => privateHeaders,
+  head: () => ({ meta: [{ title: "Revenue report · Admin" }] }),
+  component: RevenueReportScreen,
+});
+
+function displayAmount(value: number | null, currency: string) {
+  return value === null ? "Unavailable" : formatMoney({ amount: value, currency });
+}
+
+function RevenueReportScreen() {
+  const { report, reportUnavailable } = Route.useLoaderData();
+  const search = Route.useSearch();
+  const { session } = Route.useRouteContext();
+  const canRead =
+    (session.isAdmin || session.role === "editor") &&
+    !session.agent &&
+    !session.scope?.apiKeyId &&
+    !session.scope?.collections &&
+    hasPermission(session, "content.read");
+  const content = (
+    <main className="cms-commerce-admin">
+      <h1>Revenue report</h1>
+      <p>
+        Saved product sales, coupons, tax, shipping and confirmed refunds, grouped by currency.
+        Refunds use the original order placement date. Orders with incomplete money evidence or
+        unsupported fees have unavailable totals.
+      </p>
+      <form method="get" action="/admin/revenue-report" role="search">
+        <label htmlFor="revenue-start">From date</label>
+        <input
+          id="revenue-start"
+          type="date"
+          name="startDate"
+          required
+          defaultValue={search.startDate}
+        />
+        <label htmlFor="revenue-end">Through date</label>
+        <input id="revenue-end" type="date" name="endDate" required defaultValue={search.endDate} />
+        <button type="submit">Run revenue report</button>
+      </form>
+      {reportUnavailable ? (
+        <p role="alert">
+          Revenue report is unavailable for these dates. Check staff access and reload.
+        </p>
+      ) : report ? (
+        <>
+          <p>
+            Orders placed from {report.startDate} through {report.endDate} ({report.timeZone}).
+          </p>
+          {!report.complete && (
+            <p role="alert">
+              The report is incomplete. It does not estimate missing sales, refund allocations, or
+              fee amounts. Unavailable totals remain blank.
+            </p>
+          )}
+          <AdminDataTable
+            caption="Saved revenue by currency"
+            rows={report.totalsByCurrency}
+            getRowId={(row) => row.currency}
+            columns={[
+              { id: "currency", label: "Currency", render: (row) => row.currency },
+              { id: "orders", label: "Orders", render: (row) => row.orders },
+              {
+                id: "gross",
+                label: "Gross sales",
+                render: (row) => displayAmount(row.grossSales, row.currency),
+              },
+              {
+                id: "returns",
+                label: "Returns",
+                render: (row) => displayAmount(row.returns, row.currency),
+              },
+              {
+                id: "coupons",
+                label: "Coupons",
+                render: (row) => displayAmount(row.coupons, row.currency),
+              },
+              {
+                id: "net",
+                label: "Net sales",
+                render: (row) => displayAmount(row.netSales, row.currency),
+              },
+              {
+                id: "taxes",
+                label: "Taxes",
+                render: (row) => displayAmount(row.taxes, row.currency),
+              },
+              {
+                id: "shipping",
+                label: "Shipping",
+                render: (row) => displayAmount(row.shipping, row.currency),
+              },
+              {
+                id: "total",
+                label: "Total sales",
+                render: (row) => displayAmount(row.totalSales, row.currency),
+              },
+            ]}
+          />
+          {!report.totalsByCurrency.length && <p role="status">No eligible orders were found.</p>}
+        </>
+      ) : (
+        <p role="status">Choose a date range to run the report.</p>
+      )}
+    </main>
+  );
+  return canRead ? <AdminShell>{content}</AdminShell> : content;
+}
