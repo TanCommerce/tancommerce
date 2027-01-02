@@ -83,6 +83,12 @@ type RevenueCurrencyTotals = {
   totalSales: number | null;
 };
 
+type RevenueReportSegment = {
+  segmentId: string;
+  segmentLabel: string;
+  totalsByCurrency: Array<RevenueCurrencyTotals>;
+};
+
 type RevenueReportResult = {
   startDate: string;
   endDate: string;
@@ -96,6 +102,7 @@ type RevenueReportResult = {
     intervalStart: string;
     complete: boolean;
     totalsByCurrency: Array<RevenueCurrencyTotals>;
+    segments?: Array<RevenueReportSegment>;
   }>;
   dailyTotalsByDate: Array<{
     date: string;
@@ -107,6 +114,7 @@ type RevenueReportResult = {
     utcOffset: string;
     totalsByCurrency: Array<RevenueCurrencyTotals>;
   }>;
+  segments?: Array<RevenueReportSegment>;
 };
 
 function localDate(placedAt: string, timeZone: string) {
@@ -327,6 +335,7 @@ function buildRevenueReportInternal(
     weekStartsOn: number;
     dateType: "created" | "paid" | "completed";
     eventHourKey?: string;
+    couponSegmentCode?: string;
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -430,9 +439,16 @@ function buildRevenueReportInternal(
       throw new CmsError("Revenue report currency does not match the saved order.", "CONFLICT");
     }
     const adjustments = snapshot.success ? snapshot.data.adjustments : undefined;
-    const couponRows = snapshot.success
+    const savedCouponRows = snapshot.success
       ? (snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []))
       : [];
+    const couponRows = input.couponSegmentCode
+      ? savedCouponRows.filter(
+          (coupon) =>
+            coupon.code !== undefined &&
+            normalizeCouponCode(coupon.code) === input.couponSegmentCode,
+        )
+      : savedCouponRows;
     let couponAmount = 0n;
     let configuredTax = 0;
     let salesSnapshotComplete = snapshot.success;
@@ -445,8 +461,15 @@ function buildRevenueReportInternal(
           total.couponCodes.add(normalizeCouponCode(coupon.code!));
         }
       }
+      const allCouponAmount = savedCouponRows.reduce(
+        (sum, coupon) => sum + BigInt(coupon.discount),
+        0n,
+      );
       const configuredDiscount = BigInt(adjustments?.discount ?? 0);
-      if (couponAmount !== configuredDiscount && (couponAmount > 0n || configuredDiscount > 0n)) {
+      if (
+        allCouponAmount !== configuredDiscount &&
+        (allCouponAmount > 0n || configuredDiscount > 0n)
+      ) {
         total.ordersMissingSnapshot += 1;
         salesSnapshotComplete = false;
       }
@@ -739,14 +762,146 @@ export function buildRevenueReport(input: {
   interval?: RevenueReportInterval;
   weekStartsOn?: number;
   dateType?: "created" | "paid" | "completed";
+  segmentBy?: "coupon";
 }) {
-  return buildRevenueReportInternal(
-    {
-      ...input,
-      interval: input.interval ?? "week",
-      weekStartsOn: input.weekStartsOn ?? defaultStoreWeekStartsOn,
-      dateType: input.dateType ?? "paid",
-    },
-    true,
-  );
+  const reportInput = {
+    ...input,
+    interval: input.interval ?? "week",
+    weekStartsOn: input.weekStartsOn ?? defaultStoreWeekStartsOn,
+    dateType: input.dateType ?? "paid",
+  };
+  const report = buildRevenueReportInternal(reportInput, true);
+  if (!input.segmentBy) {
+    return report;
+  }
+  const couponIdentityMissingInRange = input.orders.some((order) => {
+    const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+    if (!snapshot.success) {
+      return false;
+    }
+    const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+    if (!coupons.some((coupon) => !coupon.code)) {
+      return false;
+    }
+    const reportAt =
+      reportInput.dateType === "paid"
+        ? (order.paidAt ?? order.placedAt)
+        : reportInput.dateType === "completed"
+          ? order.completedAt
+          : order.placedAt;
+    const saleReportable =
+      reportable(order) &&
+      !(reportInput.dateType === "paid" && order.paymentStatus === "no_payment_required");
+    if (
+      saleReportable &&
+      reportAt &&
+      localDate(reportAt, reportInput.timeZone) >= reportInput.startDate &&
+      localDate(reportAt, reportInput.timeZone) <= reportInput.endDate
+    ) {
+      return true;
+    }
+    const ledger = orderRefundLedgerSchema.safeParse(order.refundLedger);
+    return (
+      ledger.success &&
+      ledger.data.orderId === order.orderId &&
+      ledger.data.entries.some((entry) => {
+        if (entry.status !== "recorded") {
+          return false;
+        }
+        const timestamp = refundEventTimestamp(entry);
+        if (timestamp === null) {
+          return false;
+        }
+        const date = refundEventDate(timestamp, reportInput.timeZone);
+        return date >= reportInput.startDate && date <= reportInput.endDate;
+      })
+    );
+  });
+  if (
+    couponIdentityMissingInRange ||
+    report.totalsByCurrency.some((total) => total.ordersMissingCouponIdentity > 0)
+  ) {
+    throw new CmsError(
+      "Revenue coupon segments require an identity for every applied coupon.",
+      "CONFLICT",
+    );
+  }
+  if (
+    report.totalsByCurrency.some(
+      (total) => total.ordersMissingSnapshot > 0 || total.ordersMissingRefundAllocation > 0,
+    )
+  ) {
+    throw new CmsError(
+      "Revenue coupon segments require complete order snapshots and refund allocations.",
+      "CONFLICT",
+    );
+  }
+
+  const labels = new Map<string, string>();
+  for (const order of input.orders) {
+    const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+    if (!snapshot.success) {
+      continue;
+    }
+    const couponRows =
+      snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+    for (const coupon of couponRows) {
+      if (coupon.code) {
+        const code = normalizeCouponCode(coupon.code);
+        if (!labels.has(code)) {
+          labels.set(code, coupon.code);
+        }
+      }
+    }
+  }
+
+  const segmentCodes = [...labels.keys()].sort((left, right) => left.localeCompare(right));
+  const segmentReport = (
+    segmentCode: string,
+    startDate: string,
+    endDate: string,
+  ): RevenueReportSegment | null => {
+    const orders = input.orders.filter((order) => {
+      const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+      if (!snapshot.success) {
+        return false;
+      }
+      const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+      return coupons.some(
+        (coupon) => coupon.code && normalizeCouponCode(coupon.code) === segmentCode,
+      );
+    });
+    const segmented = buildRevenueReportInternal(
+      { ...reportInput, orders, startDate, endDate, couponSegmentCode: segmentCode },
+      false,
+    );
+    if (!segmented.totalsByCurrency.some((total) => total.orders > 0 || (total.returns ?? 0) > 0)) {
+      return null;
+    }
+    return {
+      segmentId: segmentCode,
+      segmentLabel: labels.get(segmentCode) ?? segmentCode,
+      totalsByCurrency: segmented.totalsByCurrency,
+    };
+  };
+
+  const segments = segmentCodes.flatMap((segmentCode) => {
+    const segment = segmentReport(segmentCode, input.startDate, input.endDate);
+    return segment ? [segment] : [];
+  });
+  const totalsByInterval = report.totalsByInterval.map((period) => {
+    const next = nextIntervalStart(period.intervalStart, reportInput.interval);
+    const startDate =
+      period.intervalStart < input.startDate ? input.startDate : period.intervalStart;
+    const nextDate = new Date(`${next}T00:00:00.000Z`);
+    nextDate.setUTCDate(nextDate.getUTCDate() - 1);
+    const endDate = nextDate.toISOString().slice(0, 10);
+    const clippedEndDate = endDate > input.endDate ? input.endDate : endDate;
+    const periodSegments = segmentCodes.flatMap((segmentCode) => {
+      const segment = segmentReport(segmentCode, startDate, clippedEndDate);
+      return segment ? [segment] : [];
+    });
+    return { ...period, segments: periodSegments };
+  });
+  return { ...report, segments, totalsByInterval };
 }

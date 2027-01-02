@@ -111,6 +111,139 @@ it("includes fee amounts in revenue while keeping fee tax in the tax total", () 
   ]);
 });
 
+it("returns coupon-segment totals and selected-period rows", () => {
+  const report = buildRevenueReport({
+    ...range,
+    segmentBy: "coupon",
+    orders: [
+      baseOrder,
+      {
+        ...baseOrder,
+        orderId: "order-2",
+        items: [{ quantity: 3 }],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 8000,
+          adjustments: { discount: 1000, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          coupons: [
+            { code: "save10", discount: 500 },
+            { code: "SAVE5", discount: 500 },
+          ],
+        },
+        refundLedger: { orderId: "order-2", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    { currency: "USD", orders: 2, itemsSold: 5, couponCount: 2, coupons: 2000 },
+  ]);
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "SAVE10",
+      segmentLabel: "SAVE10",
+      totalsByCurrency: [
+        {
+          currency: "USD",
+          orders: 2,
+          itemsSold: 5,
+          couponCount: 1,
+          grossSales: 18_000,
+          coupons: 1500,
+          netSales: 16_500,
+        },
+      ],
+    },
+    {
+      segmentId: "SAVE5",
+      segmentLabel: "SAVE5",
+      totalsByCurrency: [
+        {
+          currency: "USD",
+          orders: 1,
+          itemsSold: 3,
+          couponCount: 1,
+          grossSales: 8000,
+          coupons: 500,
+          netSales: 7500,
+        },
+      ],
+    },
+  ]);
+  expect(report.totalsByInterval[0]?.segments).toHaveLength(2);
+  expect(report.totalsByInterval[0]?.segments?.[0]?.totalsByCurrency).toMatchObject([
+    { currency: "USD", orders: 2, coupons: 1500 },
+  ]);
+});
+
+it("fails coupon segmentation closed when an applied coupon has no saved identity", () => {
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      segmentBy: "coupon",
+      orders: [
+        {
+          ...baseOrder,
+          pricingSnapshot: {
+            ...baseOrder.pricingSnapshot,
+            coupon: { discount: 1000 },
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue coupon segments require an identity for every applied coupon.");
+});
+
+it("fails coupon segmentation closed for an unattributed refund on an older coupon order", () => {
+  const refundAt = Date.parse("2026-12-20T12:00:00.000Z");
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      segmentBy: "coupon",
+      orders: [
+        {
+          ...baseOrder,
+          placedAt: "2026-12-01T12:00:00.000Z",
+          refundedAmount: 100,
+          pricingSnapshot: {
+            ...baseOrder.pricingSnapshot,
+            coupon: { discount: 1000 },
+          },
+          refundLedger: {
+            orderId: baseOrder.orderId,
+            entries: [
+              {
+                requestId: "d7800243-866d-4fca-a9a0-aa6af70bb6b2",
+                digest: "a".repeat(64),
+                actor: "staff",
+                amount: 100,
+                currency: "USD",
+                method: "manual",
+                components: {
+                  items: [
+                    {
+                      variantId: "variant-1",
+                      quantity: 1,
+                      amount: 100,
+                      taxAmount: 0,
+                      taxes: [],
+                    },
+                  ],
+                  fees: [],
+                },
+                externalReference: "refund-100",
+                status: "recorded",
+                createdAt: refundAt,
+                refundedAt: refundAt,
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue coupon segments require an identity for every applied coupon.");
+});
+
 it("returns daily per-currency rows using store-local order placement dates", () => {
   const report = buildRevenueReport({
     startDate: "2026-12-19",

@@ -176,6 +176,7 @@ const revenueReportInputSchema = z
     endDate: z.iso.date(),
     interval: z.enum(["day", "week", "month", "quarter", "year"]).default("week"),
     dateType: z.enum(["created", "paid", "completed"]).default("paid"),
+    segmentBy: z.enum(["coupon"]).optional(),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The report start date must be on or before its end date.",
@@ -4573,11 +4574,12 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       method: "GET",
       access: "public",
       description:
-        "Summarize saved sales, coupon, tax, shipping, and refund snapshots by currency.",
+        "Summarize saved sales, coupon, tax, shipping, and refund snapshots by currency, optionally segmented by coupon.",
       input: revenueReportInputSchema,
       async run(input, context) {
         const staff = requireStaffOrderAccess(context);
-        const { startDate, endDate, interval, dateType } = revenueReportInputSchema.parse(input);
+        const { startDate, endDate, interval, dateType, segmentBy } =
+          revenueReportInputSchema.parse(input);
         const timeZone = await loadStoreTimeZone();
         const weekStartsOn = interval === "week" ? await loadStoreWeekStartsOn() : 1;
         const range = storeCalendarDateRange({ startDate, endDate, timeZone });
@@ -4705,6 +4707,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           interval,
           weekStartsOn,
           dateType,
+          ...(segmentBy ? { segmentBy } : null),
         });
       },
     }),

@@ -6259,6 +6259,61 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
   });
 });
 
+it("returns authorized revenue segments by coupon", async () => {
+  await order("revenue-coupon-segment", {
+    placedAt: "2026-12-20T12:00:00.000Z",
+    amount: 9000,
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 10_000,
+      adjustments: { discount: 1000, tax: 0, shipping: 0, taxBreakdown: { taxAmount: 0 } },
+      coupon: {
+        code: "SAVE10",
+        discount: 1000,
+        lineDiscounts: [{ variantId: "blue", amount: 1000 }],
+      },
+    },
+  });
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId === "revenue-coupon-segment",
+  );
+  const operation = orderAdministrationOps({
+    listAuthorizedOrders: async () => ({ orderIds: ["revenue-coupon-segment"], nextCursor: null }),
+    authorize,
+  }).find(({ name }) => name === "tancommerceGetRevenueReport");
+  if (!operation || operation.name !== "tancommerceGetRevenueReport") {
+    throw new Error("Revenue report operation is unavailable.");
+  }
+
+  await expect(
+    operation.run(
+      {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        interval: "day",
+        dateType: "created",
+        segmentBy: "coupon",
+      },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({
+    segments: [
+      {
+        segmentId: "SAVE10",
+        segmentLabel: "SAVE10",
+        totalsByCurrency: [{ currency: "USD", orders: 1, coupons: 1000, netSales: 9000 }],
+      },
+    ],
+    totalsByInterval: [
+      {
+        intervalStart: "2026-12-20",
+        segments: [{ segmentId: "SAVE10", totalsByCurrency: [{ currency: "USD", orders: 1 }] }],
+      },
+    ],
+  });
+  expect(authorize).toHaveBeenCalledTimes(1);
+});
+
 it("discovers revenue by payment date and rechecks the saved paid timestamp", async () => {
   await order("revenue-paid-date", {
     placedAt: "2026-12-20T23:00:00.000Z",
