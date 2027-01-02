@@ -43,21 +43,35 @@ for another shopper, expiry and exhausted limits on the target host. Keep the
 manifest and output private. This preview does not create assets, write CMS
 records, migrate historical entitlements or authorize cutover.
 
-Historical permission migration is unsupported by this product-settings
-preview. A future importer needs an authorized source export that provides the
-original limit and consumed count, a unique order-line and customer-ownership
-mapping, current permission/revocation state, expiry in a declared timezone,
-and a private asset mapping. The importer must reject missing ownership,
-guest or anonymized orders without sufficient owner evidence, orphaned orders,
-unmapped files, malformed counts and duplicate permission identities. It must
-never copy source download URLs or order keys into a TanCommerce grant. WooCommerce
-documentation says an anonymized order can make its existing download link
-invalid, which blocks a safe access claim from the permission row alone. See
-the official [WooCommerce download troubleshooting guidance](https://woocommerce.com/document/digital-downloadable-product-handling/).
+Historical permission planning is available through
+`node scripts/woocommerce-parity/migration-download-entitlements.mjs /protected/manifest.json`.
+This plan-only tool accepts a reviewed export for 11.4.1 or 11.4.2 with active
+permission rows, consumed and remaining counts, absolute UTC expiry, verified
+customer/order ownership, reviewed target order IDs, purchase quantities and
+host-private asset mappings. The export contract is intentionally narrower
+than the standard REST response. The standard response omits consumed count and
+the original limit, so it cannot reconstruct the exact grant state by itself.
 
-The [local tests](../../scripts/woocommerce-parity/migration-downloads.test.mjs)
+The planner rejects inactive or missing-file permissions, guest identity,
+unverified or refunded orders, orphaned mappings, duplicate permission IDs,
+conflicting per-file settings and malformed counts. Its output separates CMS
+grant fields from source permission and ownership evidence. Grants remain
+unpublished, and `canCutOver` stays false. The tool does not write CMS records,
+authenticate the source export, prove customer identity, import private assets,
+or grant production access. Before any future apply path, reviewers must verify
+the source export provenance, owner evidence, order/variant identity, file
+presence, privacy policy and source timezone. WooCommerce notes that an
+anonymized order can invalidate its download links, so an anonymized or
+unverified customer cannot be granted access from the permission row alone.
+See the official [WooCommerce download troubleshooting guidance](https://woocommerce.com/document/digital-downloadable-product-handling/).
+
+The [product-settings tests](../../scripts/woocommerce-parity/migration-downloads.test.mjs)
 cover physical and virtual downloads, variation mapping, redaction and rejected
-inputs. A representative deployed host and licensed source export remain open.
+inputs. The [historical permission tests](../../scripts/woocommerce-parity/migration-download-entitlements.test.mjs)
+cover count arithmetic, unlimited grants, expiry, deterministic IDs, owner and
+refund failures, private asset mapping and rejection of access-bearing fields.
+A representative deployed host, licensed source export and provider/host
+verification remain open.
 
 ## Per-unit limits
 
