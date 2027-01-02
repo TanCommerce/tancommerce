@@ -1,9 +1,6 @@
 # PayPal gateway availability
 
-WooCommerce 11.4.1 [loads its bundled PayPal gateway](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/class-wc-payment-gateways.php#L85-L120).
-Its [legacy loading policy](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php#L935-L965)
-keeps the gateway loaded when enabled or when the stored policy requires it.
-The initial stored policy also considers existing PayPal orders.
+**Versioned source observation, 2027-01-02:** WooCommerce 11.4.2 still lists `WC_Gateway_Paypal` among the built-in gateway classes in [`WC_Payment_Gateways::init`](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-payment-gateways.php) and consults `should_load_paypal_standard()` before adding it to the gateway list. The tagged [`WC_Gateway_Paypal::should_load`](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/gateways/paypal/class-wc-gateway-paypal.php) initializes the stored `_should_load` policy from the enabled setting or existing PayPal Standard orders, and an enabled setting takes precedence over an explicit stored `no`.
 
 TanCommerce has no bundled PayPal adapter or automatic conversion of PayPal
 Standard orders. An unconfigured route is rejected with
@@ -11,11 +8,7 @@ Standard orders. An unconfigured route is rejected with
 cannot satisfy the requested checkout returns `NOT_CONFIGURED` with the same
 reason. Neither case falls back to another gateway or starts a payment.
 
-The local provider checkout test covers both PayPal identifiers and checks that
-no other provider is invoked. A supported PayPal adapter, historical order
-reconciliation, merchant setup, provider sandbox verification and released-host
-acceptance remain open. The host must retain access to the original provider
-for historical refunds and reconciliation before migrating such orders.
+The local `provider-checkout-ops.test.ts` scenario covers both PayPal identifiers and checks that the unsupported and unregistered routes fail without invoking another provider. This is bounded availability evidence, not a PayPal integration. A supported PayPal adapter, historical-order reconciliation, merchant setup, provider sandbox verification and released-host acceptance remain open. The host must retain access to the original provider for historical refunds and reconciliation before migrating such orders.
 
 ## Migration assessment
 
