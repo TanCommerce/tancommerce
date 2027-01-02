@@ -148,6 +148,75 @@ it("offers created and paid order date types and labels a paid-date report", () 
   expect(screen.getByText(/Refunds use their recorded event date/)).toBeTruthy();
 });
 
+it("shows the previous-period Revenue chart series when comparison data is available", () => {
+  const total = {
+    currency: "USD",
+    orders: 1,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 2,
+    couponCount: 0,
+    grossSales: 2000,
+    returns: 0,
+    coupons: 0,
+    netSales: 2000,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 2000,
+  };
+  const report = {
+    startDate: "2026-12-20",
+    endDate: "2026-12-21",
+    timeZone: "UTC",
+    dateBasis: "payment_recorded" as const,
+    refundDateBasis: "refund_event_date" as const,
+    complete: true,
+    interval: "day" as const,
+    totalsByCurrency: [total],
+    totalsByInterval: [{ intervalStart: "2026-12-20", complete: true, totalsByCurrency: [total] }],
+    dailyTotalsByDate: [
+      { date: "2026-12-20", complete: true, totalsByCurrency: [total] },
+      { date: "2026-12-21", complete: true, totalsByCurrency: [total] },
+    ],
+  };
+
+  renderReport(
+    {
+      reportUnavailable: false,
+      comparisonUnavailable: false,
+      report,
+      comparisonReport: {
+        ...report,
+        startDate: "2026-12-18",
+        endDate: "2026-12-19",
+        dailyTotalsByDate: [
+          { date: "2026-12-18", complete: true, totalsByCurrency: [total] },
+          { date: "2026-12-19", complete: true, totalsByCurrency: [total] },
+        ],
+      },
+    },
+    {
+      startDate: report.startDate,
+      endDate: report.endDate,
+      dateType: "paid",
+      compareTo: "previous_period",
+    },
+  );
+
+  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Compare with" }).value).toBe(
+    "previous_period",
+  );
+  expect(screen.getByRole("checkbox", { name: "Comparison period" })).toHaveProperty(
+    "checked",
+    true,
+  );
+  expect(document.querySelector("polyline.cms-commerce-chart-line--comparison")).toBeTruthy();
+});
+
 it("shows and preserves report periods when the selected range has no orders", () => {
   renderReport({
     reportUnavailable: false,

@@ -10,6 +10,7 @@ import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
 import { revenueReportCsv } from "../revenue-report-csv.ts";
 import { getSalesReportChartIntervals } from "../category-sales-report-chart.ts";
+import { getSalesReportComparisonDateRange } from "../sales-report-date-comparison.ts";
 import { SalesReportChart } from "../sales-report-chart-view.tsx";
 import "../admin-commerce.css";
 
@@ -18,6 +19,7 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]).default("day"),
   dateType: z.enum(["created", "paid", "completed"]).default("paid"),
+  compareTo: z.enum(["previous_period", "previous_year"]).optional(),
 });
 const amount = z.int().safe().nullable();
 const currencyTotalSchema = z.object({
@@ -68,22 +70,101 @@ const reportSchema = z.object({
 
 async function loadReport(request: Request, input: z.infer<typeof searchSchema>) {
   if (!input.startDate && !input.endDate) {
-    return { report: null, reportUnavailable: false };
+    return {
+      report: null,
+      comparisonReport: null,
+      comparisonUnavailable: false,
+      reportUnavailable: false,
+    };
   }
   if (!input.startDate || !input.endDate || input.startDate > input.endDate) {
-    return { report: null, reportUnavailable: true };
+    return {
+      report: null,
+      comparisonReport: null,
+      comparisonUnavailable: false,
+      reportUnavailable: true,
+    };
   }
   try {
-    const response = await cmsCheckoutRequest(request, "tancommerceGetRevenueReport", input);
+    const { compareTo, ...reportInput } = input;
+    const response = await cmsCheckoutRequest(request, "tancommerceGetRevenueReport", reportInput);
     if (!response.ok) {
-      return { report: null, reportUnavailable: true };
+      return {
+        report: null,
+        comparisonReport: null,
+        comparisonUnavailable: false,
+        reportUnavailable: true,
+      };
     }
     const parsed = z.object({ result: reportSchema }).safeParse(await response.json());
-    return parsed.success
-      ? { report: parsed.data.result, reportUnavailable: false }
-      : { report: null, reportUnavailable: true };
+    if (!parsed.success) {
+      return {
+        report: null,
+        comparisonReport: null,
+        comparisonUnavailable: false,
+        reportUnavailable: true,
+      };
+    }
+    const report = parsed.data.result;
+    if (!compareTo) {
+      return {
+        report,
+        comparisonReport: null,
+        comparisonUnavailable: false,
+        reportUnavailable: false,
+      };
+    }
+    const comparisonRange = getSalesReportComparisonDateRange(
+      { startDate: input.startDate, endDate: input.endDate },
+      compareTo,
+    );
+    if (!comparisonRange) {
+      return {
+        report,
+        comparisonReport: null,
+        comparisonUnavailable: true,
+        reportUnavailable: false,
+      };
+    }
+    try {
+      const comparisonResponse = await cmsCheckoutRequest(request, "tancommerceGetRevenueReport", {
+        ...reportInput,
+        ...comparisonRange,
+      });
+      if (!comparisonResponse.ok) {
+        return {
+          report,
+          comparisonReport: null,
+          comparisonUnavailable: true,
+          reportUnavailable: false,
+        };
+      }
+      const comparisonParsed = z
+        .object({ result: reportSchema })
+        .safeParse(await comparisonResponse.json());
+      return comparisonParsed.success
+        ? {
+            report,
+            comparisonReport: comparisonParsed.data.result,
+            comparisonUnavailable: false,
+            reportUnavailable: false,
+          }
+        : { report, comparisonReport: null, comparisonUnavailable: true, reportUnavailable: false };
+    } catch {
+      return {
+        report,
+        comparisonReport: null,
+        comparisonUnavailable: true,
+        reportUnavailable: false,
+      };
+    }
   } catch {
-    return { report: null, reportUnavailable: true };
+    return {
+      report: null,
+      comparisonReport: null,
+      comparisonUnavailable: false,
+      reportUnavailable: true,
+    };
   }
 }
 
@@ -105,7 +186,8 @@ function displayAmount(value: number | null, currency: string) {
 }
 
 function RevenueReportScreen() {
-  const { report, reportUnavailable } = Route.useLoaderData();
+  const { report, reportUnavailable, comparisonReport, comparisonUnavailable } =
+    Route.useLoaderData();
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
   const canRead =
@@ -120,15 +202,22 @@ function RevenueReportScreen() {
           (interval) => interval !== "hour",
         )
       : (["day", "week", "month", "quarter", "year"] as const);
+  const chartReports = [report, comparisonReport].filter(
+    (value) => value !== null && value !== undefined,
+  );
   const chartMetricOptions = report
     ? [
-        ...((report.dailyTotalsByDate ?? []).some((day) =>
-          day.totalsByCurrency.some((total) => total.itemsSold === null),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.itemsSold === null),
+          ),
         )
           ? []
           : [{ id: "itemsSold" as const, label: "Items sold" }]),
-        ...((report.dailyTotalsByDate ?? []).some((day) =>
-          day.totalsByCurrency.some((total) => total.netSales === null),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.netSales === null),
+          ),
         )
           ? []
           : [{ id: "netSales" as const, label: "Net sales" }]),
@@ -141,6 +230,23 @@ function RevenueReportScreen() {
         endDate: report.endDate,
         timeZone: report.timeZone,
         dailyTotalsByCurrency: (report.dailyTotalsByDate ?? []).flatMap(
+          ({ date, totalsByCurrency }) =>
+            totalsByCurrency.map((total) => ({
+              date,
+              currency: total.currency,
+              itemsSold: total.itemsSold ?? 0,
+              netSales: total.netSales ?? 0,
+              orders: total.orders,
+            })),
+        ),
+      }
+    : null;
+  const comparisonChartData = comparisonReport
+    ? {
+        startDate: comparisonReport.startDate,
+        endDate: comparisonReport.endDate,
+        timeZone: comparisonReport.timeZone,
+        dailyTotalsByCurrency: (comparisonReport.dailyTotalsByDate ?? []).flatMap(
           ({ date, totalsByCurrency }) =>
             totalsByCurrency.map((total) => ({
               date,
@@ -192,6 +298,12 @@ function RevenueReportScreen() {
             </option>
           ))}
         </select>
+        <label htmlFor="revenue-compare">Compare with</label>
+        <select id="revenue-compare" name="compareTo" defaultValue={search.compareTo ?? ""}>
+          <option value="">No comparison</option>
+          <option value="previous_period">Previous period</option>
+          <option value="previous_year">Previous year</option>
+        </select>
         <button type="submit">Run revenue report</button>
       </form>
       {reportUnavailable ? (
@@ -212,6 +324,7 @@ function RevenueReportScreen() {
           {revenueChartData ? (
             <SalesReportChart
               current={revenueChartData}
+              comparison={comparisonChartData ?? undefined}
               title="Revenue trends"
               description="Whole-store revenue indicators."
               dateDescription={revenueChartDateDescription}
@@ -226,6 +339,9 @@ function RevenueReportScreen() {
               fee amounts. Unavailable totals remain blank.
             </p>
           )}
+          {comparisonUnavailable ? (
+            <p role="status">The requested comparison period is unavailable.</p>
+          ) : null}
           {report.totalsByCurrency.length > 0 && (
             <p>
               <a
