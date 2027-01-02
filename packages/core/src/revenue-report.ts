@@ -304,11 +304,22 @@ function localHour(timestamp: number, timeZone: string) {
 }
 
 function matchesEventHour(
-  input: { timeZone: string; eventHourKey?: string; eventHourKeys?: ReadonlySet<string> },
+  input: {
+    timeZone: string;
+    eventHourKey?: string;
+    eventHourKeys?: ReadonlySet<string>;
+    eventLocalDate?: string;
+    eventLocalHour?: string;
+  },
   timestamp: number,
 ) {
-  const key = localHour(timestamp, input.timeZone).key;
-  return input.eventHourKeys ? input.eventHourKeys.has(key) : key === input.eventHourKey;
+  const local = localHour(timestamp, input.timeZone);
+  if (input.eventLocalDate !== undefined && input.eventLocalHour !== undefined) {
+    return local.date === input.eventLocalDate && local.hour === input.eventLocalHour;
+  }
+  return input.eventHourKeys
+    ? input.eventHourKeys.has(local.key)
+    : local.key === input.eventHourKey;
 }
 
 function hourlySlotsForDate(date: string, timeZone: string) {
@@ -361,6 +372,8 @@ function buildRevenueReportInternal(
     dateType: "created" | "paid" | "completed";
     eventHourKey?: string;
     eventHourKeys?: ReadonlySet<string>;
+    eventLocalDate?: string;
+    eventLocalHour?: string;
     couponSegmentKey?: string;
     allowRepeatedOrders?: boolean;
   },
@@ -393,7 +406,9 @@ function buildRevenueReportInternal(
       date !== null &&
       date >= input.startDate &&
       date <= input.endDate &&
-      ((input.eventHourKey === undefined && input.eventHourKeys === undefined) ||
+      ((input.eventHourKey === undefined &&
+        input.eventHourKeys === undefined &&
+        input.eventLocalDate === undefined) ||
         (reportAt !== undefined && matchesEventHour(input, Date.parse(reportAt))));
     const marketplaceRefund = order.marketplaceRefundedAmount ?? 0;
     const emptyLedger =
@@ -430,7 +445,9 @@ function buildRevenueReportInternal(
       if (
         refundDate >= input.startDate &&
         refundDate <= input.endDate &&
-        ((input.eventHourKey === undefined && input.eventHourKeys === undefined) ||
+        ((input.eventHourKey === undefined &&
+          input.eventHourKeys === undefined &&
+          input.eventLocalDate === undefined) ||
           matchesEventHour(input, timestamp))
       ) {
         refundsInRange.push(entry);
@@ -770,15 +787,19 @@ function buildRevenueReportInternal(
   const hourlyTotalsByHour =
     includeDailyTotals && input.startDate === input.endDate && input.interval === "day"
       ? (() => {
-          const hourKeys = new Map<string, Array<string>>();
+          const hours = new Set<string>();
           for (const slot of hourlySlotsForDate(input.startDate, input.timeZone)) {
-            const keys = hourKeys.get(slot.hour) ?? [];
-            keys.push(slot.key);
-            hourKeys.set(slot.hour, keys);
+            hours.add(slot.hour);
           }
-          return [...hourKeys].map(([hour, keys]) => {
+          return [...hours].map((hour) => {
             const hourlyReport = buildRevenueReportInternal(
-              { ...input, eventHourKey: undefined, eventHourKeys: new Set(keys) },
+              {
+                ...input,
+                eventHourKey: undefined,
+                eventHourKeys: undefined,
+                eventLocalDate: input.startDate,
+                eventLocalHour: hour,
+              },
               false,
             );
             const currencies = new Map(

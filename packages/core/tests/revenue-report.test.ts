@@ -412,6 +412,28 @@ it("keeps offset-specific hour slots and also aggregates WooCommerce local-hour 
   expect(springForward.hourlyTotalsByHour.some((slot) => slot.hour === "02:00")).toBe(false);
 });
 
+it("merges repeated local hours across a thirty-minute daylight-saving transition", () => {
+  const fallBack = buildRevenueReport({
+    startDate: "2026-04-05",
+    endDate: "2026-04-05",
+    timeZone: "Australia/Lord_Howe",
+    interval: "day",
+    orders: [
+      { ...baseOrder, placedAt: "2026-04-04T14:50:00.000Z" },
+      {
+        ...baseOrder,
+        orderId: "order-2",
+        placedAt: "2026-04-04T15:15:00.000Z",
+        refundLedger: { orderId: "order-2", entries: [] },
+      },
+    ],
+  });
+
+  expect(fallBack.hourlyTotalsByHour.find(({ hour }) => hour === "01:00")).toMatchObject({
+    totalsByCurrency: [{ orders: 2, grossSales: 20_000 }],
+  });
+});
+
 it("groups paid-date revenue by the recorded payment date and falls back for legacy paid orders", () => {
   const report = buildRevenueReport({
     startDate: "2026-12-21",
