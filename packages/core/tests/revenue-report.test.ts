@@ -813,7 +813,7 @@ it("rejects product refund quantities that exceed a saved line across refund eve
   ).toThrow("Revenue product refund quantity exceeds its saved order line");
 });
 
-it("omits a shipping-only refund when WooCommerce has no product lookup row", () => {
+it("omits shipping-only and fee-only refunds when WooCommerce has no product lookup rows", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
   const report = buildRevenueReport({
     startDate: "2026-12-20",
@@ -826,7 +826,7 @@ it("omits a shipping-only refund when WooCommerce has no product lookup row", ()
         placedAt: "2026-12-19T12:00:00.000Z",
         status: "partially_refunded",
         paymentStatus: "partially_refunded",
-        refundedAmount: 50,
+        refundedAmount: 100,
         items: [
           { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
         ],
@@ -854,6 +854,22 @@ it("omits a shipping-only refund when WooCommerce has no product lookup row", ()
               status: "recorded",
               createdAt: refundedAt,
               refundedAt,
+            },
+            {
+              requestId: "00000000-0000-4000-8000-000000000007",
+              digest: "1".repeat(64),
+              actor: "staff-1",
+              amount: 50,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [],
+                fees: [{ id: "fee-1", amount: 50, taxAmount: 0, taxes: [] }],
+              },
+              externalReference: "refund-fee-only",
+              status: "recorded",
+              createdAt: refundedAt + 1,
+              refundedAt: refundedAt + 1,
             },
           ],
         },

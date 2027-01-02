@@ -119,6 +119,12 @@ $shipping->set_method_title( 'Reference shipping' );
 $shipping->set_method_id( 'flat_rate' );
 $shipping->set_total( '10.00' );
 $order->add_item( $shipping );
+$fee = new WC_Order_Item_Fee();
+$fee->set_name( 'Reference non-taxable fee' );
+$fee->set_amount( '10.00' );
+$fee->set_total( '10.00' );
+$fee->set_tax_status( 'none' );
+$order->add_item( $fee );
 $order->calculate_totals( true );
 $order->set_date_paid( new WC_DateTime( '2026-11-03 12:00:00', new DateTimeZone( 'UTC' ) ) );
 $order->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
@@ -126,6 +132,7 @@ $order->save();
 
 $line_item_id = array_key_first( $order->get_items( 'line_item' ) );
 $shipping_item_id = array_key_first( $order->get_items( 'shipping' ) );
+$fee_item_id = array_key_first( $order->get_items( 'fee' ) );
 $refunds = array();
 foreach ( array( '2026-11-04 10:00:00', '2026-11-04 16:00:00' ) as $refund_date ) {
 	$refund = wc_create_refund(
@@ -165,9 +172,26 @@ if ( is_wp_error( $shipping_only_refund ) ) {
 $shipping_only_refund->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
 $shipping_only_refund->save();
 
+$fee_only_refund = wc_create_refund(
+	array(
+		'amount'       => 10.00,
+		'reason'       => 'Fee-only product-segment parity fixture',
+		'order_id'     => $order->get_id(),
+		'date_created' => new WC_DateTime( '2026-11-06 12:00:00', new DateTimeZone( 'UTC' ) ),
+		'line_items'   => array(
+			$fee_item_id => array( 'qty' => 1, 'refund_total' => 10.00, 'refund_tax' => array() ),
+		),
+	)
+);
+if ( is_wp_error( $fee_only_refund ) ) {
+	throw new RuntimeException( $fee_only_refund->get_error_message() );
+}
+$fee_only_refund->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
+$fee_only_refund->save();
+
 Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore::sync_order( $order->get_id() );
 Automattic\WooCommerce\Admin\API\Reports\Products\DataStore::sync_order_products( $order->get_id() );
-foreach ( array_merge( $refunds, array( $shipping_only_refund ) ) as $refund ) {
+foreach ( array_merge( $refunds, array( $shipping_only_refund, $fee_only_refund ) ) as $refund ) {
 	Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore::sync_order( $refund->get_id() );
 	Automattic\WooCommerce\Admin\API\Reports\Products\DataStore::sync_order_products( $refund->get_id() );
 }
@@ -199,11 +223,12 @@ $intervals = array_map(
 );
 $lookup_rows = $GLOBALS['wpdb']->get_results(
 	$GLOBALS['wpdb']->prepare(
-		"SELECT order_id, product_id, product_qty, product_net_revenue, tax_amount, shipping_amount, product_gross_revenue FROM {$GLOBALS['wpdb']->prefix}wc_order_product_lookup WHERE order_id IN (%d, %d, %d, %d) ORDER BY order_id, order_item_id",
+		"SELECT order_id, product_id, product_qty, product_net_revenue, tax_amount, shipping_amount, product_gross_revenue FROM {$GLOBALS['wpdb']->prefix}wc_order_product_lookup WHERE order_id IN (%d, %d, %d, %d, %d) ORDER BY order_id, order_item_id",
 		$order->get_id(),
 		$refunds[0]->get_id(),
 		$refunds[1]->get_id(),
-		$shipping_only_refund->get_id()
+		$shipping_only_refund->get_id(),
+		$fee_only_refund->get_id()
 	),
 	ARRAY_A
 );
@@ -215,9 +240,9 @@ WP_CLI::line(
 			'product_id'           => $product->get_id(),
 			'tax_rate_id'          => $tax_rate_id,
 			'order_id'             => $order->get_id(),
-			'refund_ids'           => array_map( static fn( $refund ) => $refund->get_id(), array_merge( $refunds, array( $shipping_only_refund ) ) ),
+			'refund_ids'           => array_map( static fn( $refund ) => $refund->get_id(), array_merge( $refunds, array( $shipping_only_refund, $fee_only_refund ) ) ),
 			'order_total'          => $order->get_total(),
-			'refund_totals'        => array_map( static fn( $refund ) => $refund->get_total(), array_merge( $refunds, array( $shipping_only_refund ) ) ),
+			'refund_totals'        => array_map( static fn( $refund ) => $refund->get_total(), array_merge( $refunds, array( $shipping_only_refund, $fee_only_refund ) ) ),
 			'product_lookup_rows'  => $lookup_rows,
 			'order_totals'         => $totals,
 			'intervals'            => $intervals,
@@ -226,7 +251,7 @@ WP_CLI::line(
 	)
 );
 
-foreach ( array_merge( array_map( static fn( $refund ) => $refund->get_id(), array_merge( $refunds, array( $shipping_only_refund ) ) ), array( $order->get_id() ) ) as $owned_order_id ) {
+foreach ( array_merge( array_map( static fn( $refund ) => $refund->get_id(), array_merge( $refunds, array( $shipping_only_refund, $fee_only_refund ) ) ), array( $order->get_id() ) ) as $owned_order_id ) {
 	$owned_order = wc_get_order( $owned_order_id );
 	if ( $owned_order ) {
 		$owned_order->delete( true );
