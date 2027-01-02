@@ -394,7 +394,7 @@ it("returns no chart dates for an invalid range", () => {
   expect(result).toEqual({ dates: [], labels: [], series: [] });
 });
 
-it("charts one-day hourly totals by store-local slot and aligns comparison positions", () => {
+it("charts one-day hourly totals by local-hour occurrence across DST offset changes", () => {
   const current = {
     startDate: "2026-11-01",
     endDate: "2026-11-01",
@@ -443,7 +443,7 @@ it("charts one-day hourly totals by store-local slot and aligns comparison posit
   expect(counts.labels).toEqual(["01:00 UTC-04:00", "01:00 UTC-05:00", "02:00 UTC-05:00"]);
   expect(counts.series.map(({ values }) => values)).toEqual([
     [2, 2, 0],
-    [5, 6, 0],
+    [6, 0, 0],
   ]);
 
   const sales = buildCategorySalesChartSeries({

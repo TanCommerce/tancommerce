@@ -69,6 +69,15 @@ const reportSchema = z.object({
       }),
     )
     .default([]),
+  hourlyTotalsBySlot: z
+    .array(
+      z.object({
+        hour: z.string().regex(/^\d{2}:00$/),
+        utcOffset: z.string().regex(/^[+-]\d{2}:\d{2}$/),
+        totalsByCurrency: z.array(currencyTotalSchema),
+      }),
+    )
+    .default([]),
 });
 
 async function loadReport(request: Request, input: z.infer<typeof searchSchema>) {
@@ -220,9 +229,7 @@ function RevenueReportScreen() {
     hasPermission(session, "content.read");
   const intervalOptions =
     search.startDate && search.endDate && search.startDate <= search.endDate
-      ? getSalesReportChartIntervals(search.startDate, search.endDate).filter(
-          (interval) => interval !== "hour",
-        )
+      ? getSalesReportChartIntervals(search.startDate, search.endDate)
       : (["day", "week", "month", "quarter", "year"] as const);
   const chartReports = [report, comparisonReport].filter(
     (value) => value !== null && value !== undefined,
@@ -319,6 +326,22 @@ function RevenueReportScreen() {
               totalSales: total.totalSales ?? 0,
             })),
         ),
+        hourlyTotalsBySlot: (report.hourlyTotalsBySlot ?? []).map((slot) => ({
+          hour: slot.hour,
+          utcOffset: slot.utcOffset,
+          totalsByCurrency: slot.totalsByCurrency.map((total) => ({
+            currency: total.currency,
+            itemsSold: total.itemsSold ?? 0,
+            netSales: total.netSales ?? 0,
+            orders: total.orders,
+            grossSales: total.grossSales ?? 0,
+            returns: total.returns ?? 0,
+            coupons: total.coupons ?? 0,
+            taxes: total.taxes ?? 0,
+            shipping: total.shipping ?? 0,
+            totalSales: total.totalSales ?? 0,
+          })),
+        })),
       }
     : null;
   const comparisonChartData = comparisonReport
@@ -342,6 +365,22 @@ function RevenueReportScreen() {
               totalSales: total.totalSales ?? 0,
             })),
         ),
+        hourlyTotalsBySlot: (comparisonReport.hourlyTotalsBySlot ?? []).map((slot) => ({
+          hour: slot.hour,
+          utcOffset: slot.utcOffset,
+          totalsByCurrency: slot.totalsByCurrency.map((total) => ({
+            currency: total.currency,
+            itemsSold: total.itemsSold ?? 0,
+            netSales: total.netSales ?? 0,
+            orders: total.orders,
+            grossSales: total.grossSales ?? 0,
+            returns: total.returns ?? 0,
+            coupons: total.coupons ?? 0,
+            taxes: total.taxes ?? 0,
+            shipping: total.shipping ?? 0,
+            totalSales: total.totalSales ?? 0,
+          })),
+        })),
       }
     : null;
   const revenueChartDateDescription =

@@ -193,7 +193,11 @@ export function SalesReportChart({
         {description} Totals use {dateDescription} in {current.timeZone}. Counts combine currencies.
         Net sales stay separate by currency. Weekly buckets start on {weekDays[currentWeekStartsOn]}
         . The displayed chart uses the current period
-        {comparison ? " and comparison period by interval position." : "."}
+        {comparison
+          ? selectedInterval === "hour"
+            ? " and comparison period aligned by local-hour occurrence."
+            : " and comparison period by interval position."
+          : "."}
         {selectedInterval === "hour"
           ? " Hour buckets use store-local time and include the UTC offset to distinguish repeated daylight-saving hours."
           : ""}
@@ -300,7 +304,7 @@ export function SalesReportChart({
         </p>
       ) : chartData === null ? (
         <p role="alert">Sales report chart data is unavailable or exceeds supported totals.</p>
-      ) : chartData.dates.length === 0 ? (
+      ) : chartData.dates.length === 0 || chartData.series.length === 0 ? (
         <p role="status">No chart data is available for this date range.</p>
       ) : (
         <>

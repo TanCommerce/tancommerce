@@ -378,3 +378,91 @@ it("prompts for dates before requesting data", () => {
   renderReport({ report: null, reportUnavailable: false });
   expect(screen.getByRole("status").textContent).toContain("Choose a date range");
 });
+
+it("offers store-local hourly intervals for a single-day revenue chart", () => {
+  const hourlyTotal = {
+    currency: "USD",
+    orders: 1,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: 1,
+    couponCount: 0,
+    grossSales: 1000,
+    returns: 0,
+    coupons: 0,
+    netSales: 1000,
+    taxes: 0,
+    shipping: 0,
+    totalSales: 1000,
+  };
+  renderReport(
+    {
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        timeZone: "America/Los_Angeles",
+        dateBasis: "payment_recorded",
+        refundDateBasis: "refund_event_date",
+        complete: true,
+        interval: "day",
+        totalsByCurrency: [hourlyTotal],
+        totalsByInterval: [
+          { intervalStart: "2026-12-20", complete: true, totalsByCurrency: [hourlyTotal] },
+        ],
+        dailyTotalsByDate: [
+          { date: "2026-12-20", complete: true, totalsByCurrency: [hourlyTotal] },
+        ],
+        hourlyTotalsBySlot: [
+          {
+            hour: "01:00",
+            utcOffset: "-08:00",
+            totalsByCurrency: [hourlyTotal],
+          },
+          {
+            hour: "02:00",
+            utcOffset: "-08:00",
+            totalsByCurrency: [
+              { ...hourlyTotal, orders: 0, grossSales: 0, netSales: 0, totalSales: 0 },
+            ],
+          },
+        ],
+      },
+    },
+    { startDate: "2026-12-20", endDate: "2026-12-20" },
+  );
+
+  const interval = screen.getByLabelText("Chart interval");
+  fireEvent.change(interval, { target: { value: "hour" } });
+  expect(screen.getByRole("img", { name: /Total sales by hour/ })).toBeTruthy();
+  expect(document.body.textContent).toContain("UTC-08:00");
+});
+
+it("does not render an empty hourly chart without an observed currency", () => {
+  renderReport(
+    {
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-20",
+        endDate: "2026-12-20",
+        timeZone: "UTC",
+        dateBasis: "payment_recorded",
+        refundDateBasis: "refund_event_date",
+        complete: true,
+        interval: "day",
+        totalsByCurrency: [],
+        totalsByInterval: [],
+        dailyTotalsByDate: [],
+        hourlyTotalsBySlot: [{ hour: "00:00", utcOffset: "+00:00", totalsByCurrency: [] }],
+      },
+    },
+    { startDate: "2026-12-20", endDate: "2026-12-20" },
+  );
+
+  fireEvent.change(screen.getByLabelText("Chart interval"), { target: { value: "hour" } });
+  expect(screen.getByText("No chart data is available for this date range.")).toBeTruthy();
+});

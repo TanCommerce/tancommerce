@@ -319,6 +319,26 @@ function sumHourly(
   });
 }
 
+function alignHourlyComparison(
+  currentSlots: ReadonlyArray<HourlySlot>,
+  comparisonSlots: ReadonlyArray<HourlySlot>,
+  comparisonValues: ReadonlyArray<number>,
+) {
+  const occurrenceByHour = new Map<string, number>();
+  const valueByHourOccurrence = new Map<string, number>();
+  comparisonSlots.forEach((slot, index) => {
+    const occurrence = occurrenceByHour.get(slot.hour) ?? 0;
+    occurrenceByHour.set(slot.hour, occurrence + 1);
+    valueByHourOccurrence.set(`${slot.hour}|${occurrence}`, comparisonValues[index] ?? 0);
+  });
+  occurrenceByHour.clear();
+  return currentSlots.map((slot) => {
+    const occurrence = occurrenceByHour.get(slot.hour) ?? 0;
+    occurrenceByHour.set(slot.hour, occurrence + 1);
+    return valueByHourOccurrence.get(`${slot.hour}|${occurrence}`) ?? 0;
+  });
+}
+
 function buildHourlyChartSeries(input: {
   current: {
     startDate: string;
@@ -359,7 +379,7 @@ function buildHourlyChartSeries(input: {
         id: "comparison",
         label: "Comparison period",
         period: "comparison",
-        values: currentSlots.map((_, index) => comparisonValues[index] ?? 0),
+        values: alignHourlyComparison(currentSlots, comparisonSlots, comparisonValues),
       });
     }
     return { dates, labels, series };
@@ -390,7 +410,7 @@ function buildHourlyChartSeries(input: {
         label: `Comparison period (${currency})`,
         period: "comparison",
         currency,
-        values: currentSlots.map((_, index) => comparisonValues[index] ?? 0),
+        values: alignHourlyComparison(currentSlots, comparisonSlots, comparisonValues),
       });
     }
   }
