@@ -11,7 +11,7 @@ The exact-tag comparison reports eight commits and 118 changed files: 59 runtime
 
 The [candidate source-to-row map](./woo-11-4-2-source-row-map.json) assigns all 113 runtime, test and changelog paths to eight review groups. Five release metadata paths are listed separately. These assignments are candidates and do not approve the denominator or carry forward 11.4.1 evidence.
 
-The [11.4.2 evidence index](./core-11-4-2-evidence-index.json) carries forward 163 historical rows, each with a separate `not_assessed` target status, and adds `PAY-21` as `gap_not_implemented` after source inspection. The copied 11.4.1 assessments are explicitly historical.
+The [11.4.2 evidence index](./core-11-4-2-evidence-index.json) carries forward 163 historical rows with independent target statuses and adds `PAY-21` as a candidate 11.4.2 capability. `PAY-21` now has bounded local evidence for configured hosted routes serving eligible existing unpaid orders. Its marketplace, other order-shape, provider sandbox, external host, and released-consumer gaps remain open. The copied 11.4.1 assessments are explicitly historical.
 
 The prior 163-row core inventory remains the starting reconciliation set, not an approved denominator. Reconcile this delta against those rows, split or add capabilities where source review requires it, and record WordPress-specific exclusions with their TanStack CMS or host boundary. Do not carry an 11.4.1 status forward as proof of 11.4.2 behavior.
 
