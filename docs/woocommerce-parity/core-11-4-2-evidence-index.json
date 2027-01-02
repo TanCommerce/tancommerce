@@ -514,7 +514,7 @@
       "sourceUrls": [
         "https://woocommerce.com/document/managing-products/product-categories-tags-and-attributes/"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M02"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
@@ -532,7 +532,7 @@
         "evidenceFiles": ["m02-catalog-attribute-collections.md", "m02-attribute-authoring.md"],
         "remainingGaps": "CMS attribute create, rename and immediate published reads are locally verified. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-03"],
       "deltaSourcePaths": [
         "packages/js/components/changelog/fix-variations-search-rest-api-requests",
@@ -547,7 +547,11 @@
         "plugins/woocommerce/tests/e2e/tests/product/product-bulk-edit-taxonomies.spec.ts",
         "plugins/woocommerce/tests/php/includes/data-stores/class-wc-product-data-store-cpt-test.php",
         "plugins/woocommerce/tests/php/src/Internal/Utilities/FilesystemUtilTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m02-catalog-storefront-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "Local attribute and tag authoring, published-only filtering, term intersection, and pagination scenarios pass. Complete host administration and browser filtering behavior and released-consumer evidence remain open."
     },
     {
       "id": "CAT-016",
