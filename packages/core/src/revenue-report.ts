@@ -55,6 +55,7 @@ type CurrencyTotal = {
   ordersMissingCouponIdentity: number;
   grossSales: bigint;
   returns: bigint;
+  netReturns: bigint;
   coupons: bigint;
   taxes: bigint;
   shipping: bigint;
@@ -243,6 +244,7 @@ function emptyCurrencyTotal(): CurrencyTotal {
     ordersMissingCouponIdentity: 0,
     grossSales: 0n,
     returns: 0n,
+    netReturns: 0n,
     coupons: 0n,
     taxes: 0n,
     shipping: 0n,
@@ -401,6 +403,7 @@ function buildRevenueReportInternal(
     }
 
     let returns = 0n;
+    let netReturns = 0n;
     let refundedTax = 0n;
     let refundedShipping = 0n;
     for (const entry of recorded) {
@@ -421,17 +424,21 @@ function buildRevenueReportInternal(
       if (!refundsInRange.includes(entry)) {
         continue;
       }
-      returns += components.items.reduce(
+      returns += components.items.reduce((sum, item) => sum + BigInt(item.amount), 0n);
+      netReturns += components.items.reduce(
         (sum, item) => sum + BigInt(item.amount) - BigInt(item.taxAmount),
         0n,
       );
       refundedTax += components.items.reduce((sum, item) => sum + BigInt(item.taxAmount), 0n);
       if (components.shipping) {
+        returns += BigInt(components.shipping.amount);
         refundedShipping +=
           BigInt(components.shipping.amount) - BigInt(components.shipping.taxAmount);
         refundedTax += BigInt(components.shipping.taxAmount);
       }
       for (const fee of components.fees) {
+        returns += BigInt(fee.amount);
+        netReturns += BigInt(fee.amount) - BigInt(fee.taxAmount);
         refundedTax += BigInt(fee.taxAmount);
       }
     }
@@ -444,6 +451,7 @@ function buildRevenueReportInternal(
     }
     if (!refundAllocationMissing) {
       total.returns += returns;
+      total.netReturns += netReturns;
       total.taxes -= refundedTax;
       total.shipping -= refundedShipping;
     }
@@ -462,9 +470,9 @@ function buildRevenueReportInternal(
       const coupons = safeAmount(total.coupons);
       const taxes = safeSignedAmount(total.taxes);
       const shipping = safeSignedAmount(total.shipping);
-      const netSales = safeSignedAmount(total.grossSales - total.returns - total.coupons);
+      const netSales = safeSignedAmount(total.grossSales - total.netReturns - total.coupons);
       const totalSales = safeSignedAmount(
-        total.grossSales - total.returns - total.coupons + total.taxes + total.shipping,
+        total.grossSales - total.netReturns - total.coupons + total.taxes + total.shipping,
       );
       return {
         currency,

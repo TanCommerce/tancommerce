@@ -360,7 +360,7 @@ it("subtracts recorded item, shipping, and tax refunds on the refund event date"
   expect(buildRevenueReport({ ...range, orders: [refunded] }).totalsByCurrency).toMatchObject([
     {
       currency: "USD",
-      returns: 1000,
+      returns: 1320,
       taxes: 780,
       shipping: 1800,
       netSales: 8000,
@@ -430,7 +430,7 @@ it("includes a prior order's refund in its own date interval without recounting 
           currency: "USD",
           orders: 0,
           grossSales: 0,
-          returns: 1000,
+          returns: 1320,
           coupons: 0,
           netSales: -1000,
           taxes: -120,
@@ -500,7 +500,7 @@ it("includes a saved coupon discount in the net refunded item amount and separat
     {
       currency: "USD",
       orders: 0,
-      returns: 900,
+      returns: 1035,
       coupons: 0,
       netSales: -900,
       taxes: -135,
