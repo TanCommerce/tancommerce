@@ -73,6 +73,15 @@ void test("prepares only explicitly unpaid guest orders for native preview", () 
   assert.equal(plan.canCutOver, false);
 });
 
+void test("preserves the reviewed 11.4.2 guest-order source version", () => {
+  const input = fixture();
+  input.source.woocommerceVersion = "11.4.2";
+  const plan = planHistoricalGuestOrders(input);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.request.orders[0].sourceId, 10);
+});
+
 void test("blocks payments, accounts, adjustments and unmapped private data", () => {
   for (const change of [
     (order) => (order.customer_id = 7),

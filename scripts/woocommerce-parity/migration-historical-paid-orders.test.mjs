@@ -17,6 +17,17 @@ void test("plans only independently captured unadjusted historical orders", () =
   assert.equal(plan.request.apply, false);
 });
 
+void test("plans a bounded 11.4.2 paid order only with matching independent capture evidence", () => {
+  const manifest = paidManifest();
+  manifest.source.woocommerceVersion = "11.4.2";
+  const plan = planHistoricalPaidOrders(manifest);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.request.orders[0].payment.capturedAmount, 2400);
+  manifest.payments[0].capturedAmount = 2399;
+  assert.equal(planHistoricalPaidOrders(manifest).request, null);
+});
+
 void test("rejects inconsistent, missing, duplicate and adjusted evidence", () => {
   for (const change of [
     (m) => (m.payments = []),

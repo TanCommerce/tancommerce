@@ -16,6 +16,7 @@ import { planHistoricalTaxedShippingOrders } from "./migration-historical-taxed-
 
 const opaque = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 function instant(value, woo = false) {
   if (typeof value !== "string") {
     return null;
@@ -36,7 +37,7 @@ function instant(value, woo = false) {
 export function planHistoricalPaidOrders(input) {
   const { source, payments } = input ?? {};
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     !Array.isArray(source.orders) ||
     !source.orders.length ||
     source.orders.length > 100 ||
@@ -172,7 +173,7 @@ export function planHistoricalPaidOrders(input) {
     diagnostics.push({ sourceId: null, errors: ["unmatched_payment_observation"] });
   }
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     request: diagnostics.length ? null : { sourceKey: input.sourceKey, orders, apply: false },

@@ -3,7 +3,7 @@
 **Observed:** 2027-01-02  
 **Current core parity target:** WooCommerce 11.4.2  
 **Combined M16 rehearsal reference:** WooCommerce 11.4.1
-**Bounded 11.4.2 tool coverage:** Preview, customer identity, simple order identity/lines, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
+**Bounded 11.4.2 tool coverage:** Preview, customer identity, basic orders, unadjusted guest/paid history, refund reconciliation, product downloads, product CSV, variable catalog/CSV, tax rates and tax classes
 
 ## Current behavior
 
@@ -14,9 +14,12 @@ they emit a reference version. Tax-rate and tax-class planners also accept
 both versions and produce their existing schemas for equivalent inputs. The
 bounded order planner and order reconciler accept 11.4.2 for orders with no
 coupon, shipping, fee, tax or refund adjustment and report the input source
-version. Read-only refund reconciliation accepts 11.4.2 and reports the source
-version. Product-download settings accept 11.4.2 and preserve the source
-version in the plan. Financial-evidence plans remain explicitly 11.4.1-only. Their 11.4.2
+version. Guest-order and paid-order history planners accept 11.4.2 for
+unadjusted records. Paid history requires a supplied, matching captured-payment
+observation, and does not verify it with the provider. Read-only refund reconciliation accepts 11.4.2 and
+reports the source version. Product-download settings accept 11.4.2 and
+preserve the source version in the plan. Adjusted-order financial evidence
+remains explicitly 11.4.1-only. Their 11.4.2
 coverage is limited to fields each tool consumes. The combined
 migration rehearsal and remaining M16 planners/reconcilers still require
 11.4.1, and their reports remain pinned to 11.4.1. M16 migration evidence as a
@@ -24,8 +27,8 @@ whole therefore does not establish support for the 11.4.2 core parity target.
 
 The combined rehearsal explicitly rejects an 11.4.2 snapshot. The preview,
 customer reconciliation, simple product CSV, variable catalog, variable CSV,
-tax-rate, tax-class, bounded order, refund, and product-download tools have
-11.4.2 fixtures. Tools that emit
+tax-rate, tax-class, bounded order, guest-history, paid-history, refund, and
+product-download tools have 11.4.2 fixtures. Tools that emit
 `referenceVersion` report the input snapshot's version. Their plans still
 mark cutover unavailable where that field exists. The identity preview
 redacts private source values from its output.

@@ -78,7 +78,7 @@ function planHistoricalOrders({ source, mappings, sourceKey, accountOwners }, ac
   const orders = [];
   if (!plan.orders) {
     return {
-      referenceVersion: "11.4.1",
+      referenceVersion: source.woocommerceVersion,
       canCutOver: false,
       request: null,
       diagnostics: plan.diagnostics.map((row) => ({
@@ -148,7 +148,7 @@ function planHistoricalOrders({ source, mappings, sourceKey, accountOwners }, ac
     });
   }
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     request: diagnostics.length || !orders.length ? null : { sourceKey, orders, apply: false },
