@@ -20,6 +20,16 @@ const row = {
 };
 const plan = (...rows) => planWooDownloads({ woocommerceVersion: "11.4.1", rows });
 
+void test("preserves bounded 11.4.2 product download settings and reports the source version", () => {
+  const report = planWooDownloads({ woocommerceVersion: "11.4.2", rows: [row] });
+  assert.equal(report.readyForReview, true);
+  assert.equal(report.woocommerceVersion, "11.4.2");
+  assert.deepEqual(report.plans[0].fields.downloadFiles, [
+    { assetId: "private-asset-1", name: "Book.pdf" },
+  ]);
+  assert.ok(!JSON.stringify(report).includes("secret.example"));
+});
+
 void test("maps private assets while preserving physical shipping and limits", () => {
   const report = plan(row);
   assert.equal(report.readyForReview, true);

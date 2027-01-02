@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { digitalDownloadSettingsSchema } from "../../packages/core/src/download-settings.ts";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const record = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const identifier = (value, max) =>
   typeof value === "string" && value.length > 0 && value.length <= max && value === value.trim();
@@ -65,7 +66,7 @@ function limit(value, maximum, allowZero = false) {
 export function planWooDownloads(input) {
   if (
     !record(input) ||
-    input.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(input.woocommerceVersion) ||
     Object.keys(input).some((key) => !["woocommerceVersion", "rows"].includes(key)) ||
     !Array.isArray(input.rows) ||
     input.rows.length < 1 ||

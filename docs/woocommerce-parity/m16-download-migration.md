@@ -2,11 +2,14 @@
 
 The [WooCommerce downloadable product guide](https://woocommerce.com/document/digital-downloadable-product-handling/)
 and [product REST controller](https://woocommerce.github.io/code-reference/files/woocommerce-includes-rest-api-controllers-version3-class-wc-rest-products-controller.html)
-were reviewed on 2026-12-30 for the 11.4.1 comparison. Virtual shipping and
-download access are independent settings.
+were reviewed on 2026-12-30 for the 11.4.1 comparison. The bounded product
+download settings in this manifest are also accepted from 11.4.2 product
+records. WooCommerce 11.4.2 does not change the product REST controller in the
+tagged diff. Virtual shipping and download access are independent settings.
 
 Run `node scripts/woocommerce-parity/migration-downloads.mjs /protected/manifest.json`.
-The manifest has `woocommerceVersion` set to `11.4.1` and a `rows` array.
+The manifest has `woocommerceVersion` set to `11.4.1` or `11.4.2` and a `rows`
+array.
 Each row contains `kind` (`product` or `variation`), `targetId`, `data` (the
 authorized WooCommerce REST record) and `assets` (a map from each source
 download ID to a host-owned private asset ID). The product case supports simple
@@ -16,7 +19,7 @@ The tool returns proposed CMS fields for manual review. It preserves the
 virtual flag, download names, limits and expiry. Blank and -1 limits map to
 unlimited. A zero download limit blocks the preview because the target uses
 zero for unlimited access. Zero expiry maps to no expiry. The
-[11.4.1 permission code](https://github.com/woocommerce/woocommerce/blob/11.4.1/plugins/woocommerce/includes/wc-order-functions.php#L440-L460)
+[11.4.2 permission code](https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/wc-order-functions.php#L440-L460)
 multiplies the limit by purchased quantity and starts expiry from completion
 or the current date. The preview enables TanCommerce's per-unit limit option.
 TanCommerce starts expiry after payment, and the report flags that difference
