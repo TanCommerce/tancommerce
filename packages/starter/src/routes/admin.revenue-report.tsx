@@ -451,8 +451,8 @@ function RevenueReportScreen() {
         </select>
         {search.segmentBy === "product" ? (
           <p>
-            Product totals are available only when saved line amounts reconcile and no product-level
-            discount, tax, shipping, fee, or refund allocation is missing.
+            Product totals require saved line discounts and tax allocations. Product refund rows are
+            not yet available, and shared shipping amounts are rounded to the currency minor unit.
           </p>
         ) : null}
         <label htmlFor="revenue-compare">Compare with</label>

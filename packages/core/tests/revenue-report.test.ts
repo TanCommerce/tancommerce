@@ -205,14 +205,172 @@ it("segments eligible Revenue rows by saved product identity", () => {
   expect(report.segments).toMatchObject([
     {
       segmentId: "product-carafe",
-      totalsByCurrency: [{ orders: 1, itemsSold: 2, couponCount: 0, grossSales: 4000 }],
+      totalsByCurrency: [{ orders: 1, itemsSold: 2, couponCount: 0, grossSales: null }],
     },
     {
       segmentId: "product-mug",
-      totalsByCurrency: [{ orders: 1, itemsSold: 1, couponCount: 0, grossSales: 1000 }],
+      totalsByCurrency: [{ orders: 1, itemsSold: 1, couponCount: 0, grossSales: null }],
     },
   ]);
   expect(report.totalsByInterval[0]?.segments).toHaveLength(2);
+});
+
+it("segments discounted product lines with WooCommerce line tax and quantity-based shipping", () => {
+  const report = buildRevenueReport({
+    ...range,
+    interval: "day",
+    segmentBy: "product",
+    orders: [
+      {
+        ...baseOrder,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          {
+            variantId: "variant-carafe",
+            productId: "product-carafe",
+            quantity: 2,
+            unitAmount: 2000,
+          },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 5000,
+          adjustments: {
+            discount: 300,
+            tax: 500,
+            shipping: 300,
+            taxBreakdown: {
+              taxAmount: 500,
+              lines: [
+                {
+                  variantId: "variant-mug",
+                  amount: 900,
+                  netAmount: 900,
+                  taxes: [{ rateId: "product-tax", amount: 90 }],
+                  taxAmount: 90,
+                  grossAmount: 990,
+                },
+                {
+                  variantId: "variant-carafe",
+                  amount: 3800,
+                  netAmount: 3800,
+                  taxes: [{ rateId: "product-tax", amount: 380 }],
+                  taxAmount: 380,
+                  grossAmount: 4180,
+                },
+              ],
+              shipping: {
+                amount: 300,
+                netAmount: 300,
+                taxes: [{ rateId: "shipping-tax", amount: 30 }],
+                taxAmount: 30,
+                grossAmount: 330,
+              },
+            },
+          },
+          coupon: {
+            couponId: "coupon-1",
+            code: "SAVE3",
+            discount: 300,
+            lineDiscounts: [
+              { variantId: "variant-mug", amount: 100 },
+              { variantId: "variant-carafe", amount: 200 },
+            ],
+          },
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-carafe",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: 2,
+          couponCount: 1,
+          coupons: 300,
+          netSales: 3800,
+          taxes: 380,
+          shipping: 200,
+          totalSales: 4400,
+        },
+      ],
+    },
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: 1,
+          couponCount: 1,
+          coupons: 300,
+          netSales: 900,
+          taxes: 90,
+          shipping: 100,
+          totalSales: 1100,
+        },
+      ],
+    },
+  ]);
+});
+
+it("matches WooCommerce product lookup row repetition for multiple coupons and product lines", () => {
+  const report = buildRevenueReport({
+    ...range,
+    segmentBy: "product",
+    orders: [
+      {
+        ...baseOrder,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          {
+            variantId: "variant-cup",
+            productId: "product-mug",
+            quantity: 1,
+            unitAmount: 2000,
+          },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 3000,
+          adjustments: { discount: 300, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          coupons: [
+            {
+              couponId: "coupon-a",
+              code: "SAVE1",
+              discount: 100,
+              lineDiscounts: [{ variantId: "variant-mug", amount: 100 }],
+            },
+            {
+              couponId: "coupon-b",
+              code: "SAVE2",
+              discount: 200,
+              lineDiscounts: [{ variantId: "variant-cup", amount: 200 }],
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: 4,
+          couponCount: 2,
+          coupons: 600,
+          grossSales: null,
+          netSales: 5400,
+          totalSales: 5400,
+        },
+      ],
+    },
+  ]);
 });
 
 it("fails closed for product segments when order-level adjustments have no product allocation", () => {
@@ -235,7 +393,7 @@ it("fails closed for product segments when order-level adjustments have no produ
         },
       ],
     }),
-  ).toThrow("Revenue product segments are unsupported when order-level discounts");
+  ).toThrow("Revenue product segments require a saved line allocation");
 });
 
 it("fails closed when a saved order line has no historical product identity", () => {
@@ -256,6 +414,91 @@ it("fails closed when a saved order line has no historical product identity", ()
       ],
     }),
   ).toThrow("Revenue product segments require saved product identity");
+});
+
+it("fails closed when product tax totals have no saved line allocation", () => {
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      segmentBy: "product",
+      orders: [
+        {
+          ...baseOrder,
+          items: [
+            { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          ],
+          pricingSnapshot: {
+            currency: "USD",
+            subtotal: 1000,
+            adjustments: {
+              discount: 0,
+              tax: 900,
+              taxBreakdown: {
+                taxAmount: 900,
+                lines: [],
+                shipping: { amount: 0, taxAmount: 0 },
+              },
+              shipping: 0,
+            },
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue product segments require saved product and shipping tax allocations");
+});
+
+it("fails closed when a refund-only date range has no product refund segments", () => {
+  const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
+  expect(() =>
+    buildRevenueReport({
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      segmentBy: "product",
+      orders: [
+        {
+          ...baseOrder,
+          placedAt: "2026-12-19T12:00:00.000Z",
+          status: "partially_refunded",
+          paymentStatus: "partially_refunded",
+          refundedAmount: 100,
+          items: [
+            { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          ],
+          pricingSnapshot: {
+            currency: "USD",
+            subtotal: 1000,
+            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          },
+          refundLedger: {
+            orderId: "order-1",
+            entries: [
+              {
+                requestId: "00000000-0000-4000-8000-000000000001",
+                digest: "a".repeat(64),
+                actor: "staff-1",
+                amount: 100,
+                currency: "USD",
+                method: "manual",
+                components: {
+                  items: [
+                    { variantId: "variant-mug", quantity: 1, amount: 100, taxAmount: 0, taxes: [] },
+                  ],
+                  fees: [],
+                },
+                externalReference: "refund-1",
+                status: "recorded",
+                createdAt: refundedAt,
+                refundedAt,
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  ).toThrow(
+    "Revenue product segments are unsupported when recorded refunds lack product allocations",
+  );
 });
 
 it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two coupons", () => {
@@ -303,6 +546,74 @@ it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two c
           coupons: 1000,
           netSales: 17_000,
           totalSales: 17_000,
+        },
+      ],
+    },
+  ]);
+});
+
+it("preserves fractional WooCommerce shipping shares until coupon-join aggregation", () => {
+  const report = buildRevenueReport({
+    ...range,
+    segmentBy: "product",
+    orders: [
+      {
+        ...baseOrder,
+        items: [
+          {
+            variantId: "variant-first",
+            productId: "product-shared",
+            quantity: 1,
+            unitAmount: 5000,
+          },
+          {
+            variantId: "variant-second",
+            productId: "product-shared",
+            quantity: 1,
+            unitAmount: 5000,
+          },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 10_000,
+          adjustments: { discount: 1500, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 1 },
+          coupons: [
+            {
+              couponId: "coupon-a",
+              code: "SAVE10",
+              discount: 1000,
+              lineDiscounts: [
+                { variantId: "variant-first", amount: 500 },
+                { variantId: "variant-second", amount: 500 },
+              ],
+            },
+            {
+              couponId: "coupon-b",
+              code: "SAVE5",
+              discount: 500,
+              lineDiscounts: [
+                { variantId: "variant-first", amount: 250 },
+                { variantId: "variant-second", amount: 250 },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-shared",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: 4,
+          couponCount: 2,
+          coupons: 3000,
+          netSales: 17_000,
+          shipping: 2,
+          totalSales: 17_002,
         },
       ],
     },

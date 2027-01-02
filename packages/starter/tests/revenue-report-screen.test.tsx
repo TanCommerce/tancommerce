@@ -51,6 +51,23 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it("explains current product segment allocation limits", () => {
+  renderReport(
+    {
+      reportUnavailable: false,
+      report: null,
+      comparisonReport: null,
+      comparisonUnavailable: false,
+    },
+    { segmentBy: "product" },
+  );
+
+  expect(
+    screen.getByText(/Product totals require saved line discounts and tax allocations/),
+  ).toBeTruthy();
+  expect(screen.getByRole("option", { name: "Product" })).toBeTruthy();
+});
+
 it("shows currency totals and explicitly warns when source snapshots are incomplete", () => {
   renderReport({
     reportUnavailable: false,

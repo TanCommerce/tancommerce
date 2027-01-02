@@ -9,6 +9,26 @@ const couponSchema = z.object({
   couponId: z.string().trim().min(1).max(256).optional(),
   code: z.string().trim().min(1).max(64).optional(),
   discount: amountSchema,
+  lineDiscounts: z
+    .array(z.strictObject({ variantId: z.string().trim().min(1).max(256), amount: amountSchema }))
+    .max(500)
+    .optional(),
+});
+const revenueTaxLineSchema = z.object({
+  variantId: z.string().trim().min(1).max(256),
+  amount: amountSchema,
+  netAmount: amountSchema,
+  baseTaxAmount: amountSchema.optional(),
+  taxes: z
+    .array(
+      z.object({
+        rateId: z.union([z.string().trim().min(1), z.int().positive().safe()]),
+        amount: amountSchema,
+      }),
+    )
+    .max(100),
+  taxAmount: amountSchema,
+  grossAmount: amountSchema,
 });
 function couponSegmentKey(coupon: z.infer<typeof couponSchema>) {
   if (coupon.couponId) {
@@ -55,7 +75,14 @@ const pricingSnapshotSchema = z.object({
       discount: amountSchema.optional(),
       tax: amountSchema.optional(),
       shipping: amountSchema.optional(),
-      taxBreakdown: z.object({ taxAmount: amountSchema }).optional(),
+      taxBreakdown: z
+        .object({
+          priceBasis: z.enum(["exclusive", "inclusive"]).optional(),
+          taxAmount: amountSchema,
+          lines: z.array(revenueTaxLineSchema).max(500).optional(),
+          shipping: z.object({ amount: amountSchema, taxAmount: amountSchema }).optional(),
+        })
+        .optional(),
       fees: z
         .array(z.object({ amount: amountSchema, taxAmount: amountSchema }))
         .max(100)
@@ -897,7 +924,10 @@ export function buildRevenueReport(input: {
   if (input.segmentBy === "product") {
     if (
       report.totalsByCurrency.some(
-        (total) => total.ordersMissingSnapshot > 0 || total.ordersMissingRefundAllocation > 0,
+        (total) =>
+          total.ordersMissingSnapshot > 0 ||
+          total.ordersMissingRefundAllocation > 0 ||
+          total.ordersMissingCouponIdentity > 0,
       )
     ) {
       throw new CmsError(
@@ -905,11 +935,11 @@ export function buildRevenueReport(input: {
         "CONFLICT",
       );
     }
-    const byProduct = new Map<string, Array<RevenueReportOrder>>();
+    const byProduct = new Map<
+      string,
+      Array<RevenueReportOrder & { productSegmentShippingTax: number }>
+    >();
     for (const order of input.orders) {
-      if (!inReportRange(order, reportInput)) {
-        continue;
-      }
       const refundLedger = orderRefundLedgerSchema.safeParse(order.refundLedger);
       if (
         refundLedger.success &&
@@ -931,6 +961,9 @@ export function buildRevenueReport(input: {
           "CONFLICT",
         );
       }
+      if (!inReportRange(order, reportInput)) {
+        continue;
+      }
       const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
       if (!snapshot.success) {
         throw new CmsError(
@@ -940,23 +973,19 @@ export function buildRevenueReport(input: {
       }
       const adjustments = snapshot.data.adjustments;
       const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
-      if (
-        coupons.length > 0 ||
-        (adjustments?.discount ?? 0) > 0 ||
-        (adjustments?.tax ?? 0) > 0 ||
-        (adjustments?.shipping ?? 0) > 0 ||
-        (adjustments?.fees?.length ?? 0) > 0
-      ) {
+      const couponTotal = coupons.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
+      if (couponTotal !== BigInt(adjustments?.discount ?? 0)) {
         throw new CmsError(
-          "Revenue product segments are unsupported when order-level discounts, coupons, tax, shipping, or fees lack product allocations.",
+          "Revenue product segment coupon totals do not match the saved order discount.",
           "CONFLICT",
         );
       }
-      const lines = order.items;
+      const inputLines = order.items;
       if (
-        !lines?.length ||
-        lines.some(
+        !inputLines?.length ||
+        inputLines.some(
           (item) =>
+            !item.variantId ||
             !item.productId ||
             !Number.isSafeInteger(item.quantity) ||
             item.quantity <= 0 ||
@@ -969,6 +998,11 @@ export function buildRevenueReport(input: {
           "CONFLICT",
         );
       }
+      const lines = inputLines.map((item) => ({
+        ...item,
+        variantId: item.variantId!,
+        productId: item.productId!,
+      }));
       const lineSubtotal = lines.reduce(
         (sum, item) => sum + BigInt(item.unitAmount!) * BigInt(item.quantity),
         0n,
@@ -979,35 +1013,177 @@ export function buildRevenueReport(input: {
           "CONFLICT",
         );
       }
-      const productItems = new Map<
-        string,
-        Array<NonNullable<RevenueReportOrder["items"]>[number]>
-      >();
-      for (const line of lines) {
-        const productLines = productItems.get(line.productId!) ?? [];
-        productLines.push(line);
-        productItems.set(line.productId!, productLines);
+      const itemsByVariant = new Map(lines.map((line) => [line.variantId, line]));
+      if (itemsByVariant.size !== lines.length) {
+        throw new CmsError("Revenue product order lines are duplicated.", "CONFLICT");
       }
-      for (const [productId, productLines] of productItems) {
-        const subtotal = productLines.reduce(
-          (sum, item) => sum + BigInt(item.unitAmount!) * BigInt(item.quantity),
+      const discountsByVariant = new Map<string, bigint>();
+      for (const coupon of coupons) {
+        if (coupon.discount > 0 && !coupon.lineDiscounts) {
+          throw new CmsError(
+            "Revenue product segments require a saved line allocation for every applied coupon.",
+            "CONFLICT",
+          );
+        }
+        const couponVariants = new Set<string>();
+        for (const allocation of coupon.lineDiscounts ?? []) {
+          if (
+            !itemsByVariant.has(allocation.variantId) ||
+            couponVariants.has(allocation.variantId)
+          ) {
+            throw new CmsError("Revenue product coupon allocation is inconsistent.", "CONFLICT");
+          }
+          couponVariants.add(allocation.variantId);
+          discountsByVariant.set(
+            allocation.variantId,
+            (discountsByVariant.get(allocation.variantId) ?? 0n) + BigInt(allocation.amount),
+          );
+        }
+        const couponLineTotal = (coupon.lineDiscounts ?? []).reduce(
+          (sum, allocation) => sum + BigInt(allocation.amount),
           0n,
         );
-        if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+        if (couponLineTotal !== BigInt(coupon.discount)) {
+          throw new CmsError("Revenue product coupon allocation is incomplete.", "CONFLICT");
+        }
+      }
+      const taxBreakdown = adjustments?.taxBreakdown;
+      const taxLines = taxBreakdown?.lines ?? [];
+      const taxLinesByVariant = new Map(taxLines.map((line) => [line.variantId, line]));
+      if (
+        taxLinesByVariant.size !== taxLines.length ||
+        taxLines.some((line) => !itemsByVariant.has(line.variantId)) ||
+        (taxBreakdown?.shipping && taxBreakdown.shipping.amount !== (adjustments?.shipping ?? 0))
+      ) {
+        throw new CmsError("Revenue product tax allocation is inconsistent.", "CONFLICT");
+      }
+      const shippingTax = taxBreakdown?.shipping?.taxAmount ?? 0;
+      if (
+        (adjustments?.tax ?? 0) > 0 &&
+        (!taxBreakdown || (!taxLines.length && (adjustments.tax ?? 0) !== shippingTax))
+      ) {
+        throw new CmsError(
+          "Revenue product segments require saved product and shipping tax allocations.",
+          "CONFLICT",
+        );
+      }
+      const lineAmountsByVariant = new Map<string, { netSales: bigint; tax: bigint }>();
+      for (const line of lines) {
+        const subtotal = BigInt(line.unitAmount!) * BigInt(line.quantity);
+        const discount = discountsByVariant.get(line.variantId) ?? 0n;
+        const expectedAmount = subtotal - discount;
+        if (expectedAmount < 0n) {
+          throw new CmsError("Revenue product coupon exceeds its item subtotal.", "CONFLICT");
+        }
+        const taxLine = taxLinesByVariant.get(line.variantId);
+        if (taxLine) {
+          const taxTotal = taxLine.taxes.reduce((sum, tax) => sum + BigInt(tax.amount), 0n);
+          const inclusiveAmountValid =
+            taxLine.baseTaxAmount === undefined
+              ? taxLine.amount === taxLine.grossAmount
+              : taxLine.baseTaxAmount <= taxLine.amount &&
+                BigInt(taxLine.amount) - BigInt(taxLine.baseTaxAmount) ===
+                  BigInt(taxLine.netAmount);
+          const amountValid =
+            taxLine.amount === Number(expectedAmount) ||
+            (taxBreakdown?.priceBasis === "inclusive" && inclusiveAmountValid);
+          if (
+            !amountValid ||
+            taxTotal !== BigInt(taxLine.taxAmount) ||
+            BigInt(taxLine.netAmount) + BigInt(taxLine.taxAmount) !== BigInt(taxLine.grossAmount)
+          ) {
+            throw new CmsError("Revenue product tax allocation is inconsistent.", "CONFLICT");
+          }
+        } else if ((adjustments?.tax ?? 0) > shippingTax) {
+          throw new CmsError(
+            "Revenue product segments require a saved tax allocation for every product line.",
+            "CONFLICT",
+          );
+        }
+        lineAmountsByVariant.set(line.variantId, {
+          netSales: taxLine ? BigInt(taxLine.netAmount) : expectedAmount,
+          tax: BigInt(taxLine?.taxAmount ?? 0),
+        });
+      }
+      const totalQuantity = lines.reduce((sum, line) => sum + BigInt(line.quantity), 0n);
+      const allocateQuantityAmount = (amount: number, quantity: bigint, repeatCount: number) => {
+        const numerator = BigInt(amount) * quantity * BigInt(repeatCount);
+        const rounded = (numerator * 2n + totalQuantity) / (totalQuantity * 2n);
+        if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
           throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
         }
+        return Number(rounded);
+      };
+      const productItems = new Map<string, Array<(typeof lines)[number]>>();
+      for (const line of lines) {
+        const productLines = productItems.get(line.productId) ?? [];
+        productLines.push(line);
+        productItems.set(line.productId, productLines);
+      }
+      for (const [productId, productLines] of productItems) {
+        const productNetSales = productLines.reduce(
+          (sum, item) => sum + lineAmountsByVariant.get(item.variantId)!.netSales,
+          0n,
+        );
+        const productTax = productLines.reduce(
+          (sum, item) => sum + lineAmountsByVariant.get(item.variantId)!.tax,
+          0n,
+        );
+        const productQuantity = productLines.reduce((sum, item) => sum + BigInt(item.quantity), 0n);
+        const couponJoinFactor = Math.max(1, coupons.length);
+        const productShipping = allocateQuantityAmount(
+          adjustments?.shipping ?? 0,
+          productQuantity,
+          couponJoinFactor,
+        );
+        const productShippingTax = allocateQuantityAmount(
+          shippingTax,
+          productQuantity,
+          couponJoinFactor,
+        );
+        const couponJoinTotal = couponTotal * BigInt(productLines.length);
+        const scaledNetSales = productNetSales * BigInt(couponJoinFactor);
+        const scaledProductTax = productTax * BigInt(couponJoinFactor);
+        const scaledShippingTax = BigInt(productShippingTax);
+        const scaledShipping = BigInt(productShipping);
+        const syntheticTax = scaledProductTax + scaledShippingTax;
+        const syntheticSubtotal = scaledNetSales + couponJoinTotal;
+        if (
+          syntheticSubtotal > BigInt(Number.MAX_SAFE_INTEGER) ||
+          couponJoinTotal > BigInt(Number.MAX_SAFE_INTEGER) ||
+          syntheticTax > BigInt(Number.MAX_SAFE_INTEGER) ||
+          scaledShipping > BigInt(Number.MAX_SAFE_INTEGER)
+        ) {
+          throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
+        }
+        const syntheticCoupons = coupons.map((coupon) => ({
+          ...(coupon.couponId ? { couponId: coupon.couponId } : null),
+          ...(coupon.code ? { code: coupon.code } : null),
+          discount: safeAmount(BigInt(coupon.discount) * BigInt(productLines.length)),
+        }));
+        const repeatedProductLines = Array.from(
+          { length: couponJoinFactor },
+          () => productLines,
+        ).flat();
         const productOrders = byProduct.get(productId) ?? [];
         productOrders.push({
           ...order,
-          items: productLines,
+          items: repeatedProductLines,
           pricingSnapshot: {
             currency: order.currency,
-            subtotal: Number(subtotal),
-            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+            subtotal: Number(syntheticSubtotal),
+            adjustments: {
+              discount: Number(couponJoinTotal),
+              tax: Number(syntheticTax),
+              taxBreakdown: { taxAmount: Number(syntheticTax) },
+              shipping: Number(scaledShipping),
+            },
+            ...(syntheticCoupons.length ? { coupons: syntheticCoupons } : null),
           },
           refundLedger: { orderId: order.orderId, entries: [] },
           refundedAmount: 0,
           marketplaceRefundedAmount: 0,
+          productSegmentShippingTax: Number(scaledShippingTax),
         });
         byProduct.set(productId, productOrders);
       }
@@ -1023,11 +1199,31 @@ export function buildRevenueReport(input: {
           if (!segmented.totalsByCurrency.some((total) => total.orders > 0)) {
             return [];
           }
+          const shippingTaxByCurrency = new Map<string, bigint>();
+          for (const order of byProduct.get(productId)!) {
+            if (!inReportRange(order, { ...reportInput, startDate, endDate })) {
+              continue;
+            }
+            shippingTaxByCurrency.set(
+              order.currency,
+              (shippingTaxByCurrency.get(order.currency) ?? 0n) +
+                BigInt(order.productSegmentShippingTax),
+            );
+          }
           return [
             {
               segmentId: productId,
               segmentLabel: `Product ${productId}`,
-              totalsByCurrency: segmented.totalsByCurrency,
+              totalsByCurrency: segmented.totalsByCurrency.map((total) => ({
+                ...total,
+                grossSales: null,
+                taxes:
+                  total.taxes === null
+                    ? null
+                    : safeSignedAmount(
+                        BigInt(total.taxes) - (shippingTaxByCurrency.get(total.currency) ?? 0n),
+                      ),
+              })),
             },
           ];
         });
