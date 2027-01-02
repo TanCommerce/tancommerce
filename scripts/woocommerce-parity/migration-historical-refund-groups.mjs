@@ -111,11 +111,12 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!path || extra.length || (await stat(path)).size > 32 * 1024 * 1024) {
       throw new Error("Invalid manifest path or size.");
     }
-    const groups = planHistoricalRefundGroups(JSON.parse(await readFile(path, "utf8")));
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    const groups = planHistoricalRefundGroups(manifest);
     process.stdout.write(
       JSON.stringify(
         {
-          referenceVersion: "11.4.1",
+          referenceVersion: manifest.source.woocommerceVersion,
           canCutOver: false,
           groups: groups.map(({ kind, plan }) => ({ kind, request: plan.request })),
         },

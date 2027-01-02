@@ -128,7 +128,7 @@ export function reconcileHistoricalRefunds({ manifest, mappings, targets }) {
       };
     });
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: manifest.source.woocommerceVersion,
     matches: payments.matches && refunds.matches && rows.every((row) => !row.differences.length),
     matched: rows.filter((row) => !row.differences.length).length,
     rows,
