@@ -88,7 +88,7 @@ The bounded taxed refund comparisons are recorded in
 ## Remaining gaps
 
 Full WooCommerce product segmentation still needs reference fixtures for
-valid executable multiple-refund reference behavior, fee-only and shipping-only refunds, empty
+fee-only and shipping-only refunds, empty
 periods, and currencies. TanCommerce's positive `returns` sign differs from
 WooCommerce's negative product-segment `refunds` field. Product labels need
 authorized catalog presentation metadata with deletion and renaming semantics

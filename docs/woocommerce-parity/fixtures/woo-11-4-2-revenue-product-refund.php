@@ -126,28 +126,34 @@ $order->save();
 
 $line_item_id = array_key_first( $order->get_items( 'line_item' ) );
 $shipping_item_id = array_key_first( $order->get_items( 'shipping' ) );
-$refund = wc_create_refund(
-	array(
-		'amount'   => 33.00,
-		'reason'   => 'Product-segment parity fixture',
-		'order_id' => $order->get_id(),
-		'date_created' => new WC_DateTime( '2026-11-04 12:00:00', new DateTimeZone( 'UTC' ) ),
-		'line_items' => array(
-			$line_item_id     => array( 'qty' => 1, 'refund_total' => 25.00, 'refund_tax' => array( $tax_rate_id => 2.50 ) ),
-			$shipping_item_id => array( 'qty' => 1, 'refund_total' => 5.00, 'refund_tax' => array( $tax_rate_id => 0.50 ) ),
-		),
-	)
-);
-if ( is_wp_error( $refund ) ) {
-	throw new RuntimeException( $refund->get_error_message() );
+$refunds = array();
+foreach ( array( '2026-11-04 10:00:00', '2026-11-04 16:00:00' ) as $refund_date ) {
+	$refund = wc_create_refund(
+		array(
+			'amount'       => 30.25,
+			'reason'       => 'Product-segment repeated partial refund fixture',
+			'order_id'     => $order->get_id(),
+			'date_created' => new WC_DateTime( $refund_date, new DateTimeZone( 'UTC' ) ),
+			'line_items'   => array(
+				$line_item_id     => array( 'qty' => 1, 'refund_total' => 25.00, 'refund_tax' => array( $tax_rate_id => 2.50 ) ),
+				$shipping_item_id => array( 'qty' => 1, 'refund_total' => 2.50, 'refund_tax' => array( $tax_rate_id => 0.25 ) ),
+			),
+		)
+	);
+	if ( is_wp_error( $refund ) ) {
+		throw new RuntimeException( $refund->get_error_message() );
+	}
+	$refund->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
+	$refund->save();
+	$refunds[] = $refund;
 }
-$refund->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
-$refund->save();
 
 Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore::sync_order( $order->get_id() );
 Automattic\WooCommerce\Admin\API\Reports\Products\DataStore::sync_order_products( $order->get_id() );
-Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore::sync_order( $refund->get_id() );
-Automattic\WooCommerce\Admin\API\Reports\Products\DataStore::sync_order_products( $refund->get_id() );
+foreach ( $refunds as $refund ) {
+	Automattic\WooCommerce\Admin\API\Reports\Orders\Stats\DataStore::sync_order( $refund->get_id() );
+	Automattic\WooCommerce\Admin\API\Reports\Products\DataStore::sync_order_products( $refund->get_id() );
+}
 
 $query = new Automattic\WooCommerce\Admin\API\Reports\Revenue\Query(
 	array(
@@ -176,9 +182,10 @@ $intervals = array_map(
 );
 $lookup_rows = $GLOBALS['wpdb']->get_results(
 	$GLOBALS['wpdb']->prepare(
-		"SELECT order_id, product_id, product_qty, product_net_revenue, tax_amount, shipping_amount, product_gross_revenue FROM {$GLOBALS['wpdb']->prefix}wc_order_product_lookup WHERE order_id IN (%d, %d) ORDER BY order_id, order_item_id",
+		"SELECT order_id, product_id, product_qty, product_net_revenue, tax_amount, shipping_amount, product_gross_revenue FROM {$GLOBALS['wpdb']->prefix}wc_order_product_lookup WHERE order_id IN (%d, %d, %d) ORDER BY order_id, order_item_id",
 		$order->get_id(),
-		$refund->get_id()
+		$refunds[0]->get_id(),
+		$refunds[1]->get_id()
 	),
 	ARRAY_A
 );
@@ -190,9 +197,9 @@ WP_CLI::line(
 			'product_id'           => $product->get_id(),
 			'tax_rate_id'          => $tax_rate_id,
 			'order_id'             => $order->get_id(),
-			'refund_id'            => $refund->get_id(),
+			'refund_ids'           => array_map( static fn( $refund ) => $refund->get_id(), $refunds ),
 			'order_total'          => $order->get_total(),
-			'refund_total'         => $refund->get_total(),
+			'refund_totals'        => array_map( static fn( $refund ) => $refund->get_total(), $refunds ),
 			'product_lookup_rows'  => $lookup_rows,
 			'order_totals'         => $totals,
 			'intervals'            => $intervals,
@@ -201,7 +208,7 @@ WP_CLI::line(
 	)
 );
 
-foreach ( array( $refund->get_id(), $order->get_id() ) as $owned_order_id ) {
+foreach ( array_merge( array_map( static fn( $refund ) => $refund->get_id(), $refunds ), array( $order->get_id() ) ) as $owned_order_id ) {
 	$owned_order = wc_get_order( $owned_order_id );
 	if ( $owned_order ) {
 		$owned_order->delete( true );
