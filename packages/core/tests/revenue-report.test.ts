@@ -43,7 +43,7 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
     ],
   });
   expect(report).toMatchObject({
-    dateBasis: "order_placement",
+    dateBasis: "payment_recorded",
     refundDateBasis: "original_order_placement",
     complete: true,
     totalsByCurrency: [
@@ -111,6 +111,41 @@ it("returns daily per-currency rows using store-local order placement dates", ()
   expect(report.totalsByCurrency).toMatchObject([
     { currency: "USD", orders: 3, itemsSold: 6, couponCount: 1, grossSales: 23_000 },
   ]);
+});
+
+it("groups paid-date revenue by the recorded payment date and falls back for legacy paid orders", () => {
+  const report = buildRevenueReport({
+    startDate: "2026-12-21",
+    endDate: "2026-12-21",
+    timeZone: "UTC",
+    dateType: "paid",
+    interval: "day",
+    orders: [
+      {
+        ...baseOrder,
+        placedAt: "2026-12-20T23:00:00.000Z",
+        paidAt: "2026-12-21T01:00:00.000Z",
+      },
+      {
+        ...baseOrder,
+        orderId: "legacy-paid",
+        placedAt: "2026-12-21T02:00:00.000Z",
+        refundLedger: { orderId: "legacy-paid", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "not-paid",
+        paymentStatus: "unpaid",
+        placedAt: "2026-12-21T03:00:00.000Z",
+        refundLedger: { orderId: "not-paid", entries: [] },
+      },
+    ],
+  });
+  expect(report).toMatchObject({
+    dateBasis: "payment_recorded",
+    totalsByCurrency: [{ currency: "USD", orders: 2 }],
+    totalsByInterval: [{ intervalStart: "2026-12-21", totalsByCurrency: [{ orders: 2 }] }],
+  });
 });
 
 it("groups revenue intervals with the configured store week start and calendar boundaries", () => {

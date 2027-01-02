@@ -175,6 +175,7 @@ const revenueReportInputSchema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     interval: z.enum(["day", "week", "month", "quarter", "year"]).default("week"),
+    dateType: z.enum(["created", "paid"]).default("paid"),
   })
   .refine(({ startDate, endDate }) => startDate <= endDate, {
     message: "The report start date must be on or before its end date.",
@@ -4576,7 +4577,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
       input: revenueReportInputSchema,
       async run(input, context) {
         const staff = requireStaffOrderAccess(context);
-        const { startDate, endDate, interval } = revenueReportInputSchema.parse(input);
+        const { startDate, endDate, interval, dateType } = revenueReportInputSchema.parse(input);
         const timeZone = await loadStoreTimeZone();
         const weekStartsOn = interval === "week" ? await loadStoreWeekStartsOn() : 1;
         const range = storeCalendarDateRange({ startDate, endDate, timeZone });
@@ -4600,8 +4601,17 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
                   ...staff,
                   cursor,
                   limit: 50,
-                  placedAtFrom: range.startInclusive,
-                  placedAtBefore: range.endExclusive,
+                  ...(dateType === "paid"
+                    ? {
+                        paymentWindow: {
+                          from: range.startInclusive,
+                          through: new Date(Date.parse(range.endExclusive) - 1).toISOString(),
+                        },
+                      }
+                    : {
+                        placedAtFrom: range.startInclusive,
+                        placedAtBefore: range.endExclusive,
+                      }),
                 }),
               );
           } catch {
@@ -4637,17 +4647,20 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               }
               throw error;
             }
-            const placedAt = Date.parse(result.placedAt);
+            const reportAt = Date.parse(
+              dateType === "paid" ? (result.paidAt ?? result.placedAt) : result.placedAt,
+            );
             if (
-              !Number.isFinite(placedAt) ||
-              placedAt < Date.parse(range.startInclusive) ||
-              placedAt >= Date.parse(range.endExclusive)
+              !Number.isFinite(reportAt) ||
+              reportAt < Date.parse(range.startInclusive) ||
+              reportAt >= Date.parse(range.endExclusive)
             ) {
               throw new CmsError("Authorized revenue report discovery is unavailable.", "INTERNAL");
             }
             orders.push({
               orderId: result.summary.orderId,
               placedAt: result.placedAt,
+              ...(result.paidAt ? { paidAt: result.paidAt } : null),
               status: result.summary.status,
               paymentStatus: result.summary.paymentStatus,
               currency: result.summary.currency,
@@ -4664,7 +4677,15 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
           seenCursors.add(page.nextCursor);
           cursor = page.nextCursor;
         }
-        return buildRevenueReport({ orders, startDate, endDate, timeZone, interval, weekStartsOn });
+        return buildRevenueReport({
+          orders,
+          startDate,
+          endDate,
+          timeZone,
+          interval,
+          weekStartsOn,
+          dateType,
+        });
       },
     }),
     defineOp({

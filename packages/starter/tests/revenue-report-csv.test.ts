@@ -6,6 +6,7 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
     startDate: "2026-12-20",
     endDate: "2026-12-21",
     timeZone: '=HYPERLINK("unsafe")',
+    dateBasis: "payment_recorded",
     interval: "day",
     totalsByCurrency: [
       {
@@ -77,16 +78,16 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
   });
   expect(csv).toContain('"\'=HYPERLINK(""unsafe"")"');
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","USD","1","false","1","0","0","1","0","","","","","","","","",""',
+    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","paid","USD","1","false","1","0","0","1","0","","","","","","","","",""',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","EUR","2","true","0","0","0","0","0","2","1","10000","500","1000","8500","900","2000","11400"',
+    '"2026-12-20","2026-12-21","summary","day","","\'=HYPERLINK(""unsafe"")","paid","EUR","2","true","0","0","0","0","0","2","1","10000","500","1000","8500","900","2000","11400"',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","interval","day","2026-12-20","\'=HYPERLINK(""unsafe"")","EUR","1","true","0","0","0","0","0","1","0","5000","0","0","5000","0","0","5000"',
+    '"2026-12-20","2026-12-21","interval","day","2026-12-20","\'=HYPERLINK(""unsafe"")","paid","EUR","1","true","0","0","0","0","0","1","0","5000","0","0","5000","0","0","5000"',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","interval","day","2026-12-19","\'=HYPERLINK(""unsafe"")","","0","true","0","0","0","0","0","","","","","","","","",""',
+    '"2026-12-20","2026-12-21","interval","day","2026-12-19","\'=HYPERLINK(""unsafe"")","paid","","0","true","0","0","0","0","0","","","","","","","","",""',
   );
   expect(csv.endsWith("\r\n")).toBe(true);
 });

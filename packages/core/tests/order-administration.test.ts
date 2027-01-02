@@ -6188,7 +6188,7 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
   }
   await expect(
     operation.run(
-      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day" },
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day", dateType: "created" },
       staffContext(),
     ),
   ).resolves.toMatchObject({
@@ -6217,13 +6217,13 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
   );
   await expect(
     operation.run(
-      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day" },
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "day", dateType: "created" },
       { ...staffContext(), actor: "agent" },
     ),
   ).rejects.toThrow();
   await expect(
     operation.run(
-      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "week" },
+      { startDate: "2026-12-20", endDate: "2026-12-20", interval: "week", dateType: "created" },
       staffContext(),
     ),
   ).resolves.toMatchObject({
@@ -6232,6 +6232,53 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
       { intervalStart: "2026-12-14", totalsByCurrency: [{ currency: "USD", orders: 1 }] },
     ],
   });
+});
+
+it("discovers revenue by payment date and rechecks the saved paid timestamp", async () => {
+  await order("revenue-paid-date", {
+    placedAt: "2026-12-20T23:00:00.000Z",
+    paidAt: "2026-12-21T01:00:00.000Z",
+    amount: 11_900,
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 10_000,
+      adjustments: { discount: 1000, tax: 900, shipping: 2000, taxBreakdown: { taxAmount: 900 } },
+      coupon: {
+        code: "SAVE10",
+        discount: 1000,
+        lineDiscounts: [{ variantId: "blue", amount: 1000 }],
+      },
+    },
+  });
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: ["revenue-paid-date"],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({
+    listAuthorizedOrders,
+    authorize: async ({ orderId }) => orderId === "revenue-paid-date",
+  }).find(({ name }) => name === "tancommerceGetRevenueReport");
+  if (!operation || operation.name !== "tancommerceGetRevenueReport") {
+    throw new Error("Revenue report operation is unavailable.");
+  }
+  await expect(
+    operation.run(
+      { startDate: "2026-12-21", endDate: "2026-12-21", interval: "day", dateType: "paid" },
+      staffContext(),
+    ),
+  ).resolves.toMatchObject({
+    dateBasis: "payment_recorded",
+    totalsByCurrency: [{ currency: "USD", orders: 1, grossSales: 10_000 }],
+    totalsByInterval: [{ intervalStart: "2026-12-21", totalsByCurrency: [{ orders: 1 }] }],
+  });
+  expect(listAuthorizedOrders).toHaveBeenCalledWith(
+    expect.objectContaining({
+      paymentWindow: {
+        from: "2026-12-21T00:00:00.000Z",
+        through: "2026-12-21T23:59:59.999Z",
+      },
+    }),
+  );
 });
 
 it("reports rolling net paid revenue by currency and uses the payment date before placement", async () => {

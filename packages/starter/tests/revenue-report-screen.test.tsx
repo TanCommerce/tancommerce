@@ -21,9 +21,12 @@ const session = normalizeSession({
   permissions: ["content.read"],
 });
 
-function renderReport(result: ReturnType<typeof Route.useLoaderData>) {
+function renderReport(
+  result: ReturnType<typeof Route.useLoaderData>,
+  search: ReturnType<typeof Route.useSearch> = {},
+) {
   vi.spyOn(Route, "useRouteContext").mockReturnValue({ session });
-  vi.spyOn(Route, "useSearch").mockReturnValue({});
+  vi.spyOn(Route, "useSearch").mockReturnValue(search);
   vi.spyOn(Route, "useLoaderData").mockReturnValue(result);
   const Screen = Route.options.component;
   if (!Screen) {
@@ -116,6 +119,31 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
   expect(screen.getByRole("table", { name: "Revenue by day" })).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
   expect(screen.getByRole("link", { name: "Download report CSV" })).toBeTruthy();
+});
+
+it("offers created and paid order date types and labels a paid-date report", () => {
+  renderReport(
+    {
+      reportUnavailable: false,
+      report: {
+        startDate: "2026-12-21",
+        endDate: "2026-12-21",
+        timeZone: "UTC",
+        dateBasis: "payment_recorded",
+        refundDateBasis: "original_order_placement",
+        complete: true,
+        interval: "day",
+        totalsByCurrency: [],
+        totalsByInterval: [],
+      },
+    },
+    { dateType: "paid" },
+  );
+  const dateType = screen.getByRole<HTMLSelectElement>("combobox", { name: "Order date" });
+  expect(dateType.value).toBe("paid");
+  expect(within(dateType).getByRole("option", { name: "Date created" })).toBeTruthy();
+  expect(within(dateType).getByRole("option", { name: "Date paid" })).toBeTruthy();
+  expect(screen.getByText(/Orders paid from 2026-12-21 through 2026-12-21/)).toBeTruthy();
 });
 
 it("shows and preserves report periods when the selected range has no orders", () => {

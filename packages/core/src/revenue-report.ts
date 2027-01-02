@@ -34,6 +34,7 @@ type RevenueReportInterval = z.infer<typeof intervalSchema>;
 export type RevenueReportOrder = {
   orderId: string;
   placedAt: string;
+  paidAt?: string;
   status: string;
   paymentStatus: string;
   currency: string;
@@ -84,7 +85,7 @@ type RevenueReportResult = {
   startDate: string;
   endDate: string;
   timeZone: string;
-  dateBasis: "order_placement";
+  dateBasis: "order_placement" | "payment_recorded";
   refundDateBasis: "original_order_placement";
   complete: boolean;
   totalsByCurrency: Array<RevenueCurrencyTotals>;
@@ -213,7 +214,7 @@ function reportable(order: RevenueReportOrder) {
 }
 
 /**
- * Build a conservative, order-placement-date revenue summary from saved order snapshots.
+ * Build a conservative revenue summary from saved order snapshots using the selected order date.
  * It leaves a currency total unavailable when a source order has incomplete money evidence.
  */
 function buildRevenueReportInternal(
@@ -224,6 +225,7 @@ function buildRevenueReportInternal(
     timeZone: string;
     interval: RevenueReportInterval;
     weekStartsOn: number;
+    dateType: "created" | "paid";
   },
   includeDailyTotals: boolean,
 ): RevenueReportResult {
@@ -241,7 +243,11 @@ function buildRevenueReportInternal(
     if (!reportable(order)) {
       continue;
     }
-    const date = localDate(order.placedAt, input.timeZone);
+    const paidAt = order.paidAt ?? order.placedAt;
+    if (input.dateType === "paid" && order.paymentStatus === "no_payment_required") {
+      continue;
+    }
+    const date = localDate(input.dateType === "paid" ? paidAt : order.placedAt, input.timeZone);
     if (date < input.startDate || date > input.endDate) {
       throw new CmsError(
         "Revenue report discovery returned an order outside the date range.",
@@ -441,7 +447,10 @@ function buildRevenueReportInternal(
       if (!reportable(order)) {
         continue;
       }
-      const date = localDate(order.placedAt, input.timeZone);
+      const date = localDate(
+        input.dateType === "paid" ? (order.paidAt ?? order.placedAt) : order.placedAt,
+        input.timeZone,
+      );
       if (date < input.startDate || date > input.endDate) {
         continue;
       }
@@ -506,7 +515,8 @@ function buildRevenueReportInternal(
     startDate: input.startDate,
     endDate: input.endDate,
     timeZone: input.timeZone,
-    dateBasis: "order_placement" as const,
+    dateBasis:
+      input.dateType === "paid" ? ("payment_recorded" as const) : ("order_placement" as const),
     refundDateBasis: "original_order_placement" as const,
     complete: totalsByCurrency.every(({ complete }) => complete),
     totalsByCurrency,
@@ -524,12 +534,14 @@ export function buildRevenueReport(input: {
   timeZone: string;
   interval?: RevenueReportInterval;
   weekStartsOn?: number;
+  dateType?: "created" | "paid";
 }) {
   return buildRevenueReportInternal(
     {
       ...input,
       interval: input.interval ?? "week",
       weekStartsOn: input.weekStartsOn ?? defaultStoreWeekStartsOn,
+      dateType: input.dateType ?? "paid",
     },
     true,
   );
