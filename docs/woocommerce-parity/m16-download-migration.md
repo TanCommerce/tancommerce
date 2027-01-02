@@ -7,6 +7,15 @@ download settings in this manifest are also accepted from 11.4.2 product
 records. WooCommerce 11.4.2 does not change the product REST controller in the
 tagged diff. Virtual shipping and download access are independent settings.
 
+The current [WooCommerce REST API v3 customer downloads contract](https://github.com/woocommerce/woocommerce/blob/trunk/docs/apis/rest-api/v3/customers.mdx)
+was reviewed on 2027-01-02. `GET /wp-json/wc/v3/customers/<id>/downloads`
+returns order and product identity, file name, remaining downloads and expiry.
+Its documented response also contains `download_url`, `order_key`, and a file
+URL. Those values can grant access or disclose source storage locations, so a
+migration manifest or report must omit them. The response contract has no
+original grant limit or consumed-download count. TanCommerce cannot reconstruct
+both `downloadLimit` and `downloadCount` exactly from the standard response.
+
 Run `node scripts/woocommerce-parity/migration-downloads.mjs /protected/manifest.json`.
 The manifest has `woocommerceVersion` set to `11.4.1` or `11.4.2` and a `rows`
 array.
@@ -33,6 +42,18 @@ the host's private media process first. Verify a paid checkout, denied access
 for another shopper, expiry and exhausted limits on the target host. Keep the
 manifest and output private. This preview does not create assets, write CMS
 records, migrate historical entitlements or authorize cutover.
+
+Historical permission migration is unsupported by this product-settings
+preview. A future importer needs an authorized source export that provides the
+original limit and consumed count, a unique order-line and customer-ownership
+mapping, current permission/revocation state, expiry in a declared timezone,
+and a private asset mapping. The importer must reject missing ownership,
+guest or anonymized orders without sufficient owner evidence, orphaned orders,
+unmapped files, malformed counts and duplicate permission identities. It must
+never copy source download URLs or order keys into a TanCommerce grant. WooCommerce
+documentation says an anonymized order can make its existing download link
+invalid, which blocks a safe access claim from the permission row alone. See
+the official [WooCommerce download troubleshooting guidance](https://woocommerce.com/document/digital-downloadable-product-handling/).
 
 The [local tests](../../scripts/woocommerce-parity/migration-downloads.test.mjs)
 cover physical and virtual downloads, variation mapping, redaction and rejected

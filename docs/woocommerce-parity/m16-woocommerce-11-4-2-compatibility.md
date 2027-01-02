@@ -86,14 +86,15 @@ fixture is documented in the [M16 restore rehearsal](./m16-local-restore-rehears
 and does not substitute for a representative host's backup, rollback or cutover
 rehearsal.
 
-## Evidence needed to open the 11.4.2 gate
+## Evidence needed for complete 11.4.2 migration support
 
 - Compare 11.4.1 and 11.4.2 tagged fields consumed by every remaining product,
   variation, customer, order, refund and tax planner and reconciler.
 - Add bounded 11.4.2 fixtures for each reviewed source contract, including
   missing, malformed, private, duplicate and unsupported values.
 - Make each output report the actual source version and verify mixed or
-  unsupported versions fail closed before enabling 11.4.2 in the coordinator.
+  unsupported versions fail closed before expanding the coordinator beyond
+  its tested bounded inputs.
 - Run the complete M16 planner/reconciliation suite against those fixtures,
   then separately rehearse host authorization, backup, restore, rollback and
   released artifacts.
