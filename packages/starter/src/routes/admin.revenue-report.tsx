@@ -22,7 +22,7 @@ const searchSchema = z.object({
   endDate: z.iso.date().optional(),
   interval: z.enum(["day", "week", "month", "quarter", "year"]).default("day"),
   dateType: z.enum(["created", "paid", "completed"]).default("paid"),
-  segmentBy: z.enum(["coupon"]).optional(),
+  segmentBy: z.enum(["coupon", "product"]).optional(),
   compareTo: z.enum(["previous_period", "previous_year"]).optional(),
 });
 const amount = z.int().safe().nullable();
@@ -447,7 +447,14 @@ function RevenueReportScreen() {
         <select id="revenue-segment-by" name="segmentBy" defaultValue={search.segmentBy ?? ""}>
           <option value="">No segmentation</option>
           <option value="coupon">Coupon</option>
+          <option value="product">Product</option>
         </select>
+        {search.segmentBy === "product" ? (
+          <p>
+            Product totals are available only when saved line amounts reconcile and no product-level
+            discount, tax, shipping, fee, or refund allocation is missing.
+          </p>
+        ) : null}
         <label htmlFor="revenue-compare">Compare with</label>
         <select id="revenue-compare" name="compareTo" defaultValue={search.compareTo ?? ""}>
           <option value="">No comparison</option>
@@ -615,7 +622,7 @@ function RevenueReportScreen() {
           />
           {report.segments?.length ? (
             <AdminDataTable
-              caption="Revenue by coupon"
+              caption={`Revenue by ${search.segmentBy ?? "segment"}`}
               rows={report.segments.flatMap((segment) =>
                 segment.totalsByCurrency.map((total) => ({
                   segmentId: segment.segmentId,
@@ -625,7 +632,11 @@ function RevenueReportScreen() {
               )}
               getRowId={(row) => `${row.segmentId}:${row.currency}`}
               columns={[
-                { id: "coupon", label: "Coupon", render: (row) => row.segmentLabel },
+                {
+                  id: "segment",
+                  label: search.segmentBy === "product" ? "Product" : "Coupon",
+                  render: (row) => row.segmentLabel,
+                },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "orders", label: "Orders", render: (row) => row.orders },
                 {
@@ -702,7 +713,7 @@ function RevenueReportScreen() {
           )}
           {report.totalsByInterval.some((period) => period.segments?.length) ? (
             <AdminDataTable
-              caption={`Revenue by coupon and ${report.interval}`}
+              caption={`Revenue by ${search.segmentBy === "product" ? "product" : "coupon"} and ${report.interval}`}
               rows={report.totalsByInterval.flatMap((period) =>
                 (period.segments ?? []).flatMap((segment) =>
                   segment.totalsByCurrency.map((total) => ({
@@ -716,7 +727,11 @@ function RevenueReportScreen() {
               getRowId={(row) => `${row.date}:${row.segmentId}:${row.currency}`}
               columns={[
                 { id: "date", label: "Period start", render: (row) => row.date },
-                { id: "coupon", label: "Coupon", render: (row) => row.segmentLabel },
+                {
+                  id: "segment",
+                  label: search.segmentBy === "product" ? "Product" : "Coupon",
+                  render: (row) => row.segmentLabel,
+                },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "orders", label: "Orders", render: (row) => row.orders },
                 {

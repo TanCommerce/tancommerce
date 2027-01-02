@@ -209,6 +209,7 @@ it("shows coupon-segment totals and interval values when requested", () => {
   expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Segment by" }).value).toBe(
     "coupon",
   );
+  expect(screen.getByRole("option", { name: "Product" })).toBeTruthy();
   expect(screen.getByRole("table", { name: "Revenue by coupon" })).toBeTruthy();
   expect(screen.getByRole("table", { name: "Revenue by coupon and day" })).toBeTruthy();
   expect(screen.getAllByText("Save10")).toHaveLength(2);

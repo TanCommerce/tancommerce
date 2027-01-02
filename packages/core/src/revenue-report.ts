@@ -20,6 +20,33 @@ function couponSegmentKey(coupon: z.infer<typeof couponSchema>) {
 function couponSegmentIdentity(key: string) {
   return key.startsWith("id:") ? key.slice(3) : key.slice(5);
 }
+function inReportRange(
+  order: RevenueReportOrder,
+  input: {
+    startDate: string;
+    endDate: string;
+    timeZone: string;
+    dateType: "created" | "paid" | "completed";
+  },
+) {
+  if (
+    !reportable(order) ||
+    (input.dateType === "paid" && order.paymentStatus === "no_payment_required")
+  ) {
+    return false;
+  }
+  const reportAt =
+    input.dateType === "paid"
+      ? (order.paidAt ?? order.placedAt)
+      : input.dateType === "completed"
+        ? order.completedAt
+        : order.placedAt;
+  if (!reportAt) {
+    return false;
+  }
+  const date = localDate(reportAt, input.timeZone);
+  return date >= input.startDate && date <= input.endDate;
+}
 const pricingSnapshotSchema = z.object({
   currency: z.string().regex(/^[A-Z]{3}$/),
   subtotal: amountSchema,
@@ -855,7 +882,7 @@ export function buildRevenueReport(input: {
   interval?: RevenueReportInterval;
   weekStartsOn?: number;
   dateType?: "created" | "paid" | "completed";
-  segmentBy?: "coupon";
+  segmentBy?: "coupon" | "product";
 }) {
   const reportInput = {
     ...input,
@@ -866,6 +893,163 @@ export function buildRevenueReport(input: {
   const report = buildRevenueReportInternal(reportInput, true);
   if (!input.segmentBy) {
     return report;
+  }
+  if (input.segmentBy === "product") {
+    if (
+      report.totalsByCurrency.some(
+        (total) => total.ordersMissingSnapshot > 0 || total.ordersMissingRefundAllocation > 0,
+      )
+    ) {
+      throw new CmsError(
+        "Revenue product segments require complete order snapshots and refund allocations.",
+        "CONFLICT",
+      );
+    }
+    const byProduct = new Map<string, Array<RevenueReportOrder>>();
+    for (const order of input.orders) {
+      if (!inReportRange(order, reportInput)) {
+        continue;
+      }
+      const refundLedger = orderRefundLedgerSchema.safeParse(order.refundLedger);
+      if (
+        refundLedger.success &&
+        refundLedger.data.orderId === order.orderId &&
+        refundLedger.data.entries.some((entry) => {
+          if (entry.status !== "recorded") {
+            return false;
+          }
+          const timestamp = refundEventTimestamp(entry);
+          if (timestamp === null) {
+            return false;
+          }
+          const date = refundEventDate(timestamp, reportInput.timeZone);
+          return date >= input.startDate && date <= input.endDate;
+        })
+      ) {
+        throw new CmsError(
+          "Revenue product segments are unsupported when recorded refunds lack product allocations.",
+          "CONFLICT",
+        );
+      }
+      const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
+      if (!snapshot.success) {
+        throw new CmsError(
+          "Revenue product segments require complete order snapshots.",
+          "CONFLICT",
+        );
+      }
+      const adjustments = snapshot.data.adjustments;
+      const coupons = snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+      if (
+        coupons.length > 0 ||
+        (adjustments?.discount ?? 0) > 0 ||
+        (adjustments?.tax ?? 0) > 0 ||
+        (adjustments?.shipping ?? 0) > 0 ||
+        (adjustments?.fees?.length ?? 0) > 0
+      ) {
+        throw new CmsError(
+          "Revenue product segments are unsupported when order-level discounts, coupons, tax, shipping, or fees lack product allocations.",
+          "CONFLICT",
+        );
+      }
+      const lines = order.items;
+      if (
+        !lines?.length ||
+        lines.some(
+          (item) =>
+            !item.productId ||
+            !Number.isSafeInteger(item.quantity) ||
+            item.quantity <= 0 ||
+            !Number.isSafeInteger(item.unitAmount) ||
+            (item.unitAmount ?? -1) < 0,
+        )
+      ) {
+        throw new CmsError(
+          "Revenue product segments require saved product identity, quantity, and unit amount for every order item.",
+          "CONFLICT",
+        );
+      }
+      const lineSubtotal = lines.reduce(
+        (sum, item) => sum + BigInt(item.unitAmount!) * BigInt(item.quantity),
+        0n,
+      );
+      if (lineSubtotal !== BigInt(snapshot.data.subtotal)) {
+        throw new CmsError(
+          "Revenue product segments require line amounts that reconcile to the saved order subtotal.",
+          "CONFLICT",
+        );
+      }
+      const productItems = new Map<
+        string,
+        Array<NonNullable<RevenueReportOrder["items"]>[number]>
+      >();
+      for (const line of lines) {
+        const productLines = productItems.get(line.productId!) ?? [];
+        productLines.push(line);
+        productItems.set(line.productId!, productLines);
+      }
+      for (const [productId, productLines] of productItems) {
+        const subtotal = productLines.reduce(
+          (sum, item) => sum + BigInt(item.unitAmount!) * BigInt(item.quantity),
+          0n,
+        );
+        if (subtotal > BigInt(Number.MAX_SAFE_INTEGER)) {
+          throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
+        }
+        const productOrders = byProduct.get(productId) ?? [];
+        productOrders.push({
+          ...order,
+          items: productLines,
+          pricingSnapshot: {
+            currency: order.currency,
+            subtotal: Number(subtotal),
+            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          },
+          refundLedger: { orderId: order.orderId, entries: [] },
+          refundedAmount: 0,
+          marketplaceRefundedAmount: 0,
+        });
+        byProduct.set(productId, productOrders);
+      }
+    }
+    const buildProductSegments = (startDate: string, endDate: string) =>
+      [...byProduct.keys()]
+        .sort((left, right) => left.localeCompare(right))
+        .flatMap((productId) => {
+          const segmented = buildRevenueReportInternal(
+            { ...reportInput, startDate, endDate, orders: byProduct.get(productId)! },
+            false,
+          );
+          if (!segmented.totalsByCurrency.some((total) => total.orders > 0)) {
+            return [];
+          }
+          return [
+            {
+              segmentId: productId,
+              segmentLabel: `Product ${productId}`,
+              totalsByCurrency: segmented.totalsByCurrency,
+            },
+          ];
+        });
+    return {
+      ...report,
+      segments: buildProductSegments(input.startDate, input.endDate),
+      totalsByInterval: report.totalsByInterval.map((period) => {
+        const next = nextIntervalStart(period.intervalStart, reportInput.interval);
+        const periodStart =
+          period.intervalStart < input.startDate ? input.startDate : period.intervalStart;
+        const nextDate = new Date(`${next}T00:00:00.000Z`);
+        nextDate.setUTCDate(nextDate.getUTCDate() - 1);
+        const endDate = nextDate.toISOString().slice(0, 10);
+        return {
+          ...period,
+          segments: buildProductSegments(
+            periodStart,
+            endDate > input.endDate ? input.endDate : endDate,
+          ),
+        };
+      }),
+    };
   }
   const couponIdentityMissingInRange = input.orders.some((order) => {
     const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);

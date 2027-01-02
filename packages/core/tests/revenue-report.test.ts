@@ -176,6 +176,88 @@ it("returns coupon-segment totals and selected-period rows", () => {
   ]);
 });
 
+it("segments eligible Revenue rows by saved product identity", () => {
+  const report = buildRevenueReport({
+    ...range,
+    interval: "day",
+    segmentBy: "product",
+    orders: [
+      {
+        ...baseOrder,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          {
+            variantId: "variant-carafe",
+            productId: "product-carafe",
+            quantity: 2,
+            unitAmount: 2000,
+          },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 5000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-carafe",
+      totalsByCurrency: [{ orders: 1, itemsSold: 2, couponCount: 0, grossSales: 4000 }],
+    },
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [{ orders: 1, itemsSold: 1, couponCount: 0, grossSales: 1000 }],
+    },
+  ]);
+  expect(report.totalsByInterval[0]?.segments).toHaveLength(2);
+});
+
+it("fails closed for product segments when order-level adjustments have no product allocation", () => {
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      segmentBy: "product",
+      orders: [
+        {
+          ...baseOrder,
+          items: [
+            { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          ],
+          pricingSnapshot: {
+            currency: "USD",
+            subtotal: 1000,
+            adjustments: { discount: 100, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+            coupon: { code: "SAVE1", discount: 100 },
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue product segments are unsupported when order-level discounts");
+});
+
+it("fails closed when a saved order line has no historical product identity", () => {
+  expect(() =>
+    buildRevenueReport({
+      ...range,
+      segmentBy: "product",
+      orders: [
+        {
+          ...baseOrder,
+          items: [{ variantId: "variant-mug", quantity: 1, unitAmount: 1000 }],
+          pricingSnapshot: {
+            currency: "USD",
+            subtotal: 1000,
+            adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+          },
+        },
+      ],
+    }),
+  ).toThrow("Revenue product segments require saved product identity");
+});
+
 it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two coupons", () => {
   const report = buildRevenueReport({
     ...range,
