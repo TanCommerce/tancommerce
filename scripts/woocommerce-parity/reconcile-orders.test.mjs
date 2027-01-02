@@ -47,6 +47,15 @@ void test("compares exact order lines and currency totals without authorizing cu
   assert.deepEqual(result.totals, { USD: { planned: "250", matched: "250" } });
 });
 
+void test("reconciles a bounded 11.4.2 order plan and reports its source version", () => {
+  const { plan, mappings, targets } = fixture();
+  plan.referenceVersion = "11.4.2";
+  const result = reconcileOrders(plan, mappings, targets);
+  assert.equal(result.matches, true);
+  assert.equal(result.referenceVersion, "11.4.2");
+  assert.equal(result.canCutOver, false);
+});
+
 void test("reports missing, extra and changed target records", () => {
   const { plan, mappings, targets } = fixture();
   targets[0].amount = 251;

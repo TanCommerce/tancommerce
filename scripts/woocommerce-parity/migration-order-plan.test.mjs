@@ -67,6 +67,19 @@ void test("plans exact unadjusted amounts without copying customer or payment da
   assert.doesNotMatch(JSON.stringify(plan), /private@example|billing/);
 });
 
+void test("plans bounded 11.4.2 orders while keeping financial evidence gated", () => {
+  const { snapshot, mapping } = fixture();
+  snapshot.woocommerceVersion = "11.4.2";
+  const plan = planWooOrders(snapshot, mapping);
+  assert.equal(plan.referenceVersion, "11.4.2");
+  assert.equal(plan.canCutOver, false);
+  assert.equal(plan.orders.length, 1);
+  assert.throws(
+    () => planWooOrders(snapshot, mapping, { financialEvidence: [] }),
+    /11\.4\.1 financial evidence/,
+  );
+});
+
 void test("blocks the entire plan for adjustments, missing mappings and inconsistent amounts", () => {
   for (const change of [
     (order) => {
