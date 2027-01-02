@@ -576,6 +576,75 @@ it("segments item and shipping refunds by product on the refund event date", () 
   ]);
 });
 
+it("allocates a multi-product refund shipping amount across refunded product quantities", () => {
+  const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    segmentBy: "product",
+    interval: "day",
+    orders: [
+      {
+        ...baseOrder,
+        placedAt: "2026-12-19T12:00:00.000Z",
+        status: "partially_refunded",
+        paymentStatus: "partially_refunded",
+        refundedAmount: 650,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+          { variantId: "variant-cup", productId: "product-cup", quantity: 1, unitAmount: 2000 },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 3000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 100 },
+        },
+        refundLedger: {
+          orderId: "order-1",
+          entries: [
+            {
+              requestId: "00000000-0000-4000-8000-000000000002",
+              digest: "b".repeat(64),
+              actor: "staff-1",
+              amount: 650,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  { variantId: "variant-mug", quantity: 1, amount: 250, taxAmount: 0, taxes: [] },
+                  { variantId: "variant-cup", quantity: 1, amount: 300, taxAmount: 0, taxes: [] },
+                ],
+                shipping: { amount: 100, taxAmount: 0, taxes: [] },
+                fees: [],
+              },
+              externalReference: "refund-multi-product",
+              status: "recorded",
+              createdAt: refundedAt,
+              refundedAt,
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-cup",
+      totalsByCurrency: [
+        { orders: 2, itemsSold: 0, returns: 350, netSales: 1700, shipping: 0, totalSales: 1700 },
+      ],
+    },
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        { orders: 2, itemsSold: 0, returns: 300, netSales: 750, shipping: 0, totalSales: 750 },
+      ],
+    },
+  ]);
+});
+
 it("fails closed on a product report when a shipping-only refund has no product row", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
   expect(() =>
