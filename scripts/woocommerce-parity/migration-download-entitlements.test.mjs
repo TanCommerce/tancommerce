@@ -19,6 +19,7 @@ const permission = {
 };
 const order = {
   sourceOrderId: 41,
+  sourceCustomerId: 9,
   targetOrderId: orderId,
   ownerVerified: true,
   ownerEvidenceRef: "reviewed-order-41",
@@ -109,6 +110,8 @@ void test("rejects missing ownership, guest identity, inactive, missing-file and
     { permissions: [{ ...permission, filePresent: false }] },
     { orders: [{ ...order, refundedAmount: 5000 }] },
     { orders: [{ ...order, paymentStatus: "unpaid" }] },
+    { orders: [{ ...order, sourceCustomerId: 10 }] },
+    { orders: [{ ...order, ownerEvidenceRef: "customer@example.test" }] },
   ]) {
     assert.throws(() => plan(changed));
   }

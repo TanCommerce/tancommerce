@@ -15,6 +15,8 @@ const isRef = (value, max = 512) =>
 const isTargetId = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(value);
 const isOrderId = (value) => typeof value === "string" && /^checkout-[a-f0-9]{64}$/.test(value);
+const isEvidenceRef = (value) =>
+  typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const isTimestamp = (value) =>
   typeof value === "string" &&
   /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) &&
@@ -80,6 +82,7 @@ function validOrderMapping(row) {
     Object.keys(row).every((key) =>
       [
         "sourceOrderId",
+        "sourceCustomerId",
         "targetOrderId",
         "ownerVerified",
         "ownerEvidenceRef",
@@ -90,9 +93,10 @@ function validOrderMapping(row) {
       ].includes(key),
     ) &&
     isSourceId(row.sourceOrderId) &&
+    isSourceId(row.sourceCustomerId) &&
     isOrderId(row.targetOrderId) &&
     row.ownerVerified === true &&
-    isRef(row.ownerEvidenceRef, 128) &&
+    isEvidenceRef(row.ownerEvidenceRef) &&
     ["processing", "fulfilled"].includes(row.status) &&
     ["paid", "no_payment_required"].includes(row.paymentStatus) &&
     isCount(row.amount) &&
@@ -183,7 +187,7 @@ export function planWooDownloadEntitlements(input) {
     permissions.add(row.permissionId);
     const order = orderMappings.get(row.sourceOrderId);
     const asset = assets.get(pairKey(row.productId, row.downloadId));
-    if (!order || !asset) {
+    if (!order || !asset || order.sourceCustomerId !== row.sourceCustomerId) {
       throw new Error("Missing owner-verified order or private asset mapping.");
     }
     const remaining = parseRemaining(row.downloadsRemaining);
