@@ -447,7 +447,136 @@ it("fails closed when product tax totals have no saved line allocation", () => {
   ).toThrow("Revenue product segments require saved product and shipping tax allocations");
 });
 
-it("fails closed when a refund-only date range has no product refund segments", () => {
+it("segments item and shipping refunds by product on the refund event date", () => {
+  const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    segmentBy: "product",
+    interval: "day",
+    orders: [
+      {
+        ...baseOrder,
+        placedAt: "2026-12-19T12:00:00.000Z",
+        status: "partially_refunded",
+        paymentStatus: "partially_refunded",
+        refundedAmount: 165,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 1000,
+          adjustments: {
+            discount: 0,
+            tax: 65,
+            shipping: 100,
+            taxBreakdown: {
+              taxAmount: 65,
+              lines: [
+                {
+                  variantId: "variant-mug",
+                  amount: 1000,
+                  netAmount: 1000,
+                  taxes: [{ rateId: "product-tax", amount: 60 }],
+                  taxAmount: 60,
+                  grossAmount: 1060,
+                },
+              ],
+              shipping: { amount: 100, taxAmount: 5 },
+            },
+          },
+        },
+        refundLedger: {
+          orderId: "order-1",
+          entries: [
+            {
+              requestId: "00000000-0000-4000-8000-000000000001",
+              digest: "a".repeat(64),
+              actor: "staff-1",
+              amount: 165,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  {
+                    variantId: "variant-mug",
+                    quantity: 1,
+                    amount: 110,
+                    taxAmount: 10,
+                    taxes: [{ rateId: "product-tax", amount: 10 }],
+                  },
+                ],
+                shipping: {
+                  amount: 55,
+                  taxAmount: 5,
+                  taxes: [{ rateId: "shipping-tax", amount: 5 }],
+                },
+                fees: [],
+              },
+              externalReference: "refund-1",
+              status: "recorded",
+              createdAt: refundedAt,
+              refundedAt,
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 2,
+          itemsSold: 0,
+          returns: 165,
+          netSales: 900,
+          taxes: 50,
+          shipping: 50,
+          totalSales: 1000,
+        },
+      ],
+    },
+  ]);
+  expect(report.totalsByInterval[0]?.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: 1,
+          returns: 0,
+          netSales: 1000,
+          taxes: 60,
+          shipping: 100,
+          totalSales: 1165,
+        },
+      ],
+    },
+  ]);
+  expect(report.totalsByInterval[1]?.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 1,
+          itemsSold: -1,
+          returns: 165,
+          netSales: -100,
+          taxes: -10,
+          shipping: -50,
+          totalSales: -165,
+        },
+      ],
+    },
+  ]);
+});
+
+it("fails closed on a product report when a shipping-only refund has no product row", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
   expect(() =>
     buildRevenueReport({
@@ -461,7 +590,7 @@ it("fails closed when a refund-only date range has no product refund segments", 
           placedAt: "2026-12-19T12:00:00.000Z",
           status: "partially_refunded",
           paymentStatus: "partially_refunded",
-          refundedAmount: 100,
+          refundedAmount: 50,
           items: [
             { variantId: "variant-mug", productId: "product-mug", quantity: 1, unitAmount: 1000 },
           ],
@@ -477,13 +606,12 @@ it("fails closed when a refund-only date range has no product refund segments", 
                 requestId: "00000000-0000-4000-8000-000000000001",
                 digest: "a".repeat(64),
                 actor: "staff-1",
-                amount: 100,
+                amount: 50,
                 currency: "USD",
                 method: "manual",
                 components: {
-                  items: [
-                    { variantId: "variant-mug", quantity: 1, amount: 100, taxAmount: 0, taxes: [] },
-                  ],
+                  items: [],
+                  shipping: { amount: 50, taxAmount: 0, taxes: [] },
                   fees: [],
                 },
                 externalReference: "refund-1",
@@ -496,9 +624,7 @@ it("fails closed when a refund-only date range has no product refund segments", 
         },
       ],
     }),
-  ).toThrow(
-    "Revenue product segments are unsupported when recorded refunds lack product allocations",
-  );
+  ).toThrow("Revenue product segments cannot attribute a refund without a product line");
 });
 
 it("matches WooCommerce's 11.4.2 coupon-join repetition for one order with two coupons", () => {

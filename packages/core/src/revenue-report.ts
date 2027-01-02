@@ -40,6 +40,14 @@ function couponSegmentKey(coupon: z.infer<typeof couponSchema>) {
 function couponSegmentIdentity(key: string) {
   return key.startsWith("id:") ? key.slice(3) : key.slice(5);
 }
+function roundQuantityShare(amount: number, quantity: bigint, denominator: bigint): number {
+  const numerator = BigInt(amount) * quantity;
+  const rounded = (numerator * 2n + denominator) / (denominator * 2n);
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
+  }
+  return Number(rounded);
+}
 function inReportRange(
   order: RevenueReportOrder,
   input: {
@@ -941,28 +949,29 @@ export function buildRevenueReport(input: {
     >();
     for (const order of input.orders) {
       const refundLedger = orderRefundLedgerSchema.safeParse(order.refundLedger);
-      if (
-        refundLedger.success &&
-        refundLedger.data.orderId === order.orderId &&
-        refundLedger.data.entries.some((entry) => {
-          if (entry.status !== "recorded") {
-            return false;
-          }
-          const timestamp = refundEventTimestamp(entry);
-          if (timestamp === null) {
-            return false;
-          }
-          const date = refundEventDate(timestamp, reportInput.timeZone);
-          return date >= input.startDate && date <= input.endDate;
-        })
-      ) {
+      if (!refundLedger.success || refundLedger.data.orderId !== order.orderId) {
+        throw new CmsError("Revenue product refund evidence is unavailable.", "CONFLICT");
+      }
+      const inRangeRefunds = refundLedger.data.entries.filter((entry) => {
+        if (entry.status !== "recorded") {
+          return false;
+        }
+        const timestamp = refundEventTimestamp(entry);
+        if (timestamp === null) {
+          return false;
+        }
+        const date = refundEventDate(timestamp, reportInput.timeZone);
+        return date >= input.startDate && date <= input.endDate;
+      });
+      const saleInRange = inReportRange(order, reportInput);
+      if (!saleInRange && inRangeRefunds.length === 0) {
+        continue;
+      }
+      if (inRangeRefunds.some((entry) => !entry.components)) {
         throw new CmsError(
-          "Revenue product segments are unsupported when recorded refunds lack product allocations.",
+          "Revenue product segments require item-level refund allocations.",
           "CONFLICT",
         );
-      }
-      if (!inReportRange(order, reportInput)) {
-        continue;
       }
       const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
       if (!snapshot.success) {
@@ -1106,14 +1115,8 @@ export function buildRevenueReport(input: {
         });
       }
       const totalQuantity = lines.reduce((sum, line) => sum + BigInt(line.quantity), 0n);
-      const allocateQuantityAmount = (amount: number, quantity: bigint, repeatCount: number) => {
-        const numerator = BigInt(amount) * quantity * BigInt(repeatCount);
-        const rounded = (numerator * 2n + totalQuantity) / (totalQuantity * 2n);
-        if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
-          throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
-        }
-        return Number(rounded);
-      };
+      const allocateQuantityAmount = (amount: number, quantity: bigint, repeatCount: number) =>
+        roundQuantityShare(amount, quantity * BigInt(repeatCount), totalQuantity);
       const productItems = new Map<string, Array<(typeof lines)[number]>>();
       for (const line of lines) {
         const productLines = productItems.get(line.productId) ?? [];
@@ -1165,26 +1168,158 @@ export function buildRevenueReport(input: {
           { length: couponJoinFactor },
           () => productLines,
         ).flat();
-        const productOrders = byProduct.get(productId) ?? [];
-        productOrders.push({
-          ...order,
-          items: repeatedProductLines,
-          pricingSnapshot: {
-            currency: order.currency,
-            subtotal: Number(syntheticSubtotal),
-            adjustments: {
-              discount: Number(couponJoinTotal),
-              tax: Number(syntheticTax),
-              taxBreakdown: { taxAmount: Number(syntheticTax) },
-              shipping: Number(scaledShipping),
+        const productRefundEntries: Array<
+          z.infer<typeof orderRefundLedgerSchema>["entries"][number]
+        > = [];
+        const productRefundCounterOrders: Array<
+          RevenueReportOrder & { productSegmentShippingTax: number }
+        > = [];
+        for (const entry of inRangeRefunds) {
+          const components = entry.components;
+          if (!components) {
+            continue;
+          }
+          const unmatchedItem = components.items.find(
+            (item) => !itemsByVariant.has(item.variantId),
+          );
+          if (unmatchedItem) {
+            throw new CmsError(
+              "Revenue product refund refers to an unknown saved order line.",
+              "CONFLICT",
+            );
+          }
+          if (components.items.length === 0) {
+            throw new CmsError(
+              "Revenue product segments cannot attribute a refund without a product line.",
+              "CONFLICT",
+            );
+          }
+          const productRefundItems = components.items.filter(
+            (item) => itemsByVariant.get(item.variantId)?.productId === productId,
+          );
+          if (productRefundItems.length === 0) {
+            continue;
+          }
+          const totalRefundQuantity = components.items.reduce(
+            (sum, item) => sum + BigInt(item.quantity),
+            0n,
+          );
+          const productRefundQuantity = productRefundItems.reduce(
+            (sum, item) => sum + BigInt(item.quantity),
+            0n,
+          );
+          const originalQuantities = new Map<string, bigint>();
+          for (const refundItem of components.items) {
+            originalQuantities.set(
+              refundItem.variantId,
+              (originalQuantities.get(refundItem.variantId) ?? 0n) + BigInt(refundItem.quantity),
+            );
+          }
+          for (const [variantId, quantity] of originalQuantities) {
+            if (quantity > BigInt(itemsByVariant.get(variantId)!.quantity)) {
+              throw new CmsError(
+                "Revenue product refund quantity exceeds its saved order line.",
+                "CONFLICT",
+              );
+            }
+          }
+          const refundShipping = components.shipping;
+          const allocatedShipping = refundShipping
+            ? roundQuantityShare(refundShipping.amount, productRefundQuantity, totalRefundQuantity)
+            : 0;
+          const allocatedShippingTaxes = (refundShipping?.taxes ?? []).map((tax) => ({
+            rateId: tax.rateId,
+            amount: roundQuantityShare(tax.amount, productRefundQuantity, totalRefundQuantity),
+          }));
+          const allocatedShippingTax = allocatedShippingTaxes.reduce(
+            (sum, tax) => sum + tax.amount,
+            0,
+          );
+          if (allocatedShippingTax > allocatedShipping) {
+            throw new CmsError(
+              "Revenue product refund tax allocation is inconsistent.",
+              "CONFLICT",
+            );
+          }
+          const productRefundAmount =
+            productRefundItems.reduce((sum, item) => sum + BigInt(item.amount), 0n) +
+            BigInt(allocatedShipping);
+          if (productRefundAmount <= 0n || productRefundAmount > BigInt(Number.MAX_SAFE_INTEGER)) {
+            throw new CmsError("Revenue report amount exceeds supported bounds.", "CONFLICT");
+          }
+          const productRefundShipping =
+            refundShipping && allocatedShipping > 0
+              ? {
+                  ...refundShipping,
+                  amount: allocatedShipping,
+                  taxAmount: allocatedShippingTax,
+                  taxes: allocatedShippingTaxes,
+                }
+              : undefined;
+          productRefundEntries.push({
+            ...entry,
+            amount: Number(productRefundAmount),
+            components: {
+              items: productRefundItems,
+              ...(productRefundShipping ? { shipping: productRefundShipping } : null),
+              fees: [],
             },
-            ...(syntheticCoupons.length ? { coupons: syntheticCoupons } : null),
+          });
+          const timestamp = refundEventTimestamp(entry);
+          if (timestamp === null) {
+            continue;
+          }
+          const refundDate = new Date(timestamp).toISOString();
+          const counterOrderId = `${order.orderId}:product-refund:${entry.requestId}`;
+          productRefundCounterOrders.push({
+            orderId: counterOrderId,
+            placedAt: refundDate,
+            paidAt: refundDate,
+            completedAt: refundDate,
+            status: "paid",
+            paymentStatus: "paid",
+            currency: order.currency,
+            refundedAmount: 0,
+            items: [],
+            pricingSnapshot: {
+              currency: order.currency,
+              subtotal: 0,
+              adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 0 },
+            },
+            refundLedger: { orderId: counterOrderId, entries: [] },
+            productSegmentShippingTax: 0,
+          });
+        }
+        const productRefundedAmount = productRefundEntries.reduce(
+          (sum, entry) => sum + entry.amount,
+          0,
+        );
+        const productOrders = byProduct.get(productId) ?? [];
+        productOrders.push(
+          {
+            ...order,
+            items: repeatedProductLines,
+            pricingSnapshot: {
+              currency: order.currency,
+              subtotal: Number(syntheticSubtotal),
+              adjustments: {
+                discount: Number(couponJoinTotal),
+                tax: Number(syntheticTax),
+                taxBreakdown: { taxAmount: Number(syntheticTax) },
+                shipping: Number(scaledShipping),
+              },
+              ...(syntheticCoupons.length ? { coupons: syntheticCoupons } : null),
+            },
+            refundLedger: { orderId: order.orderId, entries: productRefundEntries },
+            refundedAmount: productRefundedAmount,
+            marketplaceRefundedAmount: 0,
+            productSegmentShippingTax: Number(scaledShippingTax),
           },
-          refundLedger: { orderId: order.orderId, entries: [] },
-          refundedAmount: 0,
-          marketplaceRefundedAmount: 0,
-          productSegmentShippingTax: Number(scaledShippingTax),
-        });
+          ...productRefundCounterOrders.map((counter) => ({
+            ...counter,
+            productSegmentShippingTax: 0,
+          })),
+        );
         byProduct.set(productId, productOrders);
       }
     }
@@ -1201,14 +1336,36 @@ export function buildRevenueReport(input: {
           }
           const shippingTaxByCurrency = new Map<string, bigint>();
           for (const order of byProduct.get(productId)!) {
-            if (!inReportRange(order, { ...reportInput, startDate, endDate })) {
+            const orderInRange = inReportRange(order, { ...reportInput, startDate, endDate });
+            if (orderInRange) {
+              shippingTaxByCurrency.set(
+                order.currency,
+                (shippingTaxByCurrency.get(order.currency) ?? 0n) +
+                  BigInt(order.productSegmentShippingTax),
+              );
+            }
+            const ledger = orderRefundLedgerSchema.safeParse(order.refundLedger);
+            if (!ledger.success || ledger.data.orderId !== order.orderId) {
               continue;
             }
-            shippingTaxByCurrency.set(
-              order.currency,
-              (shippingTaxByCurrency.get(order.currency) ?? 0n) +
-                BigInt(order.productSegmentShippingTax),
-            );
+            for (const entry of ledger.data.entries) {
+              if (entry.status !== "recorded" || !entry.components?.shipping) {
+                continue;
+              }
+              const timestamp = refundEventTimestamp(entry);
+              if (timestamp === null) {
+                continue;
+              }
+              const refundDate = refundEventDate(timestamp, reportInput.timeZone);
+              const refundInRange = refundDate >= startDate && refundDate <= endDate;
+              if (refundInRange) {
+                shippingTaxByCurrency.set(
+                  order.currency,
+                  (shippingTaxByCurrency.get(order.currency) ?? 0n) -
+                    BigInt(entry.components.shipping.taxAmount),
+                );
+              }
+            }
           }
           return [
             {
