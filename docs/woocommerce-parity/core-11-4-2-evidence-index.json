@@ -1179,9 +1179,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-02",
@@ -1202,9 +1206,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-03",
@@ -1225,9 +1233,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-04",
@@ -1252,9 +1264,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-05",
@@ -1276,9 +1292,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-06",
@@ -1301,9 +1321,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-07",
@@ -1330,9 +1354,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-08",
@@ -1359,9 +1387,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-09",
@@ -1383,9 +1415,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-10",
@@ -1407,9 +1443,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-11",
@@ -1462,9 +1502,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-13",
@@ -1485,7 +1529,7 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-01"],
       "deltaSourcePaths": [
         "plugins/woocommerce/includes/class-wc-ajax.php",
@@ -1512,7 +1556,11 @@
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/CheckoutRetryCouponUsage.php",
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Order.php",
         "plugins/woocommerce/tests/php/src/Blocks/Utils/BlocksSharedStateTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-14",
@@ -1540,9 +1588,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-15",
@@ -1563,9 +1615,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "CPN-16",
@@ -1587,9 +1643,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "DIG-01",
@@ -3825,9 +3885,13 @@
         "evidenceFiles": ["m04-checkout-fee-evidence.md"],
         "remainingGaps": "Trusted fee amounts, tax and order snapshots are locally verified. Marketplace fee allocation, provider and released-consumer verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "PRICE-012",
@@ -3849,9 +3913,13 @@
         "evidenceFiles": ["m04-currency-presentation.md"],
         "remainingGaps": "Supported display settings and minor-unit formatting are locally verified. Non-default currency scales require host configuration. Host and released-consumer verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "PRIV-01",
@@ -4311,9 +4379,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-12",
@@ -4334,9 +4406,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-13",
@@ -4380,7 +4456,7 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-01"],
       "deltaSourcePaths": [
         "plugins/woocommerce/includes/class-wc-ajax.php",
@@ -4407,7 +4483,11 @@
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/CheckoutRetryCouponUsage.php",
         "plugins/woocommerce/tests/php/src/Blocks/StoreApi/Routes/Order.php",
         "plugins/woocommerce/tests/php/src/Blocks/Utils/BlocksSharedStateTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-15",
@@ -4432,9 +4512,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-16",
@@ -4455,9 +4539,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-17",
@@ -4478,9 +4566,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-18",
@@ -4501,9 +4593,13 @@
         "evidenceFiles": ["m06-m07-operations-local-evidence.md"],
         "remainingGaps": "Only the documented local scenarios are covered. Verify remaining functionality, host configuration and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "SHIP-19",
@@ -4524,9 +4620,13 @@
         "evidenceFiles": ["m06-m07-operations-local-evidence.md"],
         "remainingGaps": "Only the documented local scenarios are covered. Verify remaining functionality, host configuration and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-01",
@@ -4551,9 +4651,13 @@
         ],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-02",
@@ -4574,9 +4678,13 @@
         "evidenceFiles": ["m07-tax-settings-admin.md", "m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-03",
@@ -4597,9 +4705,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-04",
@@ -4620,9 +4732,13 @@
         "evidenceFiles": ["m07-tax-settings-admin.md", "m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-05",
@@ -4653,9 +4769,13 @@
         ],
         "remainingGaps": "Class transfer and product assignment are verified in local CMS hosts, including a published core consumer for assignment. Independently deployed hosts, other configurations and full tax/rate behavior remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-06",
@@ -4700,9 +4820,13 @@
         "evidenceFiles": ["m07-tax-settings-admin.md"],
         "remainingGaps": "Only documented display configuration is covered. Verify host presentation. Independent host and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-08",
@@ -4727,9 +4851,13 @@
         ],
         "remainingGaps": "Literal suffix, dynamic catalog tokens and tax-total display have bounded local evidence. A local CMS PGlite host verifies settings and catalog presentation. The store tax switch has bounded local evidence. Independent host and released-consumer verification remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-09",
@@ -4774,9 +4902,13 @@
         "evidenceFiles": ["m07-tax-enablement.md", "m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-11",
@@ -4797,9 +4929,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-12",
@@ -4820,9 +4956,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-13",
@@ -4843,9 +4983,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-14",
@@ -4866,9 +5010,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-15",
@@ -4889,9 +5037,13 @@
         "evidenceFiles": ["m07-tax-rate-csv.md"],
         "remainingGaps": "Supported ten-column CSV is locally verified. Verify host atomic storage and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-16",
@@ -4910,9 +5062,13 @@
         "evidenceFiles": ["m07-tax-rate-csv.md"],
         "remainingGaps": "Supported ten-column CSV is locally verified. Verify host atomic storage and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "TAX-17",
@@ -4933,9 +5089,13 @@
         "evidenceFiles": ["m04-pricing-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining configuration, 11.4.1 source differences, host and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": [],
-      "deltaSourcePaths": []
+      "deltaSourcePaths": [],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m04-11-4-2-pricing-row-evidence-2027-01-02.md"
+      ],
+      "remainingGaps11_4_2": "This records focused local test evidence only. Representative-host behavior, applicable provider behavior, untested WooCommerce settings and edge cases, independent review, and released-consumer evidence remain open."
     },
     {
       "id": "PAY-21",
