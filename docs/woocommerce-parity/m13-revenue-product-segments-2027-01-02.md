@@ -38,8 +38,8 @@ implementation derives quantity-proportional shipping and shipping tax from the
 order totals. It retains fractional minor-unit shares through product grouping
 and coupon-join repetition, then rounds the grouped amount once. An executable
 WooCommerce 11.4.2 fixtures verify the one-cent shipping result for two lines
-with the same product ID and two coupons, plus an item-and-shipping refund row
-on its refund event date. Saved item refunds map through historical variant
+with the same product ID and two coupons, plus taxed item-and-shipping refunds for one and two product IDs
+on their refund event dates. Saved item refunds map through historical variant
 identity, and saved shipping refunds are split by refunded item quantity.
 Taxed item and shipping refunds now have an executable WooCommerce comparison. Fee-only and shipping-only product segment rows remain unsupported
 pending executable comparisons. Product names are not
@@ -55,23 +55,24 @@ source-derived behavior. A local WooCommerce 11.4.2 fixture confirms the
 observed product-row and coupon-amount repetition and the aggregated fractional
 shipping result. The executable output and environment are recorded in
 [`m13-revenue-product-runtime-2027-01-02.md`](./m13-revenue-product-runtime-2027-01-02.md).
-The bounded item and shipping refund comparison is recorded in
-[`m13-revenue-product-refund-runtime-2027-01-02.md`](./m13-revenue-product-refund-runtime-2027-01-02.md).
+The bounded taxed refund comparisons are recorded in
+[`m13-revenue-product-refund-runtime-2027-01-02.md`](./m13-revenue-product-refund-runtime-2027-01-02.md) and
+[`m13-revenue-multi-product-refund-runtime-2027-01-02.md`](./m13-revenue-multi-product-refund-runtime-2027-01-02.md).
 
 ## Acceptance evidence
 
-| Scenario                                                                                     | Expected result                                                                                      | Local evidence                                                               |
-| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| One order has two saved product IDs with quantities and line amounts reconciling to subtotal | Each product has one segment row with order and item counts                                          | `packages/core/tests/revenue-report.test.ts`                                 |
-| Saved coupon and product tax allocations reconcile                                           | Product net sales, taxes, quantity-shared shipping, and total sales use saved line facts             | `packages/core/tests/revenue-report.test.ts`                                 |
-| Multiple coupon rows and product lookup rows share an order                                  | Product lookup values and joined coupon amounts follow the tagged source join behavior               | `packages/core/tests/revenue-report.test.ts`                                 |
-| Two product lookup rows for one product share one cent of shipping and two coupon rows       | The repeated product segment reports two cents of shipping after grouped fractional allocation       | WooCommerce runtime fixture and `packages/core/tests/revenue-report.test.ts` |
-| One product refund row includes a refunded item and its proportional shipping                | The product segment carries negative item quantity and net, shipping, and total sales by refund date | WooCommerce refund fixture and `packages/core/tests/revenue-report.test.ts`  |
-| Product segment is shown for a supported range                                               | The starter labels the segment Product and its period table follows the selected interval            | `packages/starter/src/routes/admin.revenue-report.tsx` and route tests       |
-| An order has a discount or coupon without product allocation                                 | The core operation fails closed with a conflict                                                      | `packages/core/tests/revenue-report.test.ts`                                 |
-| An order has tax without per-line product tax allocation                                     | The core operation fails closed with a conflict                                                      | Core Revenue validation                                                      |
-| A historical order line lacks product ID or line amount                                      | The core operation fails closed and does not consult current catalog data                            | Core Revenue validation                                                      |
-| An in-range refund lacks product allocation                                                  | The core operation fails closed                                                                      | Core Revenue validation                                                      |
+| Scenario                                                                                     | Expected result                                                                                      | Local evidence                                                                            |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| One order has two saved product IDs with quantities and line amounts reconciling to subtotal | Each product has one segment row with order and item counts                                          | `packages/core/tests/revenue-report.test.ts`                                              |
+| Saved coupon and product tax allocations reconcile                                           | Product net sales, taxes, quantity-shared shipping, and total sales use saved line facts             | `packages/core/tests/revenue-report.test.ts`                                              |
+| Multiple coupon rows and product lookup rows share an order                                  | Product lookup values and joined coupon amounts follow the tagged source join behavior               | `packages/core/tests/revenue-report.test.ts`                                              |
+| Two product lookup rows for one product share one cent of shipping and two coupon rows       | The repeated product segment reports two cents of shipping after grouped fractional allocation       | WooCommerce runtime fixture and `packages/core/tests/revenue-report.test.ts`              |
+| Refunded items for two product IDs share one taxed shipping refund by refunded quantity      | The product segment carries negative item quantity and net, shipping, and total sales by refund date | WooCommerce multi-product refund fixture and `packages/core/tests/revenue-report.test.ts` |
+| Product segment is shown for a supported range                                               | The starter labels the segment Product and its period table follows the selected interval            | `packages/starter/src/routes/admin.revenue-report.tsx` and route tests                    |
+| An order has a discount or coupon without product allocation                                 | The core operation fails closed with a conflict                                                      | `packages/core/tests/revenue-report.test.ts`                                              |
+| An order has tax without per-line product tax allocation                                     | The core operation fails closed with a conflict                                                      | Core Revenue validation                                                                   |
+| A historical order line lacks product ID or line amount                                      | The core operation fails closed and does not consult current catalog data                            | Core Revenue validation                                                                   |
+| An in-range refund lacks product allocation                                                  | The core operation fails closed                                                                      | Core Revenue validation                                                                   |
 
 ## Evidence state
 
@@ -86,8 +87,8 @@ The bounded item and shipping refund comparison is recorded in
 
 ## Remaining gaps
 
-Full WooCommerce product segmentation still needs reference fixtures for multiple product identities,
-multiple refunds, fee-only and shipping-only refunds, taxed shipping, empty
+Full WooCommerce product segmentation still needs reference fixtures for unequal refunded quantities,
+multiple refunds, fee-only and shipping-only refunds, empty
 periods, and currencies. TanCommerce's positive `returns` sign differs from
 WooCommerce's negative product-segment `refunds` field. Product labels need
 authorized catalog presentation metadata with deletion and renaming semantics
