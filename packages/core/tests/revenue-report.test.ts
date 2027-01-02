@@ -510,6 +510,82 @@ it("includes a saved coupon discount in the net refunded item amount and separat
   ]);
 });
 
+it("keeps gross Returns and net sales reconciled for a fully refunded taxable order", () => {
+  const fullyRefunded = {
+    ...baseOrder,
+    orderId: "fully-refunded-taxable-order",
+    placedAt: "2026-12-19T10:00:00.000Z",
+    status: "refunded",
+    paymentStatus: "refunded",
+    refundedAmount: 3450,
+    items: [{ quantity: 1 }],
+    pricingSnapshot: {
+      currency: "USD",
+      subtotal: 3000,
+      adjustments: { discount: 0, tax: 450, taxBreakdown: { taxAmount: 450 }, shipping: 0 },
+    },
+    refundLedger: {
+      orderId: "fully-refunded-taxable-order",
+      entries: [
+        {
+          requestId: "71a69ad6-7c32-4bf2-bfd4-069db341b29b",
+          digest: "b".repeat(64),
+          actor: "staff",
+          amount: 3450,
+          currency: "USD",
+          status: "recorded",
+          externalReference: "full-tax-refund",
+          createdAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          refundedAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          components: {
+            items: [
+              {
+                variantId: "taxed-product",
+                quantity: 1,
+                amount: 3450,
+                taxAmount: 450,
+                taxes: [{ rateId: "standard", amount: 450 }],
+              },
+            ],
+            fees: [],
+          },
+        },
+      ],
+    },
+  };
+
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    interval: "day",
+    orders: [fullyRefunded],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      orders: 1,
+      grossSales: 3000,
+      returns: 3450,
+      netSales: 0,
+      taxes: 0,
+      totalSales: 0,
+    },
+  ]);
+  expect(report.totalsByInterval[1]?.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      orders: 0,
+      grossSales: 0,
+      returns: 3450,
+      netSales: -3000,
+      taxes: -450,
+      totalSales: -3450,
+    },
+  ]);
+});
+
 it("leaves totals unavailable for missing snapshots, unsupported fees, and unallocated refunds", () => {
   const report = buildRevenueReport({
     ...range,
