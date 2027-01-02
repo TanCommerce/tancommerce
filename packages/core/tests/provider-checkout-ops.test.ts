@@ -731,6 +731,8 @@ it("lists built-in Stripe for an owned unpaid order when only stripeCheckout is 
       stripePaymentIntentId: "pi_cs_test_1",
     },
   });
+  const paidOrder = await getAs(context, { collection: "order", id: checkout.id });
+  expect(paidOrder?.doc).toMatchObject({ offlinePayment: null, offlineStoreKey: "" });
   expect((await getAs(context, { collection: "product_variant", id: "sand" }))?.doc.inventory).toBe(
     4,
   );

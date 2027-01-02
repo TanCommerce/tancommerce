@@ -314,6 +314,11 @@ export async function settleStripeCheckout(
             return "pending";
           }
           const paidAt = notice.stripePaidEventAt ?? new Date().toISOString();
+          const paidOrder = {
+            ...preexistingOrder.doc,
+            offlinePayment: null,
+            offlineStoreKey: "",
+          };
           await putTransactionalDocument({
             tx,
             collection: orders,
@@ -325,7 +330,7 @@ export async function settleStripeCheckout(
             existing: preexistingOrder,
             expectedRevision: revision.parse(preexistingOrder.doc._revision),
             document: {
-              ...preexistingOrder.doc,
+              ...paidOrder,
               status: "processing",
               paymentStatus: "paid",
               paidAt,
