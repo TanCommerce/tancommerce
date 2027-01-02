@@ -19,8 +19,10 @@ alone does not populate product lookup rows.
 ## Observed values
 
 The order had two $50.00 product lines discounted to $42.50 each, $15.00 in
-coupon rows ($10.00 and $5.00), and $0.01 shipping. WooCommerce's product
-lookup rows store $0.005 shipping per line. The Revenue product segment was:
+coupon rows ($10.00 and $5.00), and $0.01 shipping. The executable fixture
+queried `wc_order_product_lookup` and observed two rows, each with quantity 1,
+$42.50 net revenue, $7.50 coupon amount, and $0.005 shipping. The Revenue
+product segment was:
 
 | Field        | WooCommerce runtime value |
 | ------------ | ------------------------: |

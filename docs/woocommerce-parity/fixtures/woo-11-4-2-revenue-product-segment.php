@@ -134,6 +134,13 @@ $data      = $query->get_data();
 $totals    = (array) ( $data->totals ?? array() );
 $interval  = (array) ( $data->intervals[0] ?? array() );
 $subtotals = (array) ( $interval['subtotals'] ?? array() );
+$product_lookup = $GLOBALS['wpdb']->get_results(
+	$GLOBALS['wpdb']->prepare(
+		"SELECT order_item_id, product_qty, product_net_revenue, coupon_amount, shipping_amount FROM {$GLOBALS['wpdb']->prefix}wc_order_product_lookup WHERE order_id = %d ORDER BY order_item_id ASC",
+		$order->get_id()
+	),
+	ARRAY_A
+);
 
 WP_CLI::line(
 	wp_json_encode(
@@ -142,6 +149,7 @@ WP_CLI::line(
 			'product_id'           => $product->get_id(),
 			'coupon_codes'         => array_keys( $coupons ),
 			'order_total'          => $order->get_total(),
+			'product_lookup_rows'  => $product_lookup,
 			'order_totals'         => $totals,
 			'interval'             => $interval['interval'] ?? null,
 			'interval_segments'    => $subtotals['segments'] ?? array(),
