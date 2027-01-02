@@ -215,6 +215,12 @@ it("shows the previous-period Revenue chart series when comparison data is avail
     true,
   );
   expect(document.querySelector("polyline.cms-commerce-chart-line--comparison")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Gross sales" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Returns" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Coupons" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Taxes" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Shipping" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Total sales" })).toBeTruthy();
 });
 
 it("shows and preserves report periods when the selected range has no orders", () => {

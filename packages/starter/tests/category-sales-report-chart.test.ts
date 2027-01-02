@@ -274,6 +274,61 @@ it("keeps net sales separate by currency and aligns comparison periods by interv
   ]);
 });
 
+it("keeps revenue currency metrics separate and supports the report metric fields", () => {
+  const result = buildCategorySalesChartSeries({
+    current: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      dailyTotalsByCurrency: [
+        {
+          date: "2026-12-20",
+          currency: "EUR",
+          itemsSold: 1,
+          netSales: 900,
+          orders: 1,
+          grossSales: 1000,
+          returns: 100,
+          coupons: 0,
+          taxes: 180,
+          shipping: 0,
+          totalSales: 1080,
+        },
+        {
+          date: "2026-12-20",
+          currency: "USD",
+          itemsSold: 1,
+          netSales: 1900,
+          orders: 1,
+          grossSales: 2000,
+          returns: 100,
+          coupons: 0,
+          taxes: 360,
+          shipping: 0,
+          totalSales: 2260,
+        },
+      ],
+    },
+    metric: "grossSales",
+  });
+
+  expect(result.series).toEqual([
+    {
+      id: "current:EUR",
+      label: "Current period (EUR)",
+      period: "current",
+      currency: "EUR",
+      values: [1000],
+    },
+    {
+      id: "current:USD",
+      label: "Current period (USD)",
+      period: "current",
+      currency: "USD",
+      values: [2000],
+    },
+  ]);
+});
+
 it("adds duplicate date and currency rows without exceeding safe integer bounds", () => {
   const result = buildCategorySalesChartSeries({
     current: {

@@ -216,11 +216,53 @@ function RevenueReportScreen() {
           : [{ id: "itemsSold" as const, label: "Items sold" }]),
         ...(chartReports.some((value) =>
           (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.grossSales === null),
+          ),
+        )
+          ? []
+          : [{ id: "grossSales" as const, label: "Gross sales" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.returns === null),
+          ),
+        )
+          ? []
+          : [{ id: "returns" as const, label: "Returns" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.coupons === null),
+          ),
+        )
+          ? []
+          : [{ id: "coupons" as const, label: "Coupons" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
             day.totalsByCurrency.some((total) => total.netSales === null),
           ),
         )
           ? []
           : [{ id: "netSales" as const, label: "Net sales" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.taxes === null),
+          ),
+        )
+          ? []
+          : [{ id: "taxes" as const, label: "Taxes" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.shipping === null),
+          ),
+        )
+          ? []
+          : [{ id: "shipping" as const, label: "Shipping" }]),
+        ...(chartReports.some((value) =>
+          (value.dailyTotalsByDate ?? []).some((day) =>
+            day.totalsByCurrency.some((total) => total.totalSales === null),
+          ),
+        )
+          ? []
+          : [{ id: "totalSales" as const, label: "Total sales" }]),
         { id: "orders" as const, label: "Orders" },
       ]
     : [{ id: "orders" as const, label: "Orders" }];
@@ -237,6 +279,12 @@ function RevenueReportScreen() {
               itemsSold: total.itemsSold ?? 0,
               netSales: total.netSales ?? 0,
               orders: total.orders,
+              grossSales: total.grossSales ?? 0,
+              returns: total.returns ?? 0,
+              coupons: total.coupons ?? 0,
+              taxes: total.taxes ?? 0,
+              shipping: total.shipping ?? 0,
+              totalSales: total.totalSales ?? 0,
             })),
         ),
       }
@@ -254,6 +302,12 @@ function RevenueReportScreen() {
               itemsSold: total.itemsSold ?? 0,
               netSales: total.netSales ?? 0,
               orders: total.orders,
+              grossSales: total.grossSales ?? 0,
+              returns: total.returns ?? 0,
+              coupons: total.coupons ?? 0,
+              taxes: total.taxes ?? 0,
+              shipping: total.shipping ?? 0,
+              totalSales: total.totalSales ?? 0,
             })),
         ),
       }

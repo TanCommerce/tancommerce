@@ -4,12 +4,29 @@ type DailyTotal = {
   itemsSold: number;
   netSales: number;
   orders: number;
+  grossSales?: number;
+  returns?: number;
+  coupons?: number;
+  taxes?: number;
+  shipping?: number;
+  totalSales?: number;
 };
 
 export type CategorySalesChartMetric = "itemsSold" | "netSales" | "orders";
 export type CategorySalesChartInterval = "hour" | "day" | "week" | "month" | "quarter" | "year";
-export type SalesReportChartMetric = CategorySalesChartMetric;
+export type SalesReportChartMetric =
+  | CategorySalesChartMetric
+  | "grossSales"
+  | "returns"
+  | "coupons"
+  | "taxes"
+  | "shipping"
+  | "totalSales";
 export type SalesReportChartInterval = CategorySalesChartInterval;
+
+export function isSalesReportChartCurrencyMetric(metric: SalesReportChartMetric) {
+  return metric !== "itemsSold" && metric !== "orders";
+}
 
 type HourlySlot = {
   hour: string;
@@ -19,6 +36,12 @@ type HourlySlot = {
     itemsSold: number;
     netSales: number;
     orders: number;
+    grossSales?: number;
+    returns?: number;
+    coupons?: number;
+    taxes?: number;
+    shipping?: number;
+    totalSales?: number;
   }>;
 };
 
@@ -248,7 +271,7 @@ function sumByInterval(
   rows: ReadonlyArray<DailyTotal>,
   dates: ReadonlyArray<string>,
   interval: CategorySalesChartInterval,
-  metric: keyof Pick<DailyTotal, "itemsSold" | "netSales" | "orders">,
+  metric: SalesReportChartMetric,
   startDate: string,
   endDate: string,
   weekStartsOn = 1,
@@ -268,7 +291,7 @@ function sumByInterval(
       continue;
     }
     const bucket = formatDate(key);
-    const total = (totals.get(bucket) ?? 0n) + BigInt(row[metric]);
+    const total = (totals.get(bucket) ?? 0n) + BigInt(row[metric] ?? 0);
     if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < BigInt(Number.MIN_SAFE_INTEGER)) {
       throw new RangeError("Category report chart totals exceed supported bounds.");
     }
@@ -279,7 +302,7 @@ function sumByInterval(
 
 function sumHourly(
   slots: ReadonlyArray<HourlySlot>,
-  metric: CategorySalesChartMetric,
+  metric: SalesReportChartMetric,
   currency?: string,
 ) {
   return slots.map((slot) => {
@@ -287,7 +310,7 @@ function sumHourly(
       if (currency !== undefined && row.currency !== currency) {
         return sum;
       }
-      return sum + BigInt(row[metric]);
+      return sum + BigInt(row[metric] ?? 0);
     }, 0n);
     if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < BigInt(Number.MIN_SAFE_INTEGER)) {
       throw new RangeError("Category report chart totals exceed supported bounds.");
@@ -307,7 +330,7 @@ function buildHourlyChartSeries(input: {
     endDate: string;
     hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
   };
-  metric: CategorySalesChartMetric;
+  metric: SalesReportChartMetric;
   currency?: string;
 }) {
   if (dateCount(input.current.startDate, input.current.endDate) !== 1) {
@@ -321,7 +344,7 @@ function buildHourlyChartSeries(input: {
   const comparisonSlots = input.comparison?.hourlyTotalsBySlot ?? [];
   const dates = currentSlots.map((slot) => `${slot.hour}|${slot.utcOffset}`);
   const labels = currentSlots.map((slot) => `${slot.hour} UTC${slot.utcOffset}`);
-  if (input.metric !== "netSales") {
+  if (!isSalesReportChartCurrencyMetric(input.metric)) {
     const series: Array<CategorySalesChartSeries> = [
       {
         id: "current",
@@ -358,10 +381,10 @@ function buildHourlyChartSeries(input: {
       label: `Current period (${currency})`,
       period: "current",
       currency,
-      values: sumHourly(currentSlots, "netSales", currency),
+      values: sumHourly(currentSlots, input.metric, currency),
     });
     if (input.comparison) {
-      const comparisonValues = sumHourly(comparisonSlots, "netSales", currency);
+      const comparisonValues = sumHourly(comparisonSlots, input.metric, currency);
       series.push({
         id: `comparison:${currency}`,
         label: `Comparison period (${currency})`,
@@ -389,7 +412,7 @@ export function buildCategorySalesChartSeries(input: {
     dailyTotalsByCurrency: ReadonlyArray<DailyTotal>;
     hourlyTotalsBySlot?: ReadonlyArray<HourlySlot>;
   };
-  metric: CategorySalesChartMetric;
+  metric: SalesReportChartMetric;
   interval?: CategorySalesChartInterval;
   currency?: string;
 }) {
@@ -423,7 +446,7 @@ export function buildCategorySalesChartSeries(input: {
   const dates = currentIntervals.map(({ key }) => key);
   const labels = currentIntervals.map(({ label }) => label);
 
-  if (input.metric !== "netSales") {
+  if (!isSalesReportChartCurrencyMetric(input.metric)) {
     const currentValues = sumByInterval(
       input.current.dailyTotalsByCurrency,
       dates,
@@ -476,7 +499,7 @@ export function buildCategorySalesChartSeries(input: {
         input.current.dailyTotalsByCurrency,
         dates,
         interval,
-        "netSales",
+        input.metric,
         input.current.startDate,
         input.current.endDate,
         currentWeekStartsOn,
@@ -488,7 +511,7 @@ export function buildCategorySalesChartSeries(input: {
         input.comparison.dailyTotalsByCurrency,
         comparisonIntervals.map(({ key }) => key),
         interval,
-        "netSales",
+        input.metric,
         input.comparison.startDate,
         input.comparison.endDate,
         comparisonWeekStartsOn,
@@ -580,12 +603,14 @@ export function buildSelectedProductComparisonChartSegments(input: {
       dailyTotalsByCurrency: productDailyTotals(
         input.current,
         product.id,
-        input.metric === "netSales" ? input.currency : undefined,
+        isSalesReportChartCurrencyMetric(input.metric) ? input.currency : undefined,
       ),
       hourlyTotalsBySlot: productHourlyTotals(
         input.current,
         product.id,
-        input.metric === "netSales" && interval === "hour" ? input.currency : undefined,
+        isSalesReportChartCurrencyMetric(input.metric) && interval === "hour"
+          ? input.currency
+          : undefined,
       ),
     };
     const comparison = input.comparison
@@ -594,12 +619,14 @@ export function buildSelectedProductComparisonChartSegments(input: {
           dailyTotalsByCurrency: productDailyTotals(
             input.comparison,
             product.id,
-            input.metric === "netSales" ? input.currency : undefined,
+            isSalesReportChartCurrencyMetric(input.metric) ? input.currency : undefined,
           ),
           hourlyTotalsBySlot: productHourlyTotals(
             input.comparison,
             product.id,
-            input.metric === "netSales" && interval === "hour" ? input.currency : undefined,
+            isSalesReportChartCurrencyMetric(input.metric) && interval === "hour"
+              ? input.currency
+              : undefined,
           ),
         }
       : undefined;
@@ -608,7 +635,9 @@ export function buildSelectedProductComparisonChartSegments(input: {
       ...(comparison ? { comparison } : null),
       metric: input.metric,
       interval,
-      ...(input.metric === "netSales" && input.currency ? { currency: input.currency } : null),
+      ...(isSalesReportChartCurrencyMetric(input.metric) && input.currency
+        ? { currency: input.currency }
+        : null),
     });
     return {
       productId: product.id,

@@ -6,6 +6,7 @@ import {
   buildSelectedVariantComparisonChartSegments,
   getSalesReportChartBucketCount,
   getSalesReportChartIntervals,
+  isSalesReportChartCurrencyMetric,
 } from "./category-sales-report-chart.ts";
 import type {
   SalesReportProduct,
@@ -34,7 +35,7 @@ const intervalLabels: Record<SalesReportChartInterval, string> = {
 };
 
 function formatValue(value: number, metric: SalesReportChartMetric, currency?: string) {
-  if (metric === "netSales" && currency) {
+  if (isSalesReportChartCurrencyMetric(metric) && currency) {
     return formatMoney({ amount: value, currency });
   }
   return new Intl.NumberFormat().format(value);
@@ -113,24 +114,29 @@ export function SalesReportChart({
   let productSegments: Array<SalesReportProductChartSegment> = [];
   if (!tooManyBuckets) {
     try {
-      if (variants && variants.length > 0) {
+      const productMetric = metric === "itemsSold" || metric === "netSales" || metric === "orders";
+      if (variants && variants.length > 0 && productMetric) {
         productSegments = buildSelectedVariantComparisonChartSegments({
           current,
           ...(comparison ? { comparison } : null),
           variants,
           metric,
           interval: selectedInterval,
-          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+          ...(isSalesReportChartCurrencyMetric(metric) && selectedCurrency
+            ? { currency: selectedCurrency }
+            : null),
         });
         chartData = productSegments[0] ?? null;
-      } else if (products.length > 1) {
+      } else if (products.length > 1 && productMetric) {
         productSegments = buildSelectedProductComparisonChartSegments({
           current,
           ...(comparison ? { comparison } : null),
           products,
           metric,
           interval: selectedInterval,
-          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+          ...(isSalesReportChartCurrencyMetric(metric) && selectedCurrency
+            ? { currency: selectedCurrency }
+            : null),
         });
         chartData = productSegments[0] ?? null;
       } else {
@@ -141,7 +147,9 @@ export function SalesReportChart({
             : null),
           metric,
           interval: selectedInterval,
-          ...(metric === "netSales" && selectedCurrency ? { currency: selectedCurrency } : null),
+          ...(isSalesReportChartCurrencyMetric(metric) && selectedCurrency
+            ? { currency: selectedCurrency }
+            : null),
         });
       }
     } catch {
@@ -218,7 +226,7 @@ export function SalesReportChart({
           </label>
         ))}
       </fieldset>
-      {metric === "netSales" && currencies.length > 0 ? (
+      {isSalesReportChartCurrencyMetric(metric) && currencies.length > 0 ? (
         <label className="cms-commerce-chart-currency">
           Net sales currency
           <select value={selectedCurrency} onChange={(event) => setCurrency(event.target.value)}>
@@ -303,10 +311,10 @@ export function SalesReportChart({
                   <figure className="cms-commerce-chart" key={segment.productId}>
                     <figcaption>
                       {segment.productTitle}: {metricLabel}
-                      {metric === "netSales" && selectedCurrency
+                      {isSalesReportChartCurrencyMetric(metric) && selectedCurrency
                         ? ` (${selectedCurrency})`
-                        : ""} by{" "}
-                      {selectedInterval}
+                        : ""}{" "}
+                      by {selectedInterval}
                     </figcaption>
                     <svg
                       aria-label={`${metricLabel} for ${segment.productTitle} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
@@ -382,8 +390,10 @@ export function SalesReportChart({
             <figure className="cms-commerce-chart">
               <figcaption>
                 {metricLabel}
-                {metric === "netSales" && selectedCurrency ? ` (${selectedCurrency})` : ""} by{" "}
-                {selectedInterval}
+                {isSalesReportChartCurrencyMetric(metric) && selectedCurrency
+                  ? ` (${selectedCurrency})`
+                  : ""}{" "}
+                by {selectedInterval}
               </figcaption>
               <svg
                 aria-label={`${metricLabel} by ${selectedInterval} from ${current.startDate} through ${current.endDate}`}
