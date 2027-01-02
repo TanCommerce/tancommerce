@@ -4428,6 +4428,7 @@
         "packages/starter/tests/admin-download-report-screen.test.tsx",
         "packages/starter/tests/admin-product-sales-report-screen.test.tsx",
         "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
+        "packages/starter/tests/revenue-report-csv.test.ts",
         "packages/starter/tests/revenue-report-screen.test.tsx",
         "packages/starter/tests/admin-stock-report-screen.test.tsx",
         "packages/starter/tests/category-sales-report-date-comparison.test.ts",
@@ -4435,7 +4436,7 @@
         "packages/starter/tests/category-sales-report-period-comparison.test.ts",
         "packages/starter/tests/tax-report-screen.test.tsx"
       ],
-      "remainingGaps11_4_2": "The current official WooCommerce Analytics report inventory is mapped in the 2027-01-02 crosswalk. A bounded saved-snapshot revenue operation and starter screen now report currency totals by order placement with incomplete snapshots, refund allocations, and fee-bearing orders kept unavailable. Refunds from orders placed before the selected date range, WooCommerce paid-date behavior, interval/chart/filter/export behavior, report response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
+      "remainingGaps11_4_2": "The current official WooCommerce Analytics report inventory is mapped in the 2027-01-02 crosswalk. A bounded saved-snapshot revenue operation, starter screen, and formula-safe currency-summary CSV report totals by order placement with incomplete snapshots, refund allocations, and fee-bearing orders kept unavailable. Refunds from orders placed before the selected date range, WooCommerce paid-date behavior, interval/chart/filter behavior, full export parity, report response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
     },
     {
       "id": "REP-03",

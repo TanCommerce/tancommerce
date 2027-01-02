@@ -81,6 +81,7 @@ it("shows currency totals and explicitly warns when source snapshots are incompl
   expect(screen.getByRole("alert").textContent).toContain("report is incomplete");
   expect(screen.getByRole("table", { name: "Saved revenue by currency" })).toBeTruthy();
   expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
+  expect(screen.getByRole("link", { name: "Download report CSV" })).toBeTruthy();
 });
 
 it("shows an unavailable state when the staff report cannot be loaded", () => {

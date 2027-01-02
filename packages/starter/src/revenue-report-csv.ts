@@ -1,0 +1,71 @@
+type RevenueReport = {
+  startDate: string;
+  endDate: string;
+  timeZone: string;
+  totalsByCurrency: ReadonlyArray<{
+    currency: string;
+    orders: number;
+    ordersMissingSnapshot: number;
+    ordersMissingRefundAllocation: number;
+    ordersWithUnsupportedFees: number;
+    complete: boolean;
+    grossSales: number | null;
+    returns: number | null;
+    coupons: number | null;
+    netSales: number | null;
+    taxes: number | null;
+    shipping: number | null;
+    totalSales: number | null;
+  }>;
+};
+
+const cell = (value: string | number | null) => {
+  const text = value === null ? "" : String(value);
+  const safe = typeof value === "string" && /^[\s]*[=+@-]/.test(text) ? `'${text}` : text;
+  return '"' + safe.replaceAll('"', '""') + '"';
+};
+
+/** Export only already authorized summary totals. Monetary values remain in minor units. */
+export function revenueReportCsv(report: RevenueReport) {
+  const rows: Array<Array<string | number | null>> = [
+    [
+      "Start date",
+      "End date",
+      "Time zone",
+      "Currency",
+      "Orders",
+      "Complete",
+      "Orders missing snapshots",
+      "Orders missing refund allocation",
+      "Orders with unsupported fees",
+      "Gross sales (minor units)",
+      "Returns (minor units)",
+      "Coupons (minor units)",
+      "Net sales (minor units)",
+      "Taxes (minor units)",
+      "Shipping (minor units)",
+      "Total sales (minor units)",
+    ],
+  ];
+  for (const total of report.totalsByCurrency) {
+    rows.push([
+      report.startDate,
+      report.endDate,
+      report.timeZone,
+      total.currency,
+      total.orders,
+      String(total.complete),
+      total.ordersMissingSnapshot,
+      total.ordersMissingRefundAllocation,
+      total.ordersWithUnsupportedFees,
+      total.grossSales,
+      total.returns,
+      total.coupons,
+      total.netSales,
+      total.taxes,
+      total.shipping,
+      total.totalSales,
+    ]);
+  }
+  return rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}

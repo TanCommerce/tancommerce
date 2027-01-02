@@ -8,6 +8,7 @@ import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
 import { cmsCheckoutRequest } from "../checkout-host.ts";
 import { privateHeaders } from "../checkout-client.ts";
+import { revenueReportCsv } from "../revenue-report-csv.ts";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
@@ -123,6 +124,16 @@ function RevenueReportScreen() {
             <p role="alert">
               The report is incomplete. It does not estimate missing sales, refund allocations, or
               fee amounts. Unavailable totals remain blank.
+            </p>
+          )}
+          {report.totalsByCurrency.length > 0 && (
+            <p>
+              <a
+                download="revenue-report.csv"
+                href={`data:text/csv;charset=utf-8,${encodeURIComponent(revenueReportCsv(report))}`}
+              >
+                Download report CSV
+              </a>
             </p>
           )}
           <AdminDataTable
