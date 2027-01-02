@@ -4641,6 +4641,7 @@ export function orderAdministrationOps(config: OrderAdministrationConfig, storeI
               paymentStatus: result.summary.paymentStatus,
               currency: result.summary.currency,
               refundedAmount: result.summary.refundedAmount,
+              items: result.items,
               pricingSnapshot: result.pricingSnapshot,
               refundLedger: result.refundLedger,
               marketplaceRefundedAmount: result.marketplaceRefundedAmount,

@@ -8,6 +8,7 @@ const baseOrder = {
   paymentStatus: "paid",
   currency: "USD",
   refundedAmount: 0,
+  items: [{ quantity: 2 }],
   pricingSnapshot: {
     currency: "USD",
     subtotal: 10_000,
@@ -49,6 +50,8 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
       {
         currency: "EUR",
         orders: 1,
+        itemsSold: 2,
+        couponCount: 0,
         grossSales: 2500,
         returns: 0,
         coupons: 0,
@@ -60,6 +63,8 @@ it("reconciles gross sales, coupon discounts, taxes, shipping, and total sales b
       {
         currency: "USD",
         orders: 1,
+        itemsSold: 2,
+        couponCount: 1,
         grossSales: 10_000,
         returns: 0,
         coupons: 1000,
@@ -104,7 +109,7 @@ it("returns daily per-currency rows using store-local order placement dates", ()
     { date: "2026-12-20", totalsByCurrency: [{ currency: "USD", orders: 2, grossSales: 13_000 }] },
   ]);
   expect(report.totalsByCurrency).toMatchObject([
-    { currency: "USD", orders: 3, grossSales: 23_000 },
+    { currency: "USD", orders: 3, itemsSold: 6, couponCount: 2, grossSales: 23_000 },
   ]);
 });
 
@@ -200,6 +205,35 @@ it("leaves totals unavailable for missing snapshots, unsupported fees, and unall
       ordersWithUnsupportedFees: 1,
       grossSales: null,
       totalSales: null,
+    },
+  ]);
+});
+
+it("keeps unavailable item and coupon counts explicit when source facts are missing", () => {
+  const report = buildRevenueReport({
+    ...range,
+    orders: [
+      {
+        ...baseOrder,
+        orderId: "missing-items",
+        items: undefined,
+        refundLedger: { orderId: "missing-items", entries: [] },
+      },
+      {
+        ...baseOrder,
+        orderId: "missing-coupon-snapshot",
+        pricingSnapshot: undefined,
+        refundLedger: { orderId: "missing-coupon-snapshot", entries: [] },
+      },
+    ],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    {
+      currency: "USD",
+      ordersMissingItemQuantity: 1,
+      itemsSold: null,
+      couponCount: null,
     },
   ]);
 });

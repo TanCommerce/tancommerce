@@ -31,6 +31,7 @@ export type RevenueReportOrder = {
   paymentStatus: string;
   currency: string;
   refundedAmount: number;
+  items?: ReadonlyArray<{ quantity: number }>;
   pricingSnapshot: unknown;
   refundLedger: unknown;
   marketplaceRefundedAmount?: unknown;
@@ -41,11 +42,14 @@ type CurrencyTotal = {
   ordersMissingSnapshot: number;
   ordersMissingRefundAllocation: number;
   ordersWithUnsupportedFees: number;
+  ordersMissingItemQuantity: number;
   grossSales: bigint;
   returns: bigint;
   coupons: bigint;
   taxes: bigint;
   shipping: bigint;
+  itemsSold: bigint;
+  couponCount: bigint;
 };
 
 type RevenueCurrencyTotals = {
@@ -54,7 +58,10 @@ type RevenueCurrencyTotals = {
   ordersMissingSnapshot: number;
   ordersMissingRefundAllocation: number;
   ordersWithUnsupportedFees: number;
+  ordersMissingItemQuantity: number;
   complete: boolean;
+  itemsSold: number | null;
+  couponCount: number | null;
   grossSales: number | null;
   returns: number | null;
   coupons: number | null;
@@ -162,13 +169,24 @@ function buildRevenueReportInternal(
       ordersMissingSnapshot: 0,
       ordersMissingRefundAllocation: 0,
       ordersWithUnsupportedFees: 0,
+      ordersMissingItemQuantity: 0,
       grossSales: 0n,
       returns: 0n,
       coupons: 0n,
       taxes: 0n,
       shipping: 0n,
+      itemsSold: 0n,
+      couponCount: 0n,
     };
     total.orders += 1;
+    if (
+      !order.items ||
+      order.items.some((item) => !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
+    ) {
+      total.ordersMissingItemQuantity += 1;
+    } else {
+      total.itemsSold += order.items.reduce((sum, item) => sum + BigInt(item.quantity), 0n);
+    }
     const snapshot = pricingSnapshotSchema.safeParse(order.pricingSnapshot);
     if (!snapshot.success) {
       total.ordersMissingSnapshot += 1;
@@ -182,6 +200,7 @@ function buildRevenueReportInternal(
     const adjustments = snapshot.data.adjustments;
     const couponRows =
       snapshot.data.coupons ?? (snapshot.data.coupon ? [snapshot.data.coupon] : []);
+    total.couponCount += BigInt(couponRows.length);
     const couponAmount = couponRows.reduce((sum, coupon) => sum + BigInt(coupon.discount), 0n);
     const configuredDiscount = BigInt(adjustments?.discount ?? 0);
     if (couponAmount !== configuredDiscount) {
@@ -302,7 +321,10 @@ function buildRevenueReportInternal(
         ordersMissingSnapshot: total.ordersMissingSnapshot,
         ordersMissingRefundAllocation: total.ordersMissingRefundAllocation,
         ordersWithUnsupportedFees: total.ordersWithUnsupportedFees,
+        ordersMissingItemQuantity: total.ordersMissingItemQuantity,
         complete,
+        itemsSold: total.ordersMissingItemQuantity === 0 ? safeAmount(total.itemsSold) : null,
+        couponCount: total.ordersMissingSnapshot === 0 ? safeAmount(total.couponCount) : null,
         grossSales: complete ? grossSales : null,
         returns: complete ? returns : null,
         coupons: complete ? coupons : null,

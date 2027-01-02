@@ -13,7 +13,10 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
         ordersMissingSnapshot: 1,
         ordersMissingRefundAllocation: 0,
         ordersWithUnsupportedFees: 0,
+        ordersMissingItemQuantity: 1,
         complete: false,
+        itemsSold: null,
+        couponCount: null,
         grossSales: null,
         returns: null,
         coupons: null,
@@ -28,7 +31,10 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
         ordersMissingSnapshot: 0,
         ordersMissingRefundAllocation: 0,
         ordersWithUnsupportedFees: 0,
+        ordersMissingItemQuantity: 0,
         complete: true,
+        itemsSold: 2,
+        couponCount: 1,
         grossSales: 10_000,
         returns: 500,
         coupons: 1000,
@@ -48,7 +54,10 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
             ordersMissingSnapshot: 0,
             ordersMissingRefundAllocation: 0,
             ordersWithUnsupportedFees: 0,
+            ordersMissingItemQuantity: 0,
             complete: true,
+            itemsSold: 1,
+            couponCount: 0,
             grossSales: 5000,
             returns: 0,
             coupons: 0,
@@ -63,13 +72,13 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
   });
   expect(csv).toContain('"\'=HYPERLINK(""unsafe"")"');
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","summary","","\'=HYPERLINK(""unsafe"")","USD","1","false","1","0","0","","","","","","",""',
+    '"2026-12-20","2026-12-21","summary","","\'=HYPERLINK(""unsafe"")","USD","1","false","1","0","0","1","","","","","","","","",""',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","summary","","\'=HYPERLINK(""unsafe"")","EUR","2","true","0","0","0","10000","500","1000","8500","900","2000","11400"',
+    '"2026-12-20","2026-12-21","summary","","\'=HYPERLINK(""unsafe"")","EUR","2","true","0","0","0","0","2","1","10000","500","1000","8500","900","2000","11400"',
   );
   expect(csv).toContain(
-    '"2026-12-20","2026-12-21","daily","2026-12-20","\'=HYPERLINK(""unsafe"")","EUR","1","true","0","0","0","5000","0","0","5000","0","0","5000"',
+    '"2026-12-20","2026-12-21","daily","2026-12-20","\'=HYPERLINK(""unsafe"")","EUR","1","true","0","0","0","0","1","0","5000","0","0","5000","0","0","5000"',
   );
   expect(csv.endsWith("\r\n")).toBe(true);
 });

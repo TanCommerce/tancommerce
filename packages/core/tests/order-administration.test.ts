@@ -6190,6 +6190,8 @@ it("restricts revenue reporting to authorized staff and rechecks every discovere
       {
         currency: "USD",
         orders: 1,
+        itemsSold: 2,
+        couponCount: 1,
         grossSales: 10_000,
         coupons: 1000,
         netSales: 9000,

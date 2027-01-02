@@ -22,7 +22,10 @@ const currencyTotalSchema = z.object({
   ordersMissingSnapshot: z.int().nonnegative(),
   ordersMissingRefundAllocation: z.int().nonnegative(),
   ordersWithUnsupportedFees: z.int().nonnegative(),
+  ordersMissingItemQuantity: z.int().nonnegative(),
   complete: z.boolean(),
+  itemsSold: z.int().nonnegative().nullable(),
+  couponCount: z.int().nonnegative().nullable(),
   grossSales: amount,
   returns: amount,
   coupons: amount,
@@ -150,6 +153,16 @@ function RevenueReportScreen() {
               { id: "currency", label: "Currency", render: (row) => row.currency },
               { id: "orders", label: "Orders", render: (row) => row.orders },
               {
+                id: "items",
+                label: "Items sold",
+                render: (row) => row.itemsSold ?? "Unavailable",
+              },
+              {
+                id: "coupon-count",
+                label: "Coupons used",
+                render: (row) => row.couponCount ?? "Unavailable",
+              },
+              {
                 id: "gross",
                 label: "Gross sales",
                 render: (row) => displayAmount(row.grossSales, row.currency),
@@ -197,6 +210,16 @@ function RevenueReportScreen() {
                 { id: "date", label: "Store date", render: (row) => row.date },
                 { id: "currency", label: "Currency", render: (row) => row.currency },
                 { id: "orders", label: "Orders", render: (row) => row.orders },
+                {
+                  id: "items",
+                  label: "Items sold",
+                  render: (row) => row.itemsSold ?? "Unavailable",
+                },
+                {
+                  id: "coupon-count",
+                  label: "Coupons used",
+                  render: (row) => row.couponCount ?? "Unavailable",
+                },
                 {
                   id: "gross",
                   label: "Gross sales",

@@ -8,7 +8,10 @@ type RevenueReport = {
     ordersMissingSnapshot: number;
     ordersMissingRefundAllocation: number;
     ordersWithUnsupportedFees: number;
+    ordersMissingItemQuantity: number;
     complete: boolean;
+    itemsSold: number | null;
+    couponCount: number | null;
     grossSales: number | null;
     returns: number | null;
     coupons: number | null;
@@ -44,6 +47,9 @@ export function revenueReportCsv(report: RevenueReport) {
       "Orders missing snapshots",
       "Orders missing refund allocation",
       "Orders with unsupported fees",
+      "Orders missing item quantities",
+      "Items sold",
+      "Coupons used",
       "Gross sales (minor units)",
       "Returns (minor units)",
       "Coupons (minor units)",
@@ -66,6 +72,9 @@ export function revenueReportCsv(report: RevenueReport) {
       total.ordersMissingSnapshot,
       total.ordersMissingRefundAllocation,
       total.ordersWithUnsupportedFees,
+      total.ordersMissingItemQuantity,
+      total.itemsSold,
+      total.couponCount,
       total.grossSales,
       total.returns,
       total.coupons,
@@ -89,6 +98,9 @@ export function revenueReportCsv(report: RevenueReport) {
         total.ordersMissingSnapshot,
         total.ordersMissingRefundAllocation,
         total.ordersWithUnsupportedFees,
+        total.ordersMissingItemQuantity,
+        total.itemsSold,
+        total.couponCount,
         total.grossSales,
         total.returns,
         total.coupons,
