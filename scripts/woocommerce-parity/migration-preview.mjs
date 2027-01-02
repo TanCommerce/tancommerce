@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
-const referenceVersion = "11.4.1";
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const entities = ["products", "variations", "customers", "orders", "refunds"];
 const orderStatuses = new Set([
   "pending",
@@ -69,13 +69,13 @@ function addMoney(totals, currency, values) {
 export function previewWooMigration(snapshot) {
   if (
     !snapshot ||
-    snapshot.woocommerceVersion !== referenceVersion ||
+    !supportedReferenceVersions.has(snapshot.woocommerceVersion) ||
     !snapshot.currencyDecimals ||
     typeof snapshot.currencyDecimals !== "object" ||
     entities.some((entity) => !Array.isArray(snapshot[entity]))
   ) {
     throw new Error(
-      "Expected a WooCommerce 11.4.1 snapshot with all entity arrays and currency decimals.",
+      "Expected a WooCommerce 11.4.1 or 11.4.2 snapshot with all entity arrays and currency decimals.",
     );
   }
   const decimals = new Map();
@@ -86,7 +86,7 @@ export function previewWooMigration(snapshot) {
     decimals.set(currency, digits);
   }
   const report = {
-    referenceVersion,
+    referenceVersion: snapshot.woocommerceVersion,
     scope: "identity-and-money-preview",
     canCutOver: false,
     counts: {},

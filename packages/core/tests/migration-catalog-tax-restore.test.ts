@@ -291,6 +291,7 @@ it("reconciles authenticated Woo catalog and tax imports after a closed-store re
         customers: [],
         orders: [],
         refunds: [],
+        downloadPermissions: [],
       },
       productOptions: { currency: "USD", priceBasis: "exclusive" },
       knownTaxClasses: ["reduced"],

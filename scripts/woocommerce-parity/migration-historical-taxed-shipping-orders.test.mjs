@@ -42,6 +42,9 @@ function fixture() {
 }
 
 void test("reconciles shipping tax separately and rejects inconsistent or unmapped evidence", () => {
+  const current = fixture();
+  current.source.woocommerceVersion = "11.4.2";
+  assert.equal(planHistoricalTaxedShippingOrders(current).referenceVersion, "11.4.2");
   const plan = planHistoricalTaxedShippingOrders(fixture());
   assert.equal(plan.request.apply, false);
   assert.deepEqual(plan.request.orders[0].tax.shipping, {

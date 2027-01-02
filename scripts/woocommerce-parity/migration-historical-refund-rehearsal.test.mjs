@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
 import { planHistoricalRefundGroups } from "./migration-historical-refund-groups.mjs";
 import { planHistoricalRefundedOrders } from "./migration-historical-refunded-orders.mjs";
+import { reconcileHistoricalRefunds } from "./reconcile-historical-refunds.mjs";
 import { rehearseWooMigration } from "./migration-rehearsal.mjs";
 
 function fixture(full = false) {
@@ -449,6 +450,28 @@ void test("reconciles different historical adjustment shapes in one batch", () =
   }
 });
 
+void test("reconciles 11.4.2 historical refund groups across adjusted shapes", () => {
+  const input = mixedAdjustmentFixture();
+  input.source.woocommerceVersion = "11.4.2";
+  const manifest = { ...input.historicalRefunds, source: input.source, mappings: input.mappings };
+  const groups = planHistoricalRefundGroups(manifest);
+  assert.equal(
+    groups.every(({ plan }) => plan.referenceVersion === "11.4.2"),
+    true,
+  );
+  const report = reconcileHistoricalRefunds({
+    manifest,
+    mappings: input.mappings.refunds,
+    targets: {
+      orders: input.targets.orders,
+      migrationEvidence: input.targets.historicalOrderEvidence,
+    },
+  });
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.matches, true, JSON.stringify(report));
+  assert.equal(report.canCutOver, false);
+});
+
 void test("exports reviewed group previews without applying or exposing invalid inputs", () => {
   const input = mixedAdjustmentFixture();
   const manifest = { ...input.historicalRefunds, source: input.source, mappings: input.mappings };
@@ -460,8 +483,9 @@ void test("exports reviewed group previews without applying or exposing invalid 
   try {
     writeFileSync(path, JSON.stringify(manifest));
     const valid = spawnSync(process.execPath, [script, path], { encoding: "utf8" });
-    assert.equal(valid.status, 0);
+    assert.equal(valid.status, 0, valid.stderr);
     const result = JSON.parse(valid.stdout);
+    assert.equal(result.referenceVersion, "11.4.1");
     assert.equal(result.canCutOver, false);
     assert.deepEqual(result.groups.map((group) => group.kind).sort(), [
       "adjusted",
@@ -470,6 +494,11 @@ void test("exports reviewed group previews without applying or exposing invalid 
       "unadjusted",
     ]);
     assert.ok(result.groups.every((group) => group.request.apply === false));
+    manifest.source.woocommerceVersion = "11.4.2";
+    writeFileSync(path, JSON.stringify(manifest));
+    const current = spawnSync(process.execPath, [script, path], { encoding: "utf8" });
+    assert.equal(current.status, 0, current.stderr);
+    assert.equal(JSON.parse(current.stdout).referenceVersion, "11.4.2");
     manifest.refundObservations[1].reference = manifest.refundObservations[0].reference;
     writeFileSync(path, JSON.stringify(manifest));
     const invalid = spawnSync(process.execPath, [script, path], { encoding: "utf8" });

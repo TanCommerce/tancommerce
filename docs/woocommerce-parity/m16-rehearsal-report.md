@@ -1,8 +1,9 @@
 # M16 combined migration rehearsal
 
-The read-only coordinator runs the existing WooCommerce 11.4.1 planners and
-reconciliation tools against one protected local manifest. It never connects to
-a store or payment provider and never authorizes cutover.
+The read-only coordinator runs bounded WooCommerce 11.4.2 planners and
+reconciliation tools, with reviewed 11.4.1 comparison history, against one
+protected local manifest. It never connects to a store or payment provider and
+never authorizes cutover.
 
 ```sh
 node scripts/woocommerce-parity/migration-rehearsal.mjs /protected/rehearsal.json
@@ -20,7 +21,9 @@ independently reviewed mapping and source export. Supply the following fields.
 
 - `source` contains the [snapshot fields](./m16-migration-preview.md),
   including explicit `products`, `variations`, `customers`, `orders`,
-  `refunds`, `taxRates`, `currencyDecimals` and `woocommerceVersion`.
+  `refunds`, `taxRates`, `downloadPermissions`, `currencyDecimals` and
+  `woocommerceVersion`. `downloadPermissions` is an array and remains empty
+  when no historical permissions are being reconciled.
 - `productOptions` contains the confirmed `currency` and
   `priceBasis: "exclusive"` used by the [product converter](./m16-simple-product-mapping.md).
   `knownTaxClasses` lists the target's existing nonstandard tax-class slugs.
@@ -75,6 +78,17 @@ independently reviewed mapping and source export. Supply the following fields.
   Different supported historical adjustment shapes can share one rehearsal.
   Their evidence is grouped and checked for duplicate payment and refund
   references across groups.
+- When `source.downloadPermissions` contains records, provide
+  `downloadEntitlements.orders` and `downloadEntitlements.assets` with reviewed
+  one-to-one ownership, target order, purchased quantity and private asset
+  mappings. The coordinator reconciles those permissions against
+  `targets.downloadGrants`, the complete matching `targets.orders` records and
+  each order's `downloadSnapshot`. It checks source status and amount against
+  the mapped source and target orders. A missing mapping or target record blocks
+  the check. The standard WooCommerce customer-download REST response omits the
+  original limit and consumed count, so exact history requires a separately
+  reviewed source export. The coordinator does not authenticate that export or
+  create target grants.
 - Refund mappings must identify the same target order as `mappings.orders` for
   each source order. Duplicate order identities and mismatched bindings block
   the refund check even if amounts happen to match.
@@ -96,7 +110,9 @@ It also checks that duplicate export bindings block the rehearsal.
 ## Limits
 
 The coordinator does not authenticate supplied files, confirm source export
-completeness, or establish provider settlement. Variable products require
+completeness, create CMS records, or establish provider settlement. Historical
+download permission exports require WooCommerce-side access to permission
+counts and current state beyond the standard REST response. Variable products require
 the separate bounded mapping and host observations. Adjusted orders require
 the separate financial evidence. The historical refund path supports one
 amount-only refund per order within the documented planner boundaries.

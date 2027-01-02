@@ -13,6 +13,7 @@ import {
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { planWooProductCsv } from "./migration-product-csv.mjs";
 import { planWooTaxCsv } from "./migration-tax-csv.mjs";
+import { planWooDownloadEntitlements } from "./migration-download-entitlements.mjs";
 import { rehearseWooMigration } from "./migration-rehearsal.mjs";
 
 function fixture() {
@@ -75,6 +76,7 @@ function fixture() {
       },
     ],
     refunds: [],
+    downloadPermissions: [],
     taxRates: [
       {
         id: 4,
@@ -176,6 +178,87 @@ void test("combines source and target checks without exposing private data or au
   assert.equal(report.canCutOver, false);
   assert.doesNotMatch(JSON.stringify(report), /private@example|payment-1|catalog-1/);
   assert.ok(report.externalGates.includes("separate_cutover_approval"));
+});
+
+void test("rehearses bounded WooCommerce 11.4.2 input and rejects unreviewed versions", () => {
+  const input = fixture();
+  input.source.woocommerceVersion = "11.4.2";
+  const report = rehearseWooMigration(input);
+  assert.equal(report.referenceVersion, "11.4.2");
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.equal(report.canCutOver, false);
+  input.source.woocommerceVersion = "11.5.0";
+  assert.throws(() => rehearseWooMigration(input), /Invalid rehearsal manifest/);
+});
+
+void test("composes download entitlement reconciliation with order ownership and target grants", () => {
+  const input = fixture();
+  input.source.woocommerceVersion = "11.4.2";
+  const permission = {
+    permissionId: 9,
+    sourceOrderId: 3,
+    sourceCustomerId: 2,
+    active: true,
+    ownerVerified: true,
+    filePresent: true,
+    productId: 1,
+    downloadId: "source-download-1",
+    fileName: "Guide.pdf",
+    downloadsRemaining: "2",
+    downloadCount: 1,
+    accessExpiresAt: "2027-04-01T00:00:00.000Z",
+  };
+  input.source.downloadPermissions = [permission];
+  const orderId = `checkout-${"c".repeat(64)}`;
+  input.mappings.orders[0].targetOrderId = orderId;
+  input.targets.orders[0].orderId = orderId;
+  input.targets.orderBindings[0].targetOrderId = orderId;
+  const downloadEntitlements = {
+    orders: [
+      {
+        sourceOrderId: 3,
+        sourceCustomerId: 2,
+        targetOrderId: orderId,
+        ownerVerified: true,
+        ownerEvidenceRef: "ownership-1",
+        status: "processing",
+        paymentStatus: "paid",
+        amount: 1200,
+        refundedAmount: 0,
+      },
+    ],
+    assets: [
+      {
+        sourceProductId: 1,
+        downloadId: "source-download-1",
+        targetProductId: "product-1",
+        targetVariantId: "v1",
+        assetId: "private-asset-1",
+        quantity: 1,
+      },
+    ],
+  };
+  const plan = planWooDownloadEntitlements({
+    woocommerceVersion: input.source.woocommerceVersion,
+    permissions: input.source.downloadPermissions,
+    ...downloadEntitlements,
+  });
+  input.targets.orders[0].downloadSnapshot = plan.orderSnapshots[0].downloadSnapshot;
+  input.targets.downloadGrants = plan.grants.map(({ id, data }) => ({ id, doc: data }));
+  input.downloadEntitlements = downloadEntitlements;
+
+  const report = rehearseWooMigration(input);
+  assert.equal(report.localChecksPassed, true, JSON.stringify(report.checks));
+  assert.deepEqual(report.checks.downloadEntitlements, {
+    status: "passed",
+    counts: { sourceOrders: 1, sourceGrants: 1, observedGrants: 1, orderSnapshots: 1 },
+  });
+  assert.equal(report.canCutOver, false);
+
+  input.targets.downloadGrants[0].doc.downloadCount = 0;
+  assert.equal(rehearseWooMigration(input).checks.downloadEntitlements.status, "blocked");
+  delete input.downloadEntitlements;
+  assert.equal(rehearseWooMigration(input).checks.downloadEntitlements.status, "blocked");
 });
 
 void test("blocks mismatched catalog identities, payment evidence and unsupported variations", () => {

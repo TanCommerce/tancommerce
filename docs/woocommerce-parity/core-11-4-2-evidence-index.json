@@ -808,13 +808,15 @@
       "id": "CAT-024",
       "reference": "Zero-total and payment-required order paths",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-order.php"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-checkout.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/StoreApi/Utilities/CheckoutTrait.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/tests/php/includes/class-wc-checkout-test.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M03", "M05"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce catalog and cart; CMS authoring; starter/host presentation",
-      "acceptance": "Free orders complete without a gateway charge; payable orders require a supported payment result. TanCommerce zero-total behavior is a known source-level gap in T012 evidence.",
+      "acceptance": "Free orders complete without a gateway charge; payable orders require a supported payment result; negative totals are rejected before an order or stock movement is written.",
       "historicalEvidenceLinks": [],
       "countingRole": "capability",
       "coveredBy": [],
@@ -823,7 +825,13 @@
         "evidenceFiles": ["m03-paid-cart-completion.md", "m02-m03-catalog-local-evidence.md"],
         "remainingGaps": "Supported local scenarios are covered. Verify remaining authoring, host, provider and released-consumer cases as applicable."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-paid-cart-completion.md",
+        "packages/core/src/checkout-quote.ts",
+        "packages/core/tests/checkout-payment.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local core coverage verifies zero-total completion, no Stripe call, idempotent retry, inventory behavior, shopper isolation and negative-total rejection. It does not establish representative-host behavior, the complete TanStack CMS checkout configuration, provider sandbox results for positive-total payments, or released-consumer behavior.",
       "deltaReviewGroups": ["D1142-01"],
       "deltaSourcePaths": [
         "plugins/woocommerce/includes/class-wc-ajax.php",
@@ -3147,13 +3155,15 @@
       "id": "PAY-18",
       "reference": "No-payment checkout; core checkout/order",
       "sourceUrls": [
-        "https://github.com/woocommerce/woocommerce/blob/11.3.2/plugins/woocommerce/includes/class-wc-checkout.php#L1309"
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/includes/class-wc-checkout.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/src/StoreApi/Utilities/CheckoutTrait.php",
+        "https://github.com/woocommerce/woocommerce/blob/11.4.2/plugins/woocommerce/tests/php/includes/class-wc-checkout-test.php"
       ],
-      "sourceVersion": "11.3.2",
+      "sourceVersion": "11.4.2",
       "milestones": ["M05"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce payment contracts; provider adapters and host credentials",
-      "acceptance": "A valid zero-total order completes without a provider charge; an invalid negative total is rejected. Current [TanCommerce quote](../../../packages/core/src/checkout-quote.ts#L104) rejects payable amounts at or below zero, so zero-total parity is a confirmed source-level gap.",
+      "acceptance": "A valid zero-total order completes without a provider charge; payable orders require a supported payment result; negative totals are rejected before an order or stock movement is written.",
       "historicalEvidenceLinks": [],
       "countingRole": "capability",
       "coveredBy": [],
@@ -3162,7 +3172,13 @@
         "evidenceFiles": ["m06-m07-operations-local-evidence.md"],
         "remainingGaps": "Only the documented local scenarios are covered. Verify remaining functionality, host configuration and released artifacts."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m03-paid-cart-completion.md",
+        "packages/core/src/checkout-quote.ts",
+        "packages/core/tests/checkout-payment.test.ts"
+      ],
+      "remainingGaps11_4_2": "Local core coverage verifies zero-total completion, no Stripe call, idempotent retry, inventory behavior, shopper isolation and negative-total rejection. It does not establish representative-host behavior, the complete TanStack CMS checkout configuration, provider sandbox results for positive-total payments, or released-consumer behavior.",
       "deltaReviewGroups": ["D1142-01"],
       "deltaSourcePaths": [
         "plugins/woocommerce/includes/class-wc-ajax.php",

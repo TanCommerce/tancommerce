@@ -11,6 +11,7 @@ import { saleMetadataDates } from "../../packages/core/src/sale-pricing.ts";
 import { planWooVariableCatalog } from "./migration-variable-catalog.mjs";
 import { productMediaMappings } from "./migration-product-media.mjs";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const required = [
   "id",
   "type",
@@ -279,7 +280,7 @@ export function planWooVariableCsv({
     Buffer.byteLength(csv, "utf8") > PRODUCT_CSV_MAX_BYTES ||
     !Array.isArray(sourceProducts) ||
     !Array.isArray(mappings) ||
-    options?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(options?.woocommerceVersion) ||
     options?.currencyDecimals !== 2
   ) {
     reject("invalid_inputs");

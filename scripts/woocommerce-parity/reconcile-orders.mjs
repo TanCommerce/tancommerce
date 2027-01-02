@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
+
 const sourceStatuses = new Set([
   "pending",
   "processing",
@@ -54,7 +56,7 @@ function lines(items, target) {
 /** Compare a bounded plan with staff operation responses and explicit identity mappings. */
 export function reconcileOrders(plan, mappings, targets) {
   if (
-    plan?.referenceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(plan?.referenceVersion) ||
     !Array.isArray(plan.orders) ||
     !plan.orders.length ||
     !Array.isArray(plan.diagnostics) ||
@@ -182,7 +184,7 @@ export function reconcileOrders(plan, mappings, targets) {
   }
   const extraTargetIds = [...actual.keys()].filter((key) => !targetIds.has(key));
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: plan.referenceVersion,
     canCutOver: false,
     matched: rows.filter((row) => !row.differences.length).length,
     rows,

@@ -5,6 +5,7 @@ import { minorUnits } from "./migration-preview.mjs";
 
 const key = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const id = (value) => Number.isSafeInteger(value) && value > 0;
 function timestamp(value, woo = false) {
   if (typeof value !== "string") {
@@ -55,7 +56,7 @@ export function planHistoricalUntaxedFeeRefundedOrders(input) {
 function planRefundedOrders(input, adjustment) {
   const { source, refundObservations } = input ?? {};
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     !Array.isArray(source.orders) ||
     !source.orders.length ||
     source.orders.length > 100 ||
@@ -177,7 +178,7 @@ function planRefundedOrders(input, adjustment) {
   }
   const byOrder = new Map(refunds.map((row) => [row.sourceOrderId, row.refund]));
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     request: {
       ...paid.request,

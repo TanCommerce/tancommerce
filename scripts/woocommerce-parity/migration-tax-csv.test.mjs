@@ -80,6 +80,9 @@ void test("maps Woo REST rates into the actual TanCommerce CSV parser", () => {
       },
     ],
   );
+  const current = snapshot();
+  current.woocommerceVersion = "11.4.2";
+  assert.equal(planWooTaxCsv(current, ["reduced-rate"]).csv, plan.csv);
 });
 
 void test("rejects ambiguous precedence, precision, locations, classes and spreadsheet formulas", () => {

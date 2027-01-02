@@ -12,7 +12,7 @@ const decimal = (minor) =>
 /** Prepare unpaid orders with one untaxed shipping charge and no other adjustments. */
 export function planHistoricalShippingOrders({ source, mappings, sourceKey, accountOwners }) {
   if (
-    source?.woocommerceVersion !== "11.4.1" ||
+    !["11.4.1", "11.4.2"].includes(source?.woocommerceVersion) ||
     !Array.isArray(source.orders) ||
     !source.orders.length ||
     source.orders.length > 100
@@ -89,7 +89,7 @@ export function planHistoricalShippingOrders({ source, mappings, sourceKey, acco
     });
   }
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     request: diagnostics.length ? null : { sourceKey, orders, apply: false },

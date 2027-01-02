@@ -169,7 +169,7 @@ export function reconcileHistoricalPayments({ manifest, mappings, targets }) {
   const extraTargets = [...evidence.keys()].filter((id) => !byTarget.has(id));
   const matched = rows.filter((row) => !row.differences.length).length;
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: manifest.source.woocommerceVersion,
     matches: matched === rows.length && !extraMappings.length && !extraTargets.length,
     matched,
     rows,

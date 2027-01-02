@@ -15,6 +15,7 @@ import { productSaleSchedule, saleScheduleFields } from "./migration-sale-schedu
 import { measurementColumns, productMeasurements } from "./migration-product-measurements.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const headers = [
   "Type",
   "SKU",
@@ -155,8 +156,11 @@ function csvCell(value) {
  */
 export function planWooProductCsv(snapshot, options = {}) {
   const { currency, priceBasis } = options;
-  if (snapshot?.woocommerceVersion !== "11.4.1" || !Array.isArray(snapshot.products)) {
-    throw new Error("Expected a WooCommerce 11.4.1 snapshot with a products array.");
+  if (
+    !supportedReferenceVersions.has(snapshot?.woocommerceVersion) ||
+    !Array.isArray(snapshot.products)
+  ) {
+    throw new Error("Expected a WooCommerce 11.4.1 or 11.4.2 snapshot with a products array.");
   }
   if (!currencies.has(currency) || snapshot.currencyDecimals?.[currency] !== 2) {
     throw new Error("Select a supported currency with two decimal places in the snapshot.");

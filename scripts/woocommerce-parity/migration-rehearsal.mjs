@@ -13,8 +13,18 @@ import { reconcileProductCsv } from "./reconcile-product-csv.mjs";
 import { reconcileRefunds } from "./reconcile-refunds.mjs";
 import { reconcileTaxRates } from "./reconcile-tax-rates.mjs";
 import { reconcileVariableCatalog } from "./reconcile-variable-catalog.mjs";
+import { reconcileWooDownloadEntitlements } from "./reconcile-download-entitlements.mjs";
 
-const entities = ["products", "variations", "customers", "orders", "refunds", "taxRates"];
+const entities = [
+  "products",
+  "variations",
+  "customers",
+  "orders",
+  "refunds",
+  "taxRates",
+  "downloadPermissions",
+];
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const opaqueRef = (value) =>
   typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value);
 const validTimestamp = (value) =>
@@ -56,7 +66,7 @@ export function rehearseWooMigration(input) {
   if (
     !opaqueRef(input?.mappingVersion) ||
     !opaqueRef(input?.sourceSnapshotRef) ||
-    source?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(source?.woocommerceVersion) ||
     entities.some((key) => !Array.isArray(source[key]) || source[key].length > 5000) ||
     !mappings ||
     !targets ||
@@ -449,6 +459,30 @@ export function rehearseWooMigration(input) {
       observed: observed.size,
     });
   });
+  run("downloadEntitlements", () => {
+    if (!source.downloadPermissions.length && input.downloadEntitlements === undefined) {
+      return { status: "not_requested" };
+    }
+    if (!source.downloadPermissions.length || !input.downloadEntitlements) {
+      return { status: "blocked", reason: "entitlement_source_or_mapping_incomplete" };
+    }
+    const report = reconcileWooDownloadEntitlements({
+      manifest: {
+        woocommerceVersion: source.woocommerceVersion,
+        permissions: source.downloadPermissions,
+        orders: input.downloadEntitlements.orders,
+        assets: input.downloadEntitlements.assets,
+      },
+      orderMappings: mappings.orders,
+      customerMappings: mappings.customers,
+      sourceOrders: source.orders,
+      targetOrders: targets.orders,
+      targetOrderBindings: targets.orderBindings,
+      targetGrants: targets.downloadGrants ?? [],
+      currencyDecimals: source.currencyDecimals,
+    });
+    return result(report.matches, report.counts);
+  });
   run("refunds", () => {
     if (input.historicalRefunds !== undefined) {
       return result(historicalReport?.matches === true);
@@ -484,7 +518,7 @@ export function rehearseWooMigration(input) {
     return result(report.matches, { source: source.refunds.length, orders: report.rows.length });
   });
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: source.woocommerceVersion,
     scope: "bounded-field-reconciliation",
     mappingVersion: input.mappingVersion,
     sourceSnapshotRef: input.sourceSnapshotRef,

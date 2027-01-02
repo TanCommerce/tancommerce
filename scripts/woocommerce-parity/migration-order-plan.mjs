@@ -4,6 +4,7 @@ import { minorUnits } from "./migration-preview.mjs";
 import { reconcileOrderFinancials } from "./reconcile-order-financials.mjs";
 
 const currencies = new Set(["USD", "EUR", "GBP", "NGN", "GHS", "KES", "ZAR"]);
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
 const statuses = new Set(["pending", "processing", "on-hold", "completed", "cancelled", "failed"]);
 
 function sourceId(value) {
@@ -57,11 +58,11 @@ function mappings(input) {
 /** Plan bounded orders. Adjustments require independently supplied financial evidence. */
 export function planWooOrders(snapshot, mapping, options = {}) {
   if (
-    snapshot?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(snapshot?.woocommerceVersion) ||
     !Array.isArray(snapshot.orders) ||
     snapshot.orders.length > 5000
   ) {
-    throw new Error("Expected a bounded WooCommerce 11.4.1 order snapshot.");
+    throw new Error("Expected a bounded WooCommerce 11.4.1 or 11.4.2 order snapshot.");
   }
   const { variants, customers } = mappings(mapping);
   const hasFinancialEvidence = options.financialEvidence !== undefined;
@@ -73,7 +74,7 @@ export function planWooOrders(snapshot, mapping, options = {}) {
     });
     if (!financials.matches) {
       return {
-        referenceVersion: "11.4.1",
+        referenceVersion: snapshot.woocommerceVersion,
         canCutOver: false,
         orders: null,
         diagnostics: snapshot.orders.map((order) => ({
@@ -193,7 +194,7 @@ export function planWooOrders(snapshot, mapping, options = {}) {
   }
   const blocked = diagnostics.some(({ errors }) => errors.length);
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: snapshot.woocommerceVersion,
     canCutOver: false,
     diagnostics,
     orders: blocked ? null : orders,

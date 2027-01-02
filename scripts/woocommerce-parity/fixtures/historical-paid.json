@@ -5,6 +5,7 @@
     "currencyDecimals": {
       "USD": 2
     },
+    "downloadPermissions": [],
     "orders": [
       {
         "id": 10,

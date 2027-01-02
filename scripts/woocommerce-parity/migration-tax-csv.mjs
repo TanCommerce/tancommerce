@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { parseTaxRateCsv, serializeTaxRateCsv } from "../../packages/core/src/tax-rate-csv.ts";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
+
 function basisPoints(value) {
   if (typeof value !== "string" || value.length > 20 || !/^\d+(?:\.\d+)?$/.test(value)) {
     return null;
@@ -35,7 +37,7 @@ function locations(rate, plural, singular) {
 /** Plan a bounded Woo REST tax-rate import using the existing TanCommerce CSV format. */
 export function planWooTaxCsv(snapshot, knownTaxClasses = []) {
   if (
-    snapshot?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(snapshot?.woocommerceVersion) ||
     !Array.isArray(snapshot.taxRates) ||
     !Array.isArray(knownTaxClasses) ||
     knownTaxClasses.some(
@@ -43,7 +45,9 @@ export function planWooTaxCsv(snapshot, knownTaxClasses = []) {
         typeof slug !== "string" || !/^[a-z0-9][a-z0-9_-]*$/.test(slug) || slug === "standard",
     )
   ) {
-    throw new Error("Expected a WooCommerce 11.4.1 tax-rate snapshot and target tax-class slugs.");
+    throw new Error(
+      "Expected a WooCommerce 11.4.1 or 11.4.2 tax-rate snapshot and target tax-class slugs.",
+    );
   }
   if (snapshot.taxRates.length > 5000) {
     return {

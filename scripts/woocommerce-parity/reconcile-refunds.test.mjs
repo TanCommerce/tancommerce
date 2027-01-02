@@ -68,6 +68,15 @@ void test("matches explicit historical refund events and exact per-currency tota
   });
 });
 
+void test("reconciles 11.4.2 refund records and reports the source version", () => {
+  const { source, mappings, targets } = fixture();
+  source.woocommerceVersion = "11.4.2";
+  const result = reconcileRefunds(source, mappings, targets);
+  assert.equal(result.matches, true);
+  assert.equal(result.referenceVersion, "11.4.2");
+  assert.equal(result.canCutOver, false);
+});
+
 void test("detects missing, extra, changed and unverified target events", () => {
   const { source, mappings, targets } = fixture();
   targets[0].refundHistory[0].amount = 700;

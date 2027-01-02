@@ -6,6 +6,9 @@ const directory = new URL("../../docs/woocommerce-parity/", import.meta.url);
 const index = JSON.parse(
   readFileSync(new URL("core-11-4-1-evidence-index.json", directory), "utf8"),
 );
+const targetIndex = JSON.parse(
+  readFileSync(new URL("core-11-4-2-evidence-index.json", directory), "utf8"),
+);
 
 void test("records the versioned candidate inventory without claiming parity", () => {
   assert.equal(index.schemaVersion, 1);
@@ -91,4 +94,30 @@ void test("every row has traceable sources, acceptance and bounded evidence", ()
       assert.ok(existsSync(new URL(file, directory)), row.id + ": " + file);
     }
   }
+});
+
+void test("11.4.2 target assessments carry per-row evidence and keep the parity claim closed", () => {
+  assert.equal(targetIndex.schemaVersion, 2);
+  assert.equal(targetIndex.referenceVersion, "11.4.2");
+  assert.equal(targetIndex.claim, "not_claimed");
+  assert.ok(targetIndex.rows.length > 0);
+  assert.equal(new Set(targetIndex.rows.map((row) => row.id)).size, targetIndex.rows.length);
+
+  for (const row of targetIndex.rows) {
+    assert.ok(
+      ["not_assessed", "bounded_local_evidence"].includes(row.targetAssessment11_4_2),
+      row.id,
+    );
+    if (row.targetAssessment11_4_2 === "bounded_local_evidence") {
+      assert.ok(row.targetEvidenceFiles11_4_2?.length, row.id);
+      assert.ok(row.remainingGaps11_4_2, row.id);
+      for (const file of row.targetEvidenceFiles11_4_2) {
+        assert.ok(existsSync(new URL(`../../${file}`, directory)), `${row.id}: ${file}`);
+      }
+    }
+  }
+
+  const existingOrderPayment = targetIndex.rows.find((row) => row.id === "PAY-21");
+  assert.equal(existingOrderPayment?.targetAssessment11_4_2, "bounded_local_evidence");
+  assert.match(existingOrderPayment?.remainingGaps11_4_2 ?? "", /provider sandbox verification/);
 });

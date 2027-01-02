@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { minorUnits } from "./migration-preview.mjs";
 
+const supportedReferenceVersions = new Set(["11.4.1", "11.4.2"]);
+
 function positiveId(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
@@ -19,7 +21,7 @@ function amount(value) {
 /** Compare historical refund amounts with authorized staff order reads. No refund is issued. */
 export function reconcileRefunds(snapshot, mappings, targets) {
   if (
-    snapshot?.woocommerceVersion !== "11.4.1" ||
+    !supportedReferenceVersions.has(snapshot?.woocommerceVersion) ||
     !Array.isArray(snapshot.orders) ||
     !Array.isArray(snapshot.refunds) ||
     !snapshot.currencyDecimals ||
@@ -188,7 +190,7 @@ export function reconcileRefunds(snapshot, mappings, targets) {
   }
   const extraTargetIds = [...actual.keys()].filter((id) => !mappedTargets.has(id));
   return {
-    referenceVersion: "11.4.1",
+    referenceVersion: snapshot.woocommerceVersion,
     canCutOver: false,
     matches: rows.every((row) => !row.differences.length) && !extraTargetIds.length,
     rows,

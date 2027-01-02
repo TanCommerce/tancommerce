@@ -105,6 +105,9 @@ void test("plans and reconciles untaxed fees with amount-only refunds and option
     target.pricing.adjustments.fees[0].amount++;
     assert.equal(reconcileHistoricalPayments(comparison).matches, false);
   }
+  const current = fixture(false);
+  current.source.woocommerceVersion = "11.4.2";
+  assert.equal(planHistoricalUntaxedFeeRefundedOrders(current).referenceVersion, "11.4.2");
 });
 
 void test("rejects altered refund evidence and taxable or adjusted fee orders", () => {
