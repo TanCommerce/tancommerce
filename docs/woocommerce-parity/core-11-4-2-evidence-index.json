@@ -4356,7 +4356,7 @@
         "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/packages/js/date/src/index.ts",
         "https://github.com/woocommerce/woocommerce/blob/1a45846da638c3de37a684554d5331a704df73e1/plugins/woocommerce/src/Admin/API/Reports/Orders/Stats/DataStore.php"
       ],
-      "sourceVersion": "11.4.1",
+      "sourceVersion": "11.4.2",
       "milestones": ["M13"],
       "requiredForCoreClaim": true,
       "boundary": "tancommerce reporting; CMS authorization; starter presentation",
@@ -4381,7 +4381,7 @@
         ],
         "remainingGaps": "The 11.4.1 date-only leap-year delta is locally tested under America/Los_Angeles. A shared saved-order fixture locally reconciles product, coupon, shipping, and tax outputs. All core report discovery paths pass a shared analytics-report purpose. Local tests verify that report output follows the host-returned eligible order IDs and a host discovery failure fails closed. Representative host imported-order/refund exclusion, unknown eligibility, and re-inclusion behavior remain unverified. Most-stocked equal-quantity ID ordering and tie groups spanning storage batches are locally verified in an unmerged candidate. Other report families, date filters, broader ledger cases, hosted checks, and released-artifact evidence remain open."
       },
-      "targetAssessment11_4_2": "not_assessed",
+      "targetAssessment11_4_2": "bounded_local_evidence",
       "deltaReviewGroups": ["D1142-05"],
       "deltaSourcePaths": [
         "packages/js/csv-export/changelog/fix-csv-export-formula-escaping",
@@ -4393,7 +4393,32 @@
         "plugins/woocommerce/src/Admin/ReportCSVExporter.php",
         "plugins/woocommerce/tests/php/includes/admin/reports/class-wc-report-customer-list-test.php",
         "plugins/woocommerce/tests/php/src/Admin/ReportCSVExporterTest.php"
-      ]
+      ],
+      "targetEvidenceFiles11_4_2": [
+        "docs/woocommerce-parity/m13-11-4-2-rep-02-row-evidence-2027-01-02.md",
+        "docs/woocommerce-parity/m13-woo-11-4-2-analytics-csv-formula-guard.md",
+        "packages/core/tests/report-reconciliation.test.ts",
+        "packages/core/tests/product-sales-report.test.ts",
+        "packages/core/tests/coupon-sales-report.test.ts",
+        "packages/core/tests/customer-orders-report.test.ts",
+        "packages/core/tests/download-report.test.ts",
+        "packages/core/tests/refund-report.test.ts",
+        "packages/core/tests/shipping-revenue-report.test.ts",
+        "packages/core/tests/stock-report.test.ts",
+        "packages/core/tests/tax-report.test.ts",
+        "packages/starter/tests/admin-category-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-coupon-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-customer-orders-report-screen.test.tsx",
+        "packages/starter/tests/admin-download-report-screen.test.tsx",
+        "packages/starter/tests/admin-product-sales-report-screen.test.tsx",
+        "packages/starter/tests/admin-refund-activity-report-screen.test.tsx",
+        "packages/starter/tests/admin-stock-report-screen.test.tsx",
+        "packages/starter/tests/category-sales-report-date-comparison.test.ts",
+        "packages/starter/tests/category-sales-report-loader.test.ts",
+        "packages/starter/tests/category-sales-report-period-comparison.test.ts",
+        "packages/starter/tests/tax-report-screen.test.tsx"
+      ],
+      "remainingGaps11_4_2": "Named local report families and filters have test evidence. Exact WooCommerce report inventory and response equivalence, complete per-family filter coverage, host-defined imported-order and refund policy, representative-host behavior, and released-consumer evidence remain open."
     },
     {
       "id": "REP-03",
