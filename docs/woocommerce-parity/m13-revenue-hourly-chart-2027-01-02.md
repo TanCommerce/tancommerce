@@ -34,23 +34,48 @@ not establish the full hourly Revenue chart response or rendered output.
 | Current and comparison dates have different DST offsets or hour counts | Comparison amounts align by the same local-hour occurrence and never shift after a missing hour | `packages/starter/tests/category-sales-report-chart.test.ts` |
 | A report uses a multi-day range or a non-day report interval           | No hourly slot collection is emitted                                                            | `packages/core/tests/revenue-report.test.ts`                 |
 
+## Executable WooCommerce 11.4.2 reference
+
+The reference was executed on 2027-01-02 against a disposable local WordPress
+store with the official WooCommerce 11.4.2 plugin, MariaDB 11.8, and the store
+time zone set to `America/Los_Angeles`. The reproducible WP-CLI fixture is
+[`fixtures/woo-11-4-2-revenue-hourly-dst.php`](./fixtures/woo-11-4-2-revenue-hourly-dst.php).
+It creates two completed USD orders paid at `2026-11-01 08:15:00Z` and
+`2026-11-01 09:15:00Z`, which fall in the two distinct local `01:00` hours on
+the Los Angeles fall-back date. It queries the Revenue report with `interval=hour`
+and `per_page=100`.
+
+WooCommerce returned 24 interval rows. Both orders and `$30` total sales were
+reported in a single `2026-11-01 01` row whose `date_start_gmt` was
+`2026-11-01 08:00:00`. The tagged 11.4.2 `TimeInterval` source groups the
+`date_paid` field by local `%Y-%m-%d %H`, so the two occurrences of local hour
+01 are combined. TanCommerce currently emits two occurrence-specific 01 slots
+with their own UTC offsets and counts. That behavior is more discriminating
+than the tested WooCommerce output and does not match its repeated-hour row
+shape. This difference is recorded as an explicit parity gap. No claim is made
+that the TanCommerce output reproduces WooCommerce's DST fall-back grouping.
+
+The fixture intentionally records generated order IDs in its command output.
+Its cleanup removes only previous orders carrying its private fixture marker
+and the product with its fixture SKU. Run it only in a disposable local store.
+
 ## Evidence state
 
-| Stage                     | State                                   | Evidence                                                                                                                                                                                                                                                                   |
-| ------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified                 | Bounded increment specified             | This document, official WooCommerce Analytics references, local-time and DST acceptance cases, and explicit comparison limits                                                                                                                                              |
-| Implemented               | Candidate implementation present        | Revenue report operation result, starter Revenue chart data, and local-hour comparison alignment                                                                                                                                                                           |
-| Locally verified          | Focused tests passed                    | Core Revenue tests passed 16 tests. Starter Revenue-screen and chart tests passed 27 tests. The broader four-file Revenue chart, screen, metrics, and CSV suite passed 32 tests. Root `vp check` passed with no lint or type findings, and core and starter builds passed. |
-| Provider or host verified | Not applicable to this report increment | No provider operation is involved. A representative external host was not tested.                                                                                                                                                                                          |
-| Merged                    | Not merged                              | Changes are on the existing main-based parity worktree branch.                                                                                                                                                                                                             |
-| Released                  | Not established                         | No package publication or released-consumer verification is claimed.                                                                                                                                                                                                       |
+| Stage                     | State                                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified                 | Bounded increment specified                          | This document, official WooCommerce Analytics references, local-time and DST acceptance cases, and explicit comparison limits                                                                                                                                                                                                                                                                                                   |
+| Implemented               | Candidate implementation present                     | Revenue report operation result, starter Revenue chart data, and local-hour comparison alignment                                                                                                                                                                                                                                                                                                                                |
+| Locally verified          | Focused tests and bounded reference execution passed | Core Revenue tests passed 16 tests. Starter Revenue-screen and chart tests passed 27 tests. The broader four-file Revenue chart, screen, metrics, and CSV suite passed 32 tests. Root `vp check` passed with no lint or type findings, and core and starter builds passed. The executable WooCommerce 11.4.2 fixture returned 24 rows and placed both fall-back-hour orders in the same local 01:00 row with `$30` total sales. |
+| Provider or host verified | Not applicable to this report increment              | No provider operation is involved. A representative external host was not tested.                                                                                                                                                                                                                                                                                                                                               |
+| Merged                    | Not merged                                           | Changes are on the existing main-based parity worktree branch.                                                                                                                                                                                                                                                                                                                                                                  |
+| Released                  | Not established                                      | No package publication or released-consumer verification is claimed.                                                                                                                                                                                                                                                                                                                                                            |
 
 ## Remaining gaps
 
-TanCommerce's local DST behavior is not evidence of WooCommerce output
-equivalence. No executable WooCommerce 11.4.2 hourly Revenue fixture or browser
-comparison was run. The increment does not establish hourly chart bucket
-boundaries for every supported time zone, comparison output equivalence, report
-filters, broader Revenue API parity, representative-host authorization, or
-released behavior. It does not close REP-02, M13, M08, or a WooCommerce core
-parity claim gate.
+The executable fixture covers one WooCommerce 11.4.2 fall-back day and exposes
+the repeated-hour grouping difference described above. It does not establish
+hourly chart bucket boundaries for every supported time zone, spring-forward
+output equivalence, browser-rendered chart equivalence, comparison output
+equivalence, report filters, broader Revenue API parity, representative-host
+authorization, or released behavior. It does not close REP-02, M13, M08, or a
+WooCommerce core parity claim gate.
