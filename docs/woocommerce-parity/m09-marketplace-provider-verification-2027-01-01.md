@@ -98,3 +98,25 @@ was produced. The complete request and status evidence is in
 
 Current Flutterwave documentation explicitly says card refunds do not work in
 Test Mode. Do not close the refund gate based on a test-mode request response.
+
+## 2027-01-02 provider credential and eligibility recheck
+
+At 2027-01-02 01:37 UTC, read-only provider calls used the locally configured
+sandbox credentials without copying or recording their values. Paystack returned
+HTTP 200 for the test subaccount list and both detailed records. Both records
+are NGN and neither is verified. The provider eligibility predicate therefore
+has zero qualifying test sellers. No seller, transaction, transfer, payout, or
+refund object was created or changed. The result keeps Paystack marketplace
+checkout explicitly unsupported for the currently configured seller records.
+
+Flutterwave's configured v3 test credential returned HTTP 200 and provider
+status `success` for the NGN balance read. No Flutterwave v4 OAuth client pair is
+configured, so no v4 marketplace request was made. A valid v3 read does not
+establish v4 authentication, same-account sender and recipient eligibility,
+marketplace checkout, transfers, notifications, or refunds. No provider object
+was created or changed.
+
+The Stripe full-refund two-seller acceptance runner is running separately and
+is waiting for a human to submit its Stripe test checkout. Until its signed
+webhook and provider readbacks complete, this recheck adds no new Stripe
+checkout, transfer, payout, refund, or seller-recovery evidence.
