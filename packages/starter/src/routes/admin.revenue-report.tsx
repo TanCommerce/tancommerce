@@ -3,6 +3,7 @@ import { AdminShell } from "@tanstack/cms-ui-react/primitives";
 import { createFileRoute } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
+import { useState } from "react";
 import { formatMoney } from "tancommerce/money";
 import { z } from "zod";
 import { AdminDataTable } from "../admin-data-table.tsx";
@@ -12,6 +13,8 @@ import { revenueReportCsv } from "../revenue-report-csv.ts";
 import { getSalesReportChartIntervals } from "../category-sales-report-chart.ts";
 import { getSalesReportComparisonDateRange } from "../sales-report-date-comparison.ts";
 import { SalesReportChart } from "../sales-report-chart-view.tsx";
+import { buildRevenueIndicatorMetrics } from "../revenue-report-metrics.ts";
+import type { SalesReportChartMetric } from "../category-sales-report-chart.ts";
 import "../admin-commerce.css";
 
 const searchSchema = z.object({
@@ -185,11 +188,30 @@ function displayAmount(value: number | null, currency: string) {
   return value === null ? "Unavailable" : formatMoney({ amount: value, currency });
 }
 
+function formatRevenueIndicatorValue(value: number | null, currency?: string) {
+  if (value === null) {
+    return "Unavailable";
+  }
+  return currency
+    ? formatMoney({ amount: value, currency })
+    : new Intl.NumberFormat().format(value);
+}
+
+function formatRevenueIndicatorChange(ratio: number) {
+  return new Intl.NumberFormat(undefined, {
+    style: "percent",
+    maximumFractionDigits: 1,
+    signDisplay: "exceptZero",
+  }).format(ratio);
+}
+
 function RevenueReportScreen() {
   const { report, reportUnavailable, comparisonReport, comparisonUnavailable } =
     Route.useLoaderData();
   const search = Route.useSearch();
   const { session } = Route.useRouteContext();
+  const [requestedChartMetric, setRequestedChartMetric] =
+    useState<SalesReportChartMetric>("totalSales");
   const canRead =
     (session.isAdmin || session.role === "editor") &&
     !session.agent &&
@@ -266,6 +288,16 @@ function RevenueReportScreen() {
         { id: "orders" as const, label: "Orders" },
       ]
     : [{ id: "orders" as const, label: "Orders" }];
+  const activeChartMetric = chartMetricOptions.some((option) => option.id === requestedChartMetric)
+    ? requestedChartMetric
+    : (chartMetricOptions[0]?.id ?? "orders");
+  const indicatorMetrics = report
+    ? buildRevenueIndicatorMetrics(
+        report.totalsByCurrency,
+        comparisonReport?.totalsByCurrency,
+        Boolean(report.complete && comparisonReport?.complete),
+      )
+    : [];
   const revenueChartData = report
     ? {
         startDate: report.startDate,
@@ -385,6 +417,8 @@ function RevenueReportScreen() {
               headingId="revenue-trends-heading"
               metricOptions={chartMetricOptions}
               intervalOptions={intervalOptions}
+              selectedMetric={activeChartMetric}
+              onMetricChange={setRequestedChartMetric}
             />
           ) : null}
           {!report.complete && (
@@ -396,6 +430,61 @@ function RevenueReportScreen() {
           {comparisonUnavailable ? (
             <p role="status">The requested comparison period is unavailable.</p>
           ) : null}
+          <section aria-labelledby="revenue-indicators-heading">
+            <h2 id="revenue-indicators-heading">Revenue performance indicators</h2>
+            <p>
+              Monetary values stay separate by currency. Select an indicator to change the trend
+              chart. Changes are shown only when both report periods are complete.
+            </p>
+            <div className="cms-commerce-summary-grid">
+              {indicatorMetrics.map((indicator) => {
+                const isAvailable = chartMetricOptions.some(
+                  (option) => option.id === indicator.metric,
+                );
+                return (
+                  <article className="cms-commerce-summary-card" key={indicator.id}>
+                    <h3>
+                      <button
+                        type="button"
+                        aria-pressed={activeChartMetric === indicator.metric}
+                        disabled={!isAvailable}
+                        onClick={() => setRequestedChartMetric(indicator.metric)}
+                      >
+                        {indicator.label}
+                        {indicator.currency ? ` (${indicator.currency})` : ""}
+                      </button>
+                    </h3>
+                    <dl>
+                      <div>
+                        <dt>Current period</dt>
+                        <dd>
+                          {formatRevenueIndicatorValue(indicator.current, indicator.currency)}
+                        </dd>
+                      </div>
+                      {indicator.comparison !== null ? (
+                        <div>
+                          <dt>Comparison period</dt>
+                          <dd>
+                            {formatRevenueIndicatorValue(indicator.comparison, indicator.currency)}
+                          </dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                    {indicator.change.status === "calculated" ? (
+                      <p>
+                        Change from comparison period{" "}
+                        <strong>{formatRevenueIndicatorChange(indicator.change.ratio)}</strong>
+                      </p>
+                    ) : indicator.change.status === "new" ? (
+                      <p>New in current period</p>
+                    ) : indicator.change.status === "incomplete" ? (
+                      <p>Percentage change unavailable because source data is incomplete.</p>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
           {report.totalsByCurrency.length > 0 && (
             <p>
               <a

@@ -215,12 +215,25 @@ it("shows the previous-period Revenue chart series when comparison data is avail
     true,
   );
   expect(document.querySelector("polyline.cms-commerce-chart-line--comparison")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Revenue performance indicators" })).toBeTruthy();
+  const activeTotalSalesIndicator = within(
+    screen.getByRole("region", { name: "Revenue performance indicators" }),
+  ).getByRole("button", { name: /Total sales \(USD\)/ });
+  expect(activeTotalSalesIndicator.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getAllByText("0%").length).toBeGreaterThan(0);
   expect(screen.getByRole("radio", { name: "Gross sales" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Returns" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Coupons" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Taxes" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Shipping" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "Total sales" })).toBeTruthy();
+  fireEvent.click(
+    within(screen.getByRole("region", { name: "Revenue performance indicators" })).getByRole(
+      "button",
+      { name: /Gross sales \(USD\)/ },
+    ),
+  );
+  expect(screen.getByRole("radio", { name: "Gross sales" })).toHaveProperty("checked", true);
 });
 
 it("shows and preserves report periods when the selected range has no orders", () => {
@@ -292,6 +305,7 @@ it("renders a negative item count for a refund-only interval", () => {
   const table = screen.getByRole("table", { name: "Revenue by day" });
   expect(within(table).getAllByRole("row")[1]?.textContent).toContain("-1");
   expect(screen.getByRole("heading", { name: "Revenue trends" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("radio", { name: "Items sold" }));
   expect(screen.getByRole("img", { name: /Items sold by day/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("radio", { name: "Bar" }));
   const refundBar = document.querySelector<SVGRectElement>("rect.cms-commerce-chart-bar--current");

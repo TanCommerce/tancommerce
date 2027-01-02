@@ -49,6 +49,8 @@ export function SalesReportChart({
   dateDescription = "order placement dates",
   metricOptions = chartMetrics,
   intervalOptions,
+  selectedMetric,
+  onMetricChange,
   headingId = "sales-report-chart-heading",
   products = [],
   variants,
@@ -60,15 +62,18 @@ export function SalesReportChart({
   dateDescription?: string;
   metricOptions?: ReadonlyArray<{ id: SalesReportChartMetric; label: string }>;
   intervalOptions?: ReadonlyArray<SalesReportChartInterval>;
+  selectedMetric?: SalesReportChartMetric;
+  onMetricChange?: (metric: SalesReportChartMetric) => void;
   headingId?: string;
   products?: ReadonlyArray<SalesReportProduct>;
   variants?: ReadonlyArray<SalesReportVariant>;
 }) {
-  const [selectedMetric, setSelectedMetric] = useState<SalesReportChartMetric>(
+  const [internalMetric, setInternalMetric] = useState<SalesReportChartMetric>(
     metricOptions[0]?.id ?? "orders",
   );
-  const metric = metricOptions.some((option) => option.id === selectedMetric)
-    ? selectedMetric
+  const requestedMetric = selectedMetric ?? internalMetric;
+  const metric = metricOptions.some((option) => option.id === requestedMetric)
+    ? requestedMetric
     : (metricOptions[0]?.id ?? "orders");
   const [interval, setInterval] = useState<SalesReportChartInterval>("day");
   const [chartType, setChartType] = useState<"line" | "bar">("line");
@@ -220,7 +225,13 @@ export function SalesReportChart({
               name="sales-report-chart-metric"
               value={option.id}
               checked={metric === option.id}
-              onChange={() => setSelectedMetric(option.id)}
+              onChange={() => {
+                if (onMetricChange) {
+                  onMetricChange(option.id);
+                } else {
+                  setInternalMetric(option.id);
+                }
+              }}
             />
             {option.label}
           </label>
