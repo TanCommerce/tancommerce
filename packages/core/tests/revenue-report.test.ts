@@ -576,6 +576,102 @@ it("segments item and shipping refunds by product on the refund event date", () 
   ]);
 });
 
+it("segments multiple partial refunds on their separate event dates", () => {
+  const firstRefundAt = Date.parse("2026-12-20T10:00:00.000Z");
+  const secondRefundAt = Date.parse("2026-12-20T16:00:00.000Z");
+  const report = buildRevenueReport({
+    startDate: "2026-12-19",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    segmentBy: "product",
+    interval: "day",
+    orders: [
+      {
+        ...baseOrder,
+        placedAt: "2026-12-19T12:00:00.000Z",
+        status: "partially_refunded",
+        paymentStatus: "partially_refunded",
+        refundedAmount: 600,
+        items: [
+          { variantId: "variant-mug", productId: "product-mug", quantity: 2, unitAmount: 1000 },
+        ],
+        pricingSnapshot: {
+          currency: "USD",
+          subtotal: 2000,
+          adjustments: { discount: 0, tax: 0, taxBreakdown: { taxAmount: 0 }, shipping: 100 },
+        },
+        refundLedger: {
+          orderId: "order-1",
+          entries: [
+            {
+              requestId: "00000000-0000-4000-8000-000000000005",
+              digest: "e".repeat(64),
+              actor: "staff-1",
+              amount: 300,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  { variantId: "variant-mug", quantity: 1, amount: 250, taxAmount: 0, taxes: [] },
+                ],
+                shipping: { amount: 50, taxAmount: 0, taxes: [] },
+                fees: [],
+              },
+              externalReference: "refund-part-1",
+              status: "recorded",
+              createdAt: firstRefundAt,
+              refundedAt: firstRefundAt,
+            },
+            {
+              requestId: "00000000-0000-4000-8000-000000000006",
+              digest: "f".repeat(64),
+              actor: "staff-1",
+              amount: 300,
+              currency: "USD",
+              method: "manual",
+              components: {
+                items: [
+                  { variantId: "variant-mug", quantity: 1, amount: 250, taxAmount: 0, taxes: [] },
+                ],
+                shipping: { amount: 50, taxAmount: 0, taxes: [] },
+                fees: [],
+              },
+              externalReference: "refund-part-2",
+              status: "recorded",
+              createdAt: secondRefundAt,
+              refundedAt: secondRefundAt,
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  expect(report.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        { orders: 3, itemsSold: 0, returns: 600, netSales: 1500, shipping: 0, totalSales: 1500 },
+      ],
+    },
+  ]);
+  expect(report.totalsByInterval[1]?.segments).toMatchObject([
+    {
+      segmentId: "product-mug",
+      totalsByCurrency: [
+        {
+          orders: 2,
+          itemsSold: -2,
+          returns: 600,
+          netSales: -500,
+          shipping: -100,
+          totalSales: -600,
+        },
+      ],
+    },
+  ]);
+});
+
 it("allocates a multi-product refund shipping amount across refunded product quantities", () => {
   const refundedAt = Date.parse("2026-12-20T12:00:00.000Z");
   const report = buildRevenueReport({
