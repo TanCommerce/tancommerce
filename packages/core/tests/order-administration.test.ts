@@ -1084,6 +1084,115 @@ it("rejects unauthorized and malformed customer order reports", async () => {
   ).rejects.toThrow("customer order report discovery is unavailable");
 });
 
+it("returns staff-only customer aggregates from authorized order snapshots", async () => {
+  await commitDocument(
+    "store_settings",
+    "time-zone",
+    { key: "time_zone", valueJson: "UTC", published: false },
+    { ctx: context },
+  );
+  await order("customer-analytics-account", {
+    placedAt: "2026-03-08T10:00:00.000Z",
+    shopperKind: "account",
+    customerEmail: "Shopper@example.test",
+    amount: 2001,
+    refundedAmount: 1,
+  });
+  await order("customer-analytics-guest", {
+    placedAt: "2026-03-08T11:00:00.000Z",
+    shopperKind: "guest",
+    customerEmail: "shopper@EXAMPLE.test",
+    amount: 1000,
+  });
+  await order("customer-analytics-other-currency", {
+    placedAt: "2026-03-08T12:00:00.000Z",
+    shopperKind: "guest",
+    customerEmail: "shopper@example.test",
+    amount: 800,
+    currency: "EUR",
+  });
+  await order("customer-analytics-hidden", {
+    placedAt: "2026-03-08T13:00:00.000Z",
+    customerEmail: "private@example.test",
+  });
+
+  const authorize = vi.fn(
+    async ({ orderId }: { orderId: string }) => orderId !== "customer-analytics-hidden",
+  );
+  const listAuthorizedOrders = vi.fn(async () => ({
+    orderIds: [
+      "customer-analytics-account",
+      "customer-analytics-guest",
+      "customer-analytics-other-currency",
+      "customer-analytics-hidden",
+    ],
+    nextCursor: null,
+  }));
+  const operation = orderAdministrationOps({ authorize, listAuthorizedOrders }).find(
+    (candidate) => candidate.name === "tancommerceGetCustomersReport",
+  );
+  if (!operation || operation.name !== "tancommerceGetCustomersReport") {
+    throw new Error("Customer analytics operation is unavailable.");
+  }
+
+  const result = await operation.run(
+    {
+      startDate: "2026-03-08",
+      endDate: "2026-03-08",
+      search: "SHOPPER",
+      sortBy: "totalSpend",
+      direction: "desc",
+      limit: 1,
+    },
+    staffContext(),
+  );
+  expect(result).toMatchObject({
+    identityBasis: "normalized_order_email",
+    spendBasis: "order_amount_less_recorded_refunds",
+    search: "SHOPPER",
+    sortBy: "totalSpend",
+    direction: "desc",
+    limit: 1,
+    nextCursor: "1",
+    customerCount: 2,
+    customers: [{ email: "shopper@example.test", currency: "EUR", orderCount: 1, totalSpend: 800 }],
+  });
+  expect(authorize).toHaveBeenCalledTimes(4);
+  expect(JSON.stringify(result)).not.toContain("private@example.test");
+
+  const denied = staffContext();
+  denied.session.permissions = [];
+  await expect(
+    operation?.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, denied),
+  ).rejects.toThrow("staff order access");
+});
+
+it("rejects malformed customer analytics discovery without returning partial totals", async () => {
+  const duplicate = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => ({
+      orderIds: ["customer-analytics-duplicate", "customer-analytics-duplicate"],
+      nextCursor: null,
+    }),
+  }).find((candidate) => candidate.name === "tancommerceGetCustomersReport");
+  await expect(
+    duplicate?.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("customer analytics discovery is unavailable");
+
+  let page = 0;
+  const repeatedCursor = orderAdministrationOps({
+    authorize: async () => true,
+    listAuthorizedOrders: async () => {
+      page += 1;
+      return { orderIds: ["customer-analytics-page"], nextCursor: "same-page" };
+    },
+  }).find((candidate) => candidate.name === "tancommerceGetCustomersReport");
+  await expect(
+    repeatedCursor?.run({ startDate: "2026-03-08", endDate: "2026-03-08" }, staffContext()),
+  ).rejects.toThrow("customer analytics discovery is unavailable");
+  expect(page).toBe(2);
+});
+
 it("reports late single-store refund activity by ledger event date and separates provider outcomes", async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-01-02T12:00:00.000Z"));
