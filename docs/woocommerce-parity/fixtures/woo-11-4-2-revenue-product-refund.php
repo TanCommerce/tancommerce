@@ -9,8 +9,38 @@ defined( 'ABSPATH' ) || exit;
 const TANCOMMERCE_PARITY_PRODUCT_REFUND_META = '_tancommerce_parity_revenue_product_refund_fixture';
 const TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE = 'woo-11.4.2-revenue-product-refund';
 
+$options_before = array();
+foreach ( array( 'timezone_string', 'woocommerce_currency', 'woocommerce_calc_taxes', 'woocommerce_tax_based_on', 'woocommerce_prices_include_tax' ) as $option_name ) {
+	$options_before[ $option_name ] = get_option( $option_name, '__TANCOMMERCE_PARITY_MISSING__' );
+}
 update_option( 'timezone_string', 'UTC' );
 update_option( 'woocommerce_currency', 'USD' );
+update_option( 'woocommerce_calc_taxes', 'yes' );
+update_option( 'woocommerce_tax_based_on', 'billing' );
+update_option( 'woocommerce_prices_include_tax', 'no' );
+
+$existing_rate_ids = $GLOBALS['wpdb']->get_col(
+	$GLOBALS['wpdb']->prepare(
+		"SELECT tax_rate_id FROM {$GLOBALS['wpdb']->prefix}woocommerce_tax_rates WHERE tax_rate_name = %s",
+		'TanCommerce parity product refund fixture'
+	)
+);
+foreach ( $existing_rate_ids as $existing_rate_id ) {
+	WC_Tax::_delete_tax_rate( (int) $existing_rate_id );
+}
+$tax_rate_id = WC_Tax::_insert_tax_rate(
+	array(
+		'tax_rate_country'  => 'US',
+		'tax_rate_state'    => 'CA',
+		'tax_rate'          => '10.0000',
+		'tax_rate_name'     => 'TanCommerce parity product refund fixture',
+		'tax_rate_priority' => 1,
+		'tax_rate_compound' => 0,
+		'tax_rate_shipping' => 1,
+		'tax_rate_order'    => 0,
+		'tax_rate_class'    => '',
+	)
+);
 
 $existing_orders = wc_get_orders(
 	array(
@@ -58,29 +88,38 @@ $product = new WC_Product_Simple();
 $product->set_name( 'Revenue product refund reference item' );
 $product->set_sku( 'tancommerce-parity-revenue-product-refund' );
 $product->set_regular_price( '50.00' );
-$product->set_tax_status( 'none' );
+$product->set_tax_status( 'taxable' );
 $product->set_status( 'publish' );
 $product->save();
 update_post_meta( $product->get_id(), TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
 
 $order = wc_create_order( array( 'status' => 'completed' ) );
 $order->set_date_created( new WC_DateTime( '2026-11-03 12:00:00', new DateTimeZone( 'UTC' ) ) );
-$order->add_product(
-	$product,
-	2,
+$order->set_address(
 	array(
-		'subtotal'     => '100.00',
-		'total'        => '100.00',
-	)
+		'country'  => 'US',
+		'state'    => 'CA',
+		'postcode' => '94105',
+		'city'     => 'San Francisco',
+	),
+	'billing'
 );
+$order->set_address(
+	array(
+		'country'  => 'US',
+		'state'    => 'CA',
+		'postcode' => '94105',
+		'city'     => 'San Francisco',
+	),
+	'shipping'
+);
+$order->add_product( $product, 2 );
 $shipping = new WC_Order_Item_Shipping();
 $shipping->set_method_title( 'Reference shipping' );
 $shipping->set_method_id( 'flat_rate' );
 $shipping->set_total( '10.00' );
 $order->add_item( $shipping );
-$order->set_shipping_total( '10.00' );
-$order->calculate_totals( false );
-$order->set_total( '110.00' );
+$order->calculate_totals( true );
 $order->set_date_paid( new WC_DateTime( '2026-11-03 12:00:00', new DateTimeZone( 'UTC' ) ) );
 $order->update_meta_data( TANCOMMERCE_PARITY_PRODUCT_REFUND_META, TANCOMMERCE_PARITY_PRODUCT_REFUND_VALUE );
 $order->save();
@@ -89,13 +128,13 @@ $line_item_id = array_key_first( $order->get_items( 'line_item' ) );
 $shipping_item_id = array_key_first( $order->get_items( 'shipping' ) );
 $refund = wc_create_refund(
 	array(
-		'amount'   => 30.00,
+		'amount'   => 33.00,
 		'reason'   => 'Product-segment parity fixture',
 		'order_id' => $order->get_id(),
 		'date_created' => new WC_DateTime( '2026-11-04 12:00:00', new DateTimeZone( 'UTC' ) ),
 		'line_items' => array(
-			$line_item_id     => array( 'qty' => 1, 'refund_total' => 25.00, 'refund_tax' => array() ),
-			$shipping_item_id => array( 'qty' => 1, 'refund_total' => 5.00, 'refund_tax' => array() ),
+			$line_item_id     => array( 'qty' => 1, 'refund_total' => 25.00, 'refund_tax' => array( $tax_rate_id => 2.50 ) ),
+			$shipping_item_id => array( 'qty' => 1, 'refund_total' => 5.00, 'refund_tax' => array( $tax_rate_id => 0.50 ) ),
 		),
 	)
 );
@@ -149,6 +188,7 @@ WP_CLI::line(
 		array(
 			'woocommerce_version' => WC()->version,
 			'product_id'           => $product->get_id(),
+			'tax_rate_id'          => $tax_rate_id,
 			'order_id'             => $order->get_id(),
 			'refund_id'            => $refund->get_id(),
 			'order_total'          => $order->get_total(),
@@ -160,3 +200,19 @@ WP_CLI::line(
 		JSON_PRETTY_PRINT
 	)
 );
+
+foreach ( array( $refund->get_id(), $order->get_id() ) as $owned_order_id ) {
+	$owned_order = wc_get_order( $owned_order_id );
+	if ( $owned_order ) {
+		$owned_order->delete( true );
+	}
+}
+wp_delete_post( $product->get_id(), true );
+WC_Tax::_delete_tax_rate( $tax_rate_id );
+foreach ( $options_before as $option_name => $option_value ) {
+	if ( '__TANCOMMERCE_PARITY_MISSING__' === $option_value ) {
+		delete_option( $option_name );
+	} else {
+		update_option( $option_name, $option_value );
+	}
+}

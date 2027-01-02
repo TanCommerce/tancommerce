@@ -41,7 +41,7 @@ WooCommerce 11.4.2 fixtures verify the one-cent shipping result for two lines
 with the same product ID and two coupons, plus an item-and-shipping refund row
 on its refund event date. Saved item refunds map through historical variant
 identity, and saved shipping refunds are split by refunded item quantity.
-Refund tax, fee-only and shipping-only product segment rows remain unsupported
+Taxed item and shipping refunds now have an executable WooCommerce comparison. Fee-only and shipping-only product segment rows remain unsupported
 pending executable comparisons. Product names are not
 stored on line snapshots, so the starter labels rows with saved product IDs.
 WooCommerce product segments have no `gross_sales` column, so TanCommerce
@@ -75,19 +75,18 @@ The bounded item and shipping refund comparison is recorded in
 
 ## Evidence state
 
-| Stage                     | State                                                       | Evidence                                                                                                                                                                        |
-| ------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specified                 | Bounded subset and explicit unsupported conditions recorded | This document and pinned WooCommerce sources above                                                                                                                              |
-| Implemented               | Candidate code on parity worktree                           | Core builder, authorized operation input, starter selector, and CSV segment rows                                                                                                |
-| Locally verified          | Focused tests and bounded WooCommerce runtime fixtures pass | Product line discount, sale tax, fractional shipping, multiple-coupon join, item and shipping refund date, missing-identity, unsupported-allocation, and baseline Revenue tests |
-| Provider or host verified | Not established                                             | Representative host authorization and saved-order scenarios remain required                                                                                                     |
-| Merged                    | Not merged                                                  | This work remains on the parity branch until an appropriate batched merge                                                                                                       |
-| Released                  | Not established                                             | No package publication or released-consumer proof                                                                                                                               |
+| Stage                     | State                                                       | Evidence                                                                                                                                                                              |
+| ------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specified                 | Bounded subset and explicit unsupported conditions recorded | This document and pinned WooCommerce sources above                                                                                                                                    |
+| Implemented               | Candidate code on parity worktree                           | Core builder, authorized operation input, starter selector, and CSV segment rows                                                                                                      |
+| Locally verified          | Focused tests and bounded WooCommerce runtime fixtures pass | Product line discount, sale tax, fractional shipping, multiple-coupon join, taxed item and shipping refund date, missing-identity, unsupported-allocation, and baseline Revenue tests |
+| Provider or host verified | Not established                                             | Representative host authorization and saved-order scenarios remain required                                                                                                           |
+| Merged                    | Not merged                                                  | This work remains on the parity branch until an appropriate batched merge                                                                                                             |
+| Released                  | Not established                                             | No package publication or released-consumer proof                                                                                                                                     |
 
 ## Remaining gaps
 
-Full WooCommerce product segmentation still needs executable refund tax
-allocation checks and reference fixtures for multiple product identities,
+Full WooCommerce product segmentation still needs reference fixtures for multiple product identities,
 multiple refunds, fee-only and shipping-only refunds, taxed shipping, empty
 periods, and currencies. TanCommerce's positive `returns` sign differs from
 WooCommerce's negative product-segment `refunds` field. Product labels need
