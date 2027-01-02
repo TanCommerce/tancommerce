@@ -1,5 +1,23 @@
 # @tancommerce/paystack
 
+## 0.3.10
+
+### Patch Changes
+
+- Updated dependencies [1af6095]
+- Updated dependencies [aba8f02]
+- Updated dependencies [2ec35b8]
+- Updated dependencies [0a04007]
+- Updated dependencies [bf1181d]
+- Updated dependencies [b9a1a3b]
+- Updated dependencies [b2ee0b1]
+- Updated dependencies [463d659]
+- Updated dependencies [868b8dc]
+- Updated dependencies [699f9b0]
+- Updated dependencies [699f9b0]
+- Updated dependencies [699f9b0]
+  - tancommerce@0.18.0
+
 ## 0.3.9
 
 ### Patch Changes
