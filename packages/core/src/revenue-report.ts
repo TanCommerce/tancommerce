@@ -333,13 +333,14 @@ function buildRevenueReportInternal(
       throw new CmsError("Revenue report currency is unavailable.", "CONFLICT");
     }
     const total = totals.get(order.currency) ?? emptyCurrencyTotal();
+    let saleItemQuantityMissing = false;
     if (saleInRange) {
       total.orders += 1;
       if (
         !order.items ||
         order.items.some((item) => !Number.isSafeInteger(item.quantity) || item.quantity <= 0)
       ) {
-        total.ordersMissingItemQuantity += 1;
+        saleItemQuantityMissing = true;
       } else {
         total.itemsSold += order.items.reduce((sum, item) => sum + BigInt(item.quantity), 0n);
       }
@@ -395,6 +396,15 @@ function buildRevenueReportInternal(
           entry.currency !== order.currency ||
           (!entry.components && (refundsMissingTimestamp || refundsInRange.includes(entry))),
       );
+    const refundItemQuantityMissing =
+      refundAllocationMissing ||
+      refundsMissingTimestamp ||
+      unresolved ||
+      marketplaceRefund > 0 ||
+      refundsInRange.some((entry) => !entry.components);
+    if (saleItemQuantityMissing || refundItemQuantityMissing) {
+      total.ordersMissingItemQuantity += 1;
+    }
     if (recorded.some((entry) => entry.currency !== order.currency)) {
       throw new CmsError("Revenue report refund currency does not match the order.", "CONFLICT");
     }
@@ -424,6 +434,7 @@ function buildRevenueReportInternal(
       if (!refundsInRange.includes(entry)) {
         continue;
       }
+      total.itemsSold -= components.items.reduce((sum, item) => sum + BigInt(item.quantity), 0n);
       returns += components.items.reduce((sum, item) => sum + BigInt(item.amount), 0n);
       netReturns += components.items.reduce(
         (sum, item) => sum + BigInt(item.amount) - BigInt(item.taxAmount),
@@ -483,7 +494,7 @@ function buildRevenueReportInternal(
         ordersMissingItemQuantity: total.ordersMissingItemQuantity,
         ordersMissingCouponIdentity: total.ordersMissingCouponIdentity,
         complete,
-        itemsSold: total.ordersMissingItemQuantity === 0 ? safeAmount(total.itemsSold) : null,
+        itemsSold: total.ordersMissingItemQuantity === 0 ? safeSignedAmount(total.itemsSold) : null,
         couponCount:
           total.ordersMissingSnapshot === 0 && total.ordersMissingCouponIdentity === 0
             ? total.couponCodes.size

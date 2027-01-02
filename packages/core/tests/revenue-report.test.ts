@@ -421,7 +421,9 @@ it("includes a prior order's refund in its own date interval without recounting 
   expect(report.totalsByInterval).toMatchObject([
     {
       intervalStart: "2026-12-19",
-      totalsByCurrency: [{ currency: "USD", orders: 1, grossSales: 10_000, returns: 0 }],
+      totalsByCurrency: [
+        { currency: "USD", orders: 1, itemsSold: 2, grossSales: 10_000, returns: 0 },
+      ],
     },
     {
       intervalStart: "2026-12-20",
@@ -429,6 +431,7 @@ it("includes a prior order's refund in its own date interval without recounting 
         {
           currency: "USD",
           orders: 0,
+          itemsSold: -1,
           grossSales: 0,
           returns: 1320,
           coupons: 0,
@@ -439,6 +442,46 @@ it("includes a prior order's refund in its own date interval without recounting 
         },
       ],
     },
+  ]);
+  expect(report.totalsByCurrency).toMatchObject([{ currency: "USD", itemsSold: 1 }]);
+});
+
+it("leaves net items sold unavailable when a dated refund has no item quantity evidence", () => {
+  const amountOnlyRefund = {
+    ...baseOrder,
+    orderId: "amount-only-refund",
+    placedAt: "2026-12-19T10:00:00.000Z",
+    status: "partially_refunded",
+    paymentStatus: "partially_refunded",
+    refundedAmount: 500,
+    refundLedger: {
+      orderId: "amount-only-refund",
+      entries: [
+        {
+          requestId: "e1111111-1111-4111-8111-111111111111",
+          digest: "f".repeat(64),
+          actor: "staff",
+          amount: 500,
+          currency: "USD",
+          status: "recorded",
+          externalReference: "amount-only-refund-1",
+          createdAt: Date.parse("2026-12-20T15:00:00.000Z"),
+          refundedAt: Date.parse("2026-12-20T15:00:00.000Z"),
+        },
+      ],
+    },
+  };
+
+  const report = buildRevenueReport({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    interval: "day",
+    orders: [amountOnlyRefund],
+  });
+
+  expect(report.totalsByCurrency).toMatchObject([
+    { currency: "USD", ordersMissingItemQuantity: 1, itemsSold: null },
   ]);
 });
 

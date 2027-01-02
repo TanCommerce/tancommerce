@@ -91,3 +91,42 @@ it("exports separate currencies, incomplete amounts and formula-safe text", () =
   );
   expect(csv.endsWith("\r\n")).toBe(true);
 });
+
+it("preserves negative refund-only item quantities in CSV", () => {
+  const csv = revenueReportCsv({
+    startDate: "2026-12-20",
+    endDate: "2026-12-20",
+    timeZone: "UTC",
+    dateBasis: "payment_recorded",
+    interval: "day",
+    totalsByCurrency: [],
+    totalsByInterval: [
+      {
+        intervalStart: "2026-12-20",
+        totalsByCurrency: [
+          {
+            currency: "USD",
+            orders: 0,
+            ordersMissingSnapshot: 0,
+            ordersMissingRefundAllocation: 0,
+            ordersWithUnsupportedFees: 0,
+            ordersMissingItemQuantity: 0,
+            ordersMissingCouponIdentity: 0,
+            complete: true,
+            itemsSold: -1,
+            couponCount: 0,
+            grossSales: 0,
+            returns: 900,
+            coupons: 0,
+            netSales: -900,
+            taxes: 0,
+            shipping: 0,
+            totalSales: -900,
+          },
+        ],
+      },
+    ],
+  });
+
+  expect(csv).toContain(',"-1","0","0","900","0","-900","0","0","-900"');
+});

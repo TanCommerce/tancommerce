@@ -172,6 +172,50 @@ it("shows and preserves report periods when the selected range has no orders", (
   expect(screen.getByText("2026-12-20: No orders for this period.")).toBeTruthy();
 });
 
+it("renders a negative item count for a refund-only interval", () => {
+  const refundOnly = {
+    currency: "USD",
+    orders: 0,
+    ordersMissingSnapshot: 0,
+    ordersMissingRefundAllocation: 0,
+    ordersWithUnsupportedFees: 0,
+    ordersMissingItemQuantity: 0,
+    ordersMissingCouponIdentity: 0,
+    complete: true,
+    itemsSold: -1,
+    couponCount: 0,
+    grossSales: 0,
+    returns: 900,
+    coupons: 0,
+    netSales: -900,
+    taxes: 0,
+    shipping: 0,
+    totalSales: -900,
+  };
+
+  renderReport({
+    reportUnavailable: false,
+    report: {
+      startDate: "2026-12-20",
+      endDate: "2026-12-20",
+      timeZone: "UTC",
+      dateBasis: "payment_recorded",
+      refundDateBasis: "refund_event_date",
+      complete: true,
+      interval: "day",
+      totalsByCurrency: [
+        { ...refundOnly, itemsSold: 0, returns: 900, netSales: 100, totalSales: 100 },
+      ],
+      totalsByInterval: [
+        { intervalStart: "2026-12-20", complete: true, totalsByCurrency: [refundOnly] },
+      ],
+    },
+  });
+
+  const table = screen.getByRole("table", { name: "Revenue by day" });
+  expect(within(table).getAllByRole("row")[1]?.textContent).toContain("-1");
+});
+
 it("sorts revenue intervals through the shared TanStack admin table", () => {
   const emptyTotal = {
     currency: "USD",
